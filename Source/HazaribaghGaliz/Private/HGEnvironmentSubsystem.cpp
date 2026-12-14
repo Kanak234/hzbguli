@@ -7,11 +7,14 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialParameterCollection.h"
 #include "DrawDebugHelpers.h"
 
 void UHGEnvironmentSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
+	VoxelWorldMPC = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/City/Voxel/MPC_VoxelWorld.MPC_VoxelWorld"));
 	RefreshSceneActors();
 }
 
@@ -123,9 +126,9 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 			if (bIsDaytime)
 			{
 				const float DayCurve = FMath::Sin(((TimeOfDayHours - 6.0f) / 12.5f) * PI);
-				Intensity = FMath::Lerp(12000.0f, 36000.0f, DayCurve);
+				Intensity = FMath::Lerp(19000.0f, 36000.0f, DayCurve);
 				// Warm golden sunrise/sunset transitioning to crisp midday sun
-				Color = FMath::Lerp(FLinearColor(1.0f, 0.68f, 0.42f), FLinearColor(1.0f, 0.96f, 0.88f), DayCurve);
+				Color = FMath::Lerp(FLinearColor(1.0f, 0.74f, 0.48f), FLinearColor(1.0f, 0.96f, 0.88f), DayCurve);
 			}
 
 			if (CurrentWeather == EHGWeatherType::Rain)
@@ -170,6 +173,29 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 			FogComp->SetFogDensity(Density);
 			FogComp->SetFogInscatteringColor(FogColor);
 		}
+	}
+
+	// Drive emissive windows, streetlamps & shop signs cleanly across sunset/night (17:30 -> 06:30)
+	if (!VoxelWorldMPC)
+	{
+		VoxelWorldMPC = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/City/Voxel/MPC_VoxelWorld.MPC_VoxelWorld"));
+	}
+	if (VoxelWorldMPC && GetWorld())
+	{
+		float NightGlow = 0.0f;
+		if (TimeOfDayHours >= 18.25f || TimeOfDayHours <= 5.5f)
+		{
+			NightGlow = 1.0f;
+		}
+		else if (TimeOfDayHours > 17.0f && TimeOfDayHours < 18.25f)
+		{
+			NightGlow = (TimeOfDayHours - 17.0f) / 1.25f;
+		}
+		else if (TimeOfDayHours > 5.5f && TimeOfDayHours < 6.5f)
+		{
+			NightGlow = 1.0f - (TimeOfDayHours - 5.5f);
+		}
+		UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), VoxelWorldMPC, TEXT("NightGlow"), FMath::Clamp(NightGlow, 0.0f, 1.0f));
 	}
 }
 

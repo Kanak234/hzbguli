@@ -53,7 +53,7 @@ bool FHazaribaghSimulatorAndStoryTest::RunTest(const FString& Parameters)
 	const FVector CanaryLoc = City->GetLandmarkLocation(TEXT("Canary Hill"), bFoundCanary);
 	TestTrue(TEXT("Found Jhanda Chowk landmark"), bFoundJhanda);
 	TestTrue(TEXT("Found Canary Hill landmark"), bFoundCanary);
-	TestTrue(TEXT("Canary Hill elevated > 50m"), City->GetTerrainZAt(CanaryLoc.X, CanaryLoc.Y) > 5000.0f);
+	TestTrue(TEXT("Flat voxel terrain at Canary Park Z == 0"), FMath::IsNearlyZero(City->GetTerrainZAt(CanaryLoc.X, CanaryLoc.Y), 0.1f));
 
 	const int32 N1 = City->FindNearestRoadNode(JhandaLoc);
 	const int32 N2 = City->FindNearestRoadNode(CanaryLoc);

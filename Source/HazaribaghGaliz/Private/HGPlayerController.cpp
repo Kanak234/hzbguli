@@ -3,6 +3,8 @@
 #include "HGPlayerController.h"
 #include "HazaribaghGaliz.h"
 #include "HGCityDataSubsystem.h"
+#include "HGCityLoader.h"
+#include "HGEnvironmentSubsystem.h"
 #include "HGFreeRoamActivitySubsystem.h"
 #include "HGGameInstance.h"
 #include "HGOllamaDialogueSubsystem.h"
@@ -60,10 +62,19 @@ void AHGPlayerController::BeginPlay()
 		OverlayWidget->SetVisibility(ESlateVisibility::Collapsed);
 	}
 
-	if (FParse::Param(FCommandLine::Get(), TEXT("VisualTestScreenshot")))
+	if (FParse::Param(FCommandLine::Get(), TEXT("VoxelVisualTest")))
 	{
+		bRunVoxelVisualTest = true;
+		VoxelTestStepIndex = 0;
 		StartFreeRoamSimulator();
-		SetControlRotation(FRotator(-8.0f, 32.0f, 0.0f));
+		FTimerHandle ShotTimer;
+		GetWorldTimerManager().SetTimer(ShotTimer, this, &AHGPlayerController::AdvanceVoxelVisualTestStep, 4.0f, false);
+	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("VisualTestScreenshot")))
+	{
+		PendingScreenshotFilename = TEXT("shipping_visual_test.png");
+		StartFreeRoamSimulator();
+		SetControlRotation(FRotator(-8.0f, 21.3f, 0.0f));
 		FTimerHandle ShotTimer;
 		GetWorldTimerManager().SetTimer(ShotTimer, this, &AHGPlayerController::TriggerVisualTestScreenshot, 10.0f, false);
 	}
@@ -73,14 +84,128 @@ void AHGPlayerController::BeginPlay()
 	}
 }
 
+void AHGPlayerController::AdvanceVoxelVisualTestStep()
+{
+	UWorld* World = GetWorld();
+	AHGCityLoader* Loader = World ? Cast<AHGCityLoader>(UGameplayStatics::GetActorOfClass(World, AHGCityLoader::StaticClass())) : nullptr;
+	UHGEnvironmentSubsystem* Env = World ? World->GetSubsystem<UHGEnvironmentSubsystem>() : nullptr;
+	APawn* P = GetPawn();
+
+	// Stage 0: Street level at Jhanda Chowk (09:45 Morning, crisp daylight, upright vehicles, Rana Verma)
+	// Stage 1: Bara Bazar Market Street (11:30 Morning, stalls, awnings, entry arch, signboards)
+	// Stage 2: Hazaribagh Jheel Promenade at Sunset (18:15 Twilight, glowing lamps & windows, water blocks)
+	// Stage 3: High Aerial View of entire 3,000+ building voxel city (13:00 Bright sun, Z=380m)
+	FVector TargetLoc(-35973.0f, 16832.0f, 95.0f);
+	FRotator CamRot(-6.0f, 21.3f, 0.0f);
+	float TestHour = 9.75f;
+	float SettleDelay = 2.0f;
+
+	if (VoxelTestStepIndex == 0)
+	{
+		PendingScreenshotFilename = TEXT("voxel_jhanda_chowk.png");
+		if (P) TargetLoc = P->GetActorLocation();
+		CamRot = FRotator(-6.0f, 21.3f, 0.0f);
+		TestHour = 9.75f;
+		SettleDelay = 2.5f;
+	}
+	else if (VoxelTestStepIndex == 1)
+	{
+		PendingScreenshotFilename = TEXT("voxel_bara_bazar.png");
+		TargetLoc = FVector(-59400.0f, 5538.0f, 95.0f);
+		CamRot = FRotator(-6.0f, 0.0f, 0.0f);
+		TestHour = 11.50f;
+	}
+	else if (VoxelTestStepIndex == 2)
+	{
+		// Stand on the western stone promenade of main Hazaribagh Jheel lake (X=-84m, Y=-1736m) looking East across the 177m lake + promenade lamps into Golden Sunset
+		PendingScreenshotFilename = TEXT("voxel_jheel_sunset.png");
+		TargetLoc = FVector(-8400.0f, -173600.0f, 95.0f);
+		CamRot = FRotator(-6.0f, 8.0f, 0.0f);
+		TestHour = 17.65f; // 17:39 Golden hour sunset: warm sky, water reflections, and NightGlow streetlamps/windows on
+	}
+	else
+	{
+		// High aerial overview looking across central Hazaribagh (Jhanda Chowk, Bara Bazar, Jheel, 5,500+ buildings)
+		PendingScreenshotFilename = TEXT("voxel_aerial_city.png");
+		TargetLoc = FVector(-68000.0f, 5000.0f, 34000.0f);
+		CamRot = FRotator(-40.0f, 8.0f, 0.0f);
+		TestHour = 13.0f;
+	}
+
+	if (Env)
+	{
+		Env->SetTimePaused(true);
+		Env->SetWeather(EHGWeatherType::Clear);
+		Env->SetTimeOfDay(TestHour);
+	}
+
+	if (P)
+	{
+		if (VoxelTestStepIndex == 3)
+		{
+			P->SetActorHiddenInGame(true);
+			if (AHGPlayerCharacter* PCChar = Cast<AHGPlayerCharacter>(P))
+			{
+				if (UPrimitiveComponent* RootPrim = Cast<UPrimitiveComponent>(PCChar->GetRootComponent()))
+				{
+					RootPrim->SetEnableGravity(false);
+				}
+				PCChar->SetActorEnableCollision(false);
+			}
+		}
+		else
+		{
+			P->SetActorHiddenInGame(false);
+		}
+		P->SetActorLocationAndRotation(TargetLoc, FRotator(0.0f, CamRot.Yaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	SetControlRotation(CamRot);
+
+	if (Loader)
+	{
+		Loader->ForceStreamAroundLocation(TargetLoc);
+	}
+
+	FTimerHandle CaptureTimer;
+	GetWorldTimerManager().SetTimer(CaptureTimer, this, &AHGPlayerController::CaptureNextVoxelShot, SettleDelay, false);
+}
+
+void AHGPlayerController::CaptureNextVoxelShot()
+{
+	UWorld* World = GetWorld();
+	AHGCityLoader* Loader = World ? Cast<AHGCityLoader>(UGameplayStatics::GetActorOfClass(World, AHGCityLoader::StaticClass())) : nullptr;
+
+	if (VoxelTestStepIndex == 0 && World)
+	{
+		int32 TotalVeh = 0, NonUprightVeh = 0;
+		TArray<AActor*> Vehs;
+		UGameplayStatics::GetAllActorsOfClass(World, AHGVehicleBase::StaticClass(), Vehs);
+		for (AActor* A : Vehs)
+		{
+			TotalVeh++;
+			const float UpZ = A->GetActorUpVector().Z;
+			const float ZLoc = A->GetActorLocation().Z;
+			if (UpZ < 0.94f || ZLoc < -25.0f || ZLoc > 35.0f)
+			{
+				NonUprightVeh++;
+			}
+		}
+		const bool bBlockyPlayer = CachedPlayerChar.IsValid() && CachedPlayerChar->IsUsingBlockyHumanoidRig();
+		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"player_blocky_humanoid\": %s,"), bBlockyPlayer ? TEXT("true") : TEXT("false")));
+		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"total_vehicles\": %d,"), TotalVeh));
+		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"non_upright_vehicles\": %d,"), NonUprightVeh));
+	}
+	if (VoxelTestStepIndex == 3 && Loader)
+	{
+		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"total_city_buildings\": %d,"), Loader->GetTotalBuildingCount()));
+		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"detailed_buildings_loaded\": %d"), Loader->GetActiveLoadedBuildingCount()));
+	}
+
+	TriggerVisualTestScreenshot();
+}
+
 void AHGPlayerController::TriggerVisualTestScreenshot()
 {
-	const FVector PawnLoc = GetPawn() ? GetPawn()->GetActorLocation() : FVector::ZeroVector;
-	const FVector CamLoc = PlayerCameraManager ? PlayerCameraManager->GetCameraLocation() : FVector::ZeroVector;
-	const FRotator CamRot = PlayerCameraManager ? PlayerCameraManager->GetCameraRotation() : FRotator::ZeroRotator;
-	UE_LOG(LogHG, Log, TEXT("VisualTest at t=10s: Pawn=%s Loc=%s CamLoc=%s CamRot=%s"),
-		*GetNameSafe(GetPawn()), *PawnLoc.ToString(), *CamLoc.ToString(), *CamRot.ToString());
-
 	if (GEngine && GEngine->GameViewport)
 	{
 		GEngine->GameViewport->OnScreenshotCaptured().AddUObject(this, &AHGPlayerController::OnVisualScreenshotCaptured);
@@ -96,12 +221,26 @@ void AHGPlayerController::OnVisualScreenshotCaptured(int32 Width, int32 Height, 
 	}
 	TArray64<uint8> PngBytes;
 	FImageUtils::PNGCompressImageArray(Width, Height, Bitmap, PngBytes);
-	const FString OutPath = FPaths::Combine(TEXT("F:/Projects/HazaribaghGaliz/Docs/screenshots"), TEXT("shipping_visual_test.png"));
+	const FString OutPath = FPaths::Combine(TEXT("F:/Projects/HazaribaghGaliz/Docs/screenshots"), PendingScreenshotFilename);
 	IFileManager::Get().MakeDirectory(*FPaths::GetPath(OutPath), true);
 	FFileHelper::SaveArrayToFile(PngBytes, *OutPath);
 
+	if (bRunVoxelVisualTest && VoxelTestStepIndex < 3)
+	{
+		VoxelTestStepIndex++;
+		FTimerHandle NextTimer;
+		GetWorldTimerManager().SetTimer(NextTimer, this, &AHGPlayerController::AdvanceVoxelVisualTestStep, 0.4f, false);
+		return;
+	}
+
+	if (bRunVoxelVisualTest)
+	{
+		const FString JsonReport = FString::Printf(TEXT("{\n%s\n}\n"), *FString::Join(VoxelTestTelemetryLines, TEXT("\n")));
+		FFileHelper::SaveStringToFile(JsonReport, TEXT("F:/Projects/HazaribaghGaliz/Docs/screenshots/voxel_test_report.json"));
+	}
+
 	FTimerHandle ExitTimer;
-	GetWorldTimerManager().SetTimer(ExitTimer, this, &AHGPlayerController::FinishVisualTest, 0.6f, false);
+	GetWorldTimerManager().SetTimer(ExitTimer, this, &AHGPlayerController::FinishVisualTest, 0.5f, false);
 }
 
 void AHGPlayerController::FinishVisualTest()

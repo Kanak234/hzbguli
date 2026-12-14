@@ -16,6 +16,7 @@ import urllib.request
 
 ROOT_DIR = r"F:\Projects\HazaribaghGaliz"
 DATA_DIR = os.path.join(ROOT_DIR, "Data")
+RAW_V2_PATH = os.path.join(DATA_DIR, "hazaribagh_osm_raw_v2.json")
 RAW_PATH = os.path.join(DATA_DIR, "hazaribagh_osm_raw.json")
 OUT_PATH = os.path.join(DATA_DIR, "hazaribagh_osm.json")
 LIDAR_PATH = os.path.join(DATA_DIR, "hazaribagh_skyline.xyz")
@@ -41,18 +42,21 @@ def latlon_to_ue(lat: float, lon: float):
 
 def fetch_overpass():
     os.makedirs(DATA_DIR, exist_ok=True)
-    if os.path.exists(RAW_PATH) and os.path.getsize(RAW_PATH) > 50000:
-        print(f"Using cached OSM raw file: {RAW_PATH}")
-        with open(RAW_PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
+    for cand in (RAW_V2_PATH, RAW_PATH):
+        if os.path.exists(cand) and os.path.getsize(cand) > 50000:
+            print(f"Using cached OSM raw file: {cand}")
+            with open(cand, "r", encoding="utf-8") as f:
+                return json.load(f)
 
     query = f"""[out:json][timeout:45];
 (
   way["highway"]({SOUTH},{WEST},{NORTH},{EAST});
   way["building"]({SOUTH},{WEST},{NORTH},{EAST});
   way["natural"="water"]({SOUTH},{WEST},{NORTH},{EAST});
-  node["place"]({SOUTH},{WEST},{NORTH},{EAST});
-  node["natural"="peak"]({SOUTH},{WEST},{NORTH},{EAST});
+  way["leisure"]({SOUTH},{WEST},{NORTH},{EAST});
+  way["amenity"]({SOUTH},{WEST},{NORTH},{EAST});
+  way["landuse"]({SOUTH},{WEST},{NORTH},{EAST});
+  node["name"]({SOUTH},{WEST},{NORTH},{EAST});
 );
 (._;>;);
 out body;"""
@@ -104,16 +108,8 @@ def road_spec(highway_tag: str):
 
 
 def canary_elevation_cm(x_cm: float, y_cm: float, canary_xy):
-    """Smooth Gaussian terrain elevation for Canary Hill + gentle Hazaribagh plateau."""
-    cx, cy = canary_xy
-    dx = (x_cm - cx) / 100.0  # meters
-    dy = (y_cm - cy) / 100.0
-    dist_sq = dx * dx + dy * dy
-    # Peak ~78m high, radius ~380m
-    hill = 7800.0 * math.exp(-dist_sq / (2.0 * 240.0 * 240.0))
-    if hill < 30.0:
-        hill = 0.0
-    return round(hill, 1)
+    """Flat voxel terrain elevation (0.0 cm everywhere; Canary Hill is a flat voxel park)."""
+    return 0.0
 
 
 def build_city_json(raw):
@@ -144,7 +140,53 @@ def build_city_json(raw):
     roads = []
     buildings = []
     water_polys = []
+    parks = []
+    pois = []
     landmarks = []
+
+    def classify_osm_category(tags):
+        b = tags.get("building", "")
+        a = tags.get("amenity", "")
+        s = tags.get("shop", "")
+        rel = tags.get("religion", "")
+        nm = tags.get("name", "").lower()
+        if a == "place_of_worship" or b in ("temple", "church", "mosque") or rel:
+            if rel == "christian" or "church" in nm: return "church"
+            if rel == "muslim" or "masjid" in nm or "mosque" in nm: return "mosque"
+            return "temple"
+        if a in ("hospital", "clinic", "doctors", "dentist", "blood_bank") or b == "hospital" or "hospital" in nm:
+            return "hospital"
+        if a in ("university", "college") or b == "university" or "college" in nm:
+            return "university"
+        if a == "school" or b == "school" or "school" in nm:
+            return "school"
+        if a == "bus_station" or "bus" in nm:
+            return "bus_station"
+        if s or a in ("bank", "restaurant", "fast_food", "fuel") or b in ("commercial", "retail", "hotel"):
+            return "commercial"
+        if b in ("apartments",):
+            return "apartments"
+        return "residential"
+
+    # Extract rich named/tagged OSM POIs (shops, hospitals, temples, schools, bus stands, parks)
+    for el in elements:
+        if el.get("type") != "node":
+            continue
+        tags = el.get("tags", {})
+        if not any(k in tags for k in ("name", "shop", "amenity", "place", "leisure")):
+            continue
+        x, y = latlon_to_ue(el["lat"], el["lon"])
+        if abs(x) < 230000 and abs(y) < 230000:
+            pois.append({
+                "id": el["id"],
+                "name": tags.get("name", ""),
+                "category": classify_osm_category(tags),
+                "shop": tags.get("shop", ""),
+                "amenity": tags.get("amenity", ""),
+                "religion": tags.get("religion", ""),
+                "x": x,
+                "y": y
+            })
 
     # Track road node usage to build connected graph
     road_node_degree = {}
@@ -174,27 +216,44 @@ def build_city_json(raw):
                 cy = sum(p[1] for p in pts) / len(pts)
                 # Keep buildings within playable 4.4km x 4.4km box
                 if abs(cx) < 230000 and abs(cy) < 230000:
-                    levels = 2
+                    cat = classify_osm_category(tags)
+                    xs_b = [p[0] for p in pts]
+                    ys_b = [p[1] for p in pts]
+                    area_m2 = ((max(xs_b) - min(xs_b)) * (max(ys_b) - min(ys_b))) / 10000.0
+                    levels = 2 + (int(area_m2 // 140) % 4)
+                    if cat in ("apartments", "university", "hospital"):
+                        levels = max(levels, 3)
                     if "building:levels" in tags:
                         try:
-                            levels = max(1, min(8, int(float(tags["building:levels"]))))
+                            levels = max(2, min(5, int(float(tags["building:levels"]))))
                         except ValueError:
-                            levels = 2
-                    else:
-                        # Heuristic based on footprint size / galiyaan density
-                        levels = 2 if (abs(cx) < 90000 and abs(cy) < 90000) else 1
-                    z_base = canary_elevation_cm(cx, cy, canary_xy)
-                    # Determine district color palette tag
-                    btype = "market" if (abs(cx + 35000) < 60000 and abs(cy) < 55000) else "urban"
+                            pass
+                    z_base = 0.0
+                    btype = "market" if (cat == "commercial" or (abs(cx + 35000) < 60000 and abs(cy) < 55000)) else "urban"
                     buildings.append({
                         "id": w["id"],
                         "name": tags.get("name", ""),
                         "type": btype,
+                        "category": cat,
                         "levels": levels,
-                        "height_cm": levels * 360.0 + (hash(w["id"]) % 120),
+                        "height_cm": levels * 300.0,
                         "z_base_cm": z_base,
                         "polygon": pts[:-1] if pts[0] == pts[-1] else pts
                     })
+        elif (tags.get("leisure") in ("park", "pitch", "playground", "stadium") or
+              tags.get("landuse") in ("grass", "recreation_ground", "education")) and len(nds) >= 3:
+            pts = []
+            for nid in nds:
+                if nid in osm_nodes:
+                    x, y = latlon_to_ue(osm_nodes[nid][0], osm_nodes[nid][1])
+                    pts.append([x, y])
+            if len(pts) >= 3:
+                parks.append({
+                    "id": w["id"],
+                    "name": tags.get("name", ""),
+                    "kind": tags.get("leisure", tags.get("landuse", "park")),
+                    "polygon": pts[:-1] if pts[0] == pts[-1] else pts
+                })
         elif tags.get("natural") == "water" or tags.get("waterway") == "riverbank":
             pts = []
             for nid in nds:
@@ -333,6 +392,8 @@ def build_city_json(raw):
         },
         "landmarks": landmarks,
         "water": water_polys,
+        "parks": parks,
+        "pois": pois,
         "roads": roads,
         "buildings": buildings,
         "graph_nodes": list(graph_nodes.values()),

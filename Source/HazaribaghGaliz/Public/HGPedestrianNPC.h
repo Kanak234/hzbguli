@@ -79,16 +79,46 @@ public:
 protected:
 	void BuildVisualBodyParts();
 	void ApplyFactionOutfitColor();
+	void TintVoxelLimb(UStaticMeshComponent* Comp, const FLinearColor& Color);
 	void PickNextStrollTarget();
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AI")
 	TObjectPtr<UStateTreeAIComponent> StateTreeComp;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
 	TObjectPtr<UStaticMeshComponent> TorsoMesh;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
 	TObjectPtr<UStaticMeshComponent> HeadMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> HairOrCapMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<USceneComponent> LeftArmPivot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> LeftArmMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<USceneComponent> RightArmPivot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> RightArmMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<USceneComponent> LeftLegPivot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> LeftLegMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<USceneComponent> RightLegPivot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> RightLegMesh;
+
+	float WalkAnimPhase = 0.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hazaribagh|NPC")
 	EHGFaction Faction = EHGFaction::Civilian;

@@ -184,12 +184,8 @@ void UHGCityDataSubsystem::LoadCityJson()
 
 float UHGCityDataSubsystem::GetTerrainZAt(float XCm, float YCm) const
 {
-	// Matches Canary Hill Gaussian elevation from fetch_osm_hazaribagh.py
-	const double DxM = (static_cast<double>(XCm) - CanaryHillXY.X) / 100.0;
-	const double DyM = (static_cast<double>(YCm) - CanaryHillXY.Y) / 100.0;
-	const double DistSq = DxM * DxM + DyM * DyM;
-	const double Hill = 7800.0 * FMath::Exp(-DistSq / (2.0 * 240.0 * 240.0));
-	return (Hill < 30.0) ? 0.0f : static_cast<float>(Hill);
+	// Flat voxel world ground plane sits uniformly at Z = 0.0 cm (1 block = 100 UU)
+	return 0.0f;
 }
 
 FVector UHGCityDataSubsystem::GetLandmarkLocation(const FString& LandmarkName, bool& bOutFound) const

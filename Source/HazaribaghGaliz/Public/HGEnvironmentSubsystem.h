@@ -9,6 +9,7 @@
 
 class ADirectionalLight;
 class AExponentialHeightFog;
+class UMaterialParameterCollection;
 
 /**
  * Simulator Day/Night Cycle & Dynamic Weather Subsystem.
@@ -84,4 +85,7 @@ private:
 
 	UPROPERTY(Transient)
 	TWeakObjectPtr<AExponentialHeightFog> HeightFogActor;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialParameterCollection> VoxelWorldMPC;
 };

@@ -189,7 +189,8 @@ void AHGGameMode::BeginPlay()
 		const int32 NextN = City->GetRoadEdges()[RN.OutgoingEdgeIndices[0]].ToNodeIdx;
 		const FRotator RoadYaw = (RoadNodes[NextN].Location - RN.Location).GetSafeNormal2D().Rotation();
 		const FVector RoadHit = NearbyGrounds[k];
-		if (AHGVehicleBase* Veh = World->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), RoadHit + FVector(0.0f, 0.0f, 88.0f), FRotator(0.0f, RoadYaw.Yaw, 0.0f), Params))
+		// Spawn upright cleanly at RoadHit + 3cm (wheel bottoms sit at local Z=0) so vehicles never bounce or flip
+		if (AHGVehicleBase* Veh = World->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), RoadHit + FVector(0.0f, 0.0f, 3.0f), FRotator(0.0f, RoadYaw.Yaw, 0.0f), Params))
 		{
 			Veh->ConfigureVehicleKind(VehKinds[k % 8]);
 			Veh->bIsTrafficAI = (k >= 4);

@@ -68,8 +68,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Player")
 	AHGVehicleBase* GetCurrentVehicle() const { return CurrentVehicle.Get(); }
 
+	// Returns true when all visual limbs are crisp blocky cubes (never capsule/cylinder/sphere)
+	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Player")
+	bool IsUsingBlockyHumanoidRig() const;
+
 protected:
 	void BuildCharacterMeshRig();
+	void TintVoxelLimb(UStaticMeshComponent* Comp, const FLinearColor& Color);
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<USpringArmComponent> CameraBoom;
@@ -77,14 +82,43 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<UCameraComponent> FollowCamera;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
 	TObjectPtr<UStaticMeshComponent> JacketTorsoMesh;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
 	TObjectPtr<UStaticMeshComponent> HeadMesh;
 
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual")
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> HairCapMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<USceneComponent> LeftArmPivot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> LeftArmMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<USceneComponent> RightArmPivot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> RightArmMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<USceneComponent> LeftLegPivot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> LeftLegMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<USceneComponent> RightLegPivot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> RightLegMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
 	TObjectPtr<UStaticMeshComponent> StunnerPropMesh;
+
+	float WalkAnimPhase = 0.0f;
 
 	float Health = 100.0f;
 	float MaxHealth = 100.0f;

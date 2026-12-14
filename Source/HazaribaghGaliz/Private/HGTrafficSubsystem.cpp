@@ -120,12 +120,22 @@ void UHGTrafficSubsystem::MaintainTrafficPool()
 		}
 		if (!Nodes.IsValidIndex(StartNode) || Nodes[StartNode].OutgoingEdgeIndices.Num() == 0) continue;
 
-		const FVector SpawnLoc = Nodes[StartNode].Location + FVector(0.0f, 0.0f, 65.0f);
+		// Line-trace onto flat road surface and verify no building overhead before spawning upright
+		FHitResult RoadHit;
+		FCollisionQueryParams QP;
+		const float RawX = Nodes[StartNode].Location.X;
+		const float RawY = Nodes[StartNode].Location.Y;
+		FVector SpawnLoc(RawX, RawY, 3.0f);
+		if (World->LineTraceSingleByChannel(RoadHit, FVector(RawX, RawY, 5000.0f), FVector(RawX, RawY, -300.0f), ECC_WorldStatic, QP))
+		{
+			if (RoadHit.ImpactPoint.Z > 40.0f) continue; // Inside/on top of a building roof, skip node
+			SpawnLoc.Z = RoadHit.ImpactPoint.Z + 3.0f;
+		}
 		if (!bSpawnBus && FVector::DistSquared2D(SpawnLoc, PlayerLoc) < 2800.0f * 2800.0f) continue;
 
 		const int32 FirstEdgeIdx = Nodes[StartNode].OutgoingEdgeIndices[0];
 		const int32 NextNode = City->GetRoadEdges()[FirstEdgeIdx].ToNodeIdx;
-		const FRotator Facing = (Nodes[NextNode].Location - Nodes[StartNode].Location).GetSafeNormal2D().Rotation();
+		const FRotator Facing(0.0f, (Nodes[NextNode].Location - Nodes[StartNode].Location).GetSafeNormal2D().Rotation().Yaw, 0.0f);
 
 		if (AHGVehicleBase* Veh = World->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), SpawnLoc, Facing, Params))
 		{

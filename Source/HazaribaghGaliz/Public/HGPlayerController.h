@@ -98,6 +98,8 @@ protected:
 
 	void TriggerVisualTestScreenshot();
 	void OnVisualScreenshotCaptured(int32 Width, int32 Height, const TArray<FColor>& Bitmap);
+	void AdvanceVoxelVisualTestStep();
+	void CaptureNextVoxelShot();
 	void FinishVisualTest();
 
 	// Input Handlers
@@ -138,6 +140,12 @@ protected:
 	FString LastDialogueLine;
 	bool bLastDialogueOllama = false;
 	float DialogueExpireWorldTime = -1.0f;
+
+	// Automated 4-shot voxel visual test state machine
+	int32 VoxelTestStepIndex = 0;
+	bool bRunVoxelVisualTest = false;
+	FString PendingScreenshotFilename = TEXT("shipping_visual_test.png");
+	TArray<FString> VoxelTestTelemetryLines;
 
 	// Runtime Input Assets
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> IMC_OnFoot;

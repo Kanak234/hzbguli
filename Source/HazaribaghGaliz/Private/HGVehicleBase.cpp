@@ -45,6 +45,50 @@ UHGVehicleSteerWheel::UHGVehicleSteerWheel()
 	bAffectedByHandbrake = false;
 }
 
+UHGWheel_AutoR::UHGWheel_AutoR()
+{
+	WheelRadius = 28.0f; WheelWidth = 18.0f;
+	SpringRate = 240.0f; SpringPreload = 45.0f; SuspensionMaxRaise = 8.0f; SuspensionMaxDrop = 8.0f;
+	SuspensionDampingRatio = 0.72f;
+}
+UHGWheel_AutoF::UHGWheel_AutoF()
+{
+	AxleType = EAxleType::Front; MaxSteerAngle = 46.0f; bAffectedBySteering = true; bAffectedByHandbrake = false;
+}
+
+UHGWheel_BikeR::UHGWheel_BikeR()
+{
+	WheelRadius = 30.0f; WheelWidth = 14.0f;
+	SpringRate = 180.0f; SpringPreload = 35.0f; SuspensionMaxRaise = 6.0f; SuspensionMaxDrop = 6.0f;
+	SuspensionDampingRatio = 0.78f;
+}
+UHGWheel_BikeF::UHGWheel_BikeF()
+{
+	AxleType = EAxleType::Front; MaxSteerAngle = 38.0f; bAffectedBySteering = true; bAffectedByHandbrake = false;
+}
+
+UHGWheel_SUVR::UHGWheel_SUVR()
+{
+	WheelRadius = 38.0f; WheelWidth = 26.0f;
+	SpringRate = 520.0f; SpringPreload = 90.0f; SuspensionMaxRaise = 10.0f; SuspensionMaxDrop = 10.0f;
+	SuspensionDampingRatio = 0.70f;
+}
+UHGWheel_SUVF::UHGWheel_SUVF()
+{
+	AxleType = EAxleType::Front; MaxSteerAngle = 42.0f; bAffectedBySteering = true; bAffectedByHandbrake = false;
+}
+
+UHGWheel_BusR::UHGWheel_BusR()
+{
+	WheelRadius = 52.0f; WheelWidth = 34.0f;
+	SpringRate = 1400.0f; SpringPreload = 220.0f; SuspensionMaxRaise = 12.0f; SuspensionMaxDrop = 12.0f;
+	SuspensionDampingRatio = 0.75f;
+}
+UHGWheel_BusF::UHGWheel_BusF()
+{
+	AxleType = EAxleType::Front; MaxSteerAngle = 35.0f; bAffectedBySteering = true; bAffectedByHandbrake = false;
+}
+
 AHGVehicleBase::AHGVehicleBase()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -150,6 +194,29 @@ void AHGVehicleBase::Tick(float DeltaTime)
 		PoliceBeaconRed->SetIntensity(bRedPhase ? 18000.0f : 0.0f);
 		PoliceBeaconBlue->SetIntensity(bRedPhase ? 0.0f : 18000.0f);
 	}
+
+	// Safety upright self-righting guard: keep vehicles flat & upright on the road
+	if (GetActorUpVector().Z < 0.94f)
+	{
+		FHitResult Hit;
+		FCollisionQueryParams QP;
+		QP.AddIgnoredActor(this);
+		FVector Loc = GetActorLocation();
+		if (GetWorld() && GetWorld()->LineTraceSingleByChannel(Hit, FVector(Loc.X, Loc.Y, 300.0f), FVector(Loc.X, Loc.Y, -200.0f), ECC_WorldStatic, QP))
+		{
+			Loc.Z = Hit.ImpactPoint.Z + 3.0f;
+		}
+		else
+		{
+			Loc.Z = 3.0f;
+		}
+		SetActorLocationAndRotation(Loc, FRotator(0.0f, GetActorRotation().Yaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		if (USkeletalMeshComponent* Skel = GetMesh())
+		{
+			Skel->SetPhysicsLinearVelocity(FVector::ZeroVector);
+			Skel->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+		}
+	}
 }
 
 void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
@@ -238,6 +305,10 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 	if (USkeletalMesh* LoadedSkel = LoadObject<USkeletalMesh>(nullptr, *AssetPath))
 	{
 		GetMesh()->SetSkeletalMesh(LoadedSkel);
+		// Lower Center of Mass & increase angular damping so blocky vehicles corner briskly without rolling/flipping
+		GetMesh()->SetCenterOfMass(FVector(0.0f, 0.0f, -35.0f));
+		GetMesh()->SetAngularDamping(2.8f);
+		GetMesh()->SetLinearDamping(0.15f);
 		FallbackBodyMesh->SetVisibility(false);
 	}
 	else
@@ -247,7 +318,7 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 		FallbackBodyMesh->SetVisibility(true);
 	}
 
-	// Configure Chaos Wheeled Vehicle Movement component with full torque & steering curves
+	// Configure Chaos Wheeled Vehicle Movement component with exact per-kind wheel radii & spring rates
 	if (UChaosWheeledVehicleMovementComponent* MoveComp = Cast<UChaosWheeledVehicleMovementComponent>(GetVehicleMovementComponent()))
 	{
 		MoveComp->Mass = ChassisMass;
@@ -272,6 +343,21 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 		MoveComp->DifferentialSetup.DifferentialType = EVehicleDifferential::AllWheelDrive;
 		MoveComp->TransmissionSetup.bUseAutomaticGears = true;
 
+		TSubclassOf<UChaosVehicleWheel> FrontWheelCls = UHGWheel_AutoF::StaticClass();
+		TSubclassOf<UChaosVehicleWheel> RearWheelCls = UHGWheel_AutoR::StaticClass();
+		if (VehicleKind == EHGVehicleKind::Bike)
+		{
+			FrontWheelCls = UHGWheel_BikeF::StaticClass(); RearWheelCls = UHGWheel_BikeR::StaticClass();
+		}
+		else if (VehicleKind == EHGVehicleKind::SUV || VehicleKind == EHGVehicleKind::PoliceCruiser)
+		{
+			FrontWheelCls = UHGWheel_SUVF::StaticClass(); RearWheelCls = UHGWheel_SUVR::StaticClass();
+		}
+		else if (VehicleKind == EHGVehicleKind::Bus)
+		{
+			FrontWheelCls = UHGWheel_BusF::StaticClass(); RearWheelCls = UHGWheel_BusR::StaticClass();
+		}
+
 		// Configure 4 wheel slots mapped to standard glTF bones
 		MoveComp->WheelSetups.SetNum(4);
 		const FName BoneNames[4] = { TEXT("Wheel_FL"), TEXT("Wheel_FR"), TEXT("Wheel_RL"), TEXT("Wheel_RR") };
@@ -279,7 +365,7 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 		for (int32 i = 0; i < 4; ++i)
 		{
 			FChaosWheelSetup& Setup = MoveComp->WheelSetups[i];
-			Setup.WheelClass = (i < 2) ? UHGVehicleSteerWheel::StaticClass() : UHGVehicleWheel::StaticClass();
+			Setup.WheelClass = (i < 2) ? FrontWheelCls : RearWheelCls;
 			Setup.BoneName = BoneNames[i];
 			Setup.AdditionalOffset = FVector::ZeroVector;
 		}

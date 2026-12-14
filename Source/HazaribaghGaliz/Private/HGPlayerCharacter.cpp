@@ -56,57 +56,87 @@ AHGPlayerCharacter::AHGPlayerCharacter()
 
 void AHGPlayerCharacter::BuildCharacterMeshRig()
 {
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylFinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> SphereFinder(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	// Pure blocky voxel humanoid limbs built exclusively from cubes (zero cylinders or spheres)
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeFinder(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UStaticMesh* CubeAsset = CubeFinder.Succeeded() ? CubeFinder.Object : nullptr;
 
-	JacketTorsoMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("JacketTorsoMesh"));
-	JacketTorsoMesh->SetupAttachment(RootComponent);
-	JacketTorsoMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	JacketTorsoMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -8.0f));
-	JacketTorsoMesh->SetRelativeScale3D(FVector(0.52f, 0.38f, 0.96f));
-	if (CylFinder.Succeeded()) JacketTorsoMesh->SetStaticMesh(CylFinder.Object);
+	auto MakeBlock = [this, CubeAsset](const TCHAR* Name, USceneComponent* Parent, const FVector& RelLoc, const FVector& Scale) -> UStaticMeshComponent*
+	{
+		UStaticMeshComponent* Comp = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		Comp->SetupAttachment(Parent);
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Comp->SetRelativeLocation(RelLoc);
+		Comp->SetRelativeScale3D(Scale);
+		if (CubeAsset) Comp->SetStaticMesh(CubeAsset);
+		return Comp;
+	};
 
-	HeadMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("HeadMesh"));
-	HeadMesh->SetupAttachment(RootComponent);
-	HeadMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	HeadMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 60.0f));
-	HeadMesh->SetRelativeScale3D(FVector(0.34f, 0.34f, 0.36f));
-	if (SphereFinder.Succeeded()) HeadMesh->SetStaticMesh(SphereFinder.Object);
+	JacketTorsoMesh = MakeBlock(TEXT("VoxelTorsoMesh"), RootComponent, FVector(0.0f, 0.0f, 4.0f), FVector(0.26f, 0.44f, 0.56f));
+	HeadMesh        = MakeBlock(TEXT("VoxelHeadMesh"),  RootComponent, FVector(0.0f, 0.0f, 49.0f), FVector(0.30f, 0.30f, 0.30f));
+	HairCapMesh     = MakeBlock(TEXT("VoxelHairMesh"),  RootComponent, FVector(-1.0f, 0.0f, 66.0f), FVector(0.32f, 0.32f, 0.08f));
 
-	StunnerPropMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("StunnerPropMesh"));
-	StunnerPropMesh->SetupAttachment(RootComponent);
-	StunnerPropMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	StunnerPropMesh->SetRelativeLocation(FVector(36.0f, 24.0f, 18.0f));
-	StunnerPropMesh->SetRelativeScale3D(FVector(0.45f, 0.08f, 0.12f));
-	if (CubeFinder.Succeeded()) StunnerPropMesh->SetStaticMesh(CubeFinder.Object);
+	LeftArmPivot = CreateDefaultSubobject<USceneComponent>(TEXT("LeftArmPivot"));
+	LeftArmPivot->SetupAttachment(RootComponent);
+	LeftArmPivot->SetRelativeLocation(FVector(0.0f, -32.0f, 28.0f));
+	LeftArmMesh = MakeBlock(TEXT("VoxelLeftArm"), LeftArmPivot, FVector(0.0f, 0.0f, -24.0f), FVector(0.20f, 0.18f, 0.52f));
+
+	RightArmPivot = CreateDefaultSubobject<USceneComponent>(TEXT("RightArmPivot"));
+	RightArmPivot->SetupAttachment(RootComponent);
+	RightArmPivot->SetRelativeLocation(FVector(0.0f, 32.0f, 28.0f));
+	RightArmMesh = MakeBlock(TEXT("VoxelRightArm"), RightArmPivot, FVector(0.0f, 0.0f, -24.0f), FVector(0.20f, 0.18f, 0.52f));
+
+	LeftLegPivot = CreateDefaultSubobject<USceneComponent>(TEXT("LeftLegPivot"));
+	LeftLegPivot->SetupAttachment(RootComponent);
+	LeftLegPivot->SetRelativeLocation(FVector(0.0f, -11.0f, -24.0f));
+	LeftLegMesh = MakeBlock(TEXT("VoxelLeftLeg"), LeftLegPivot, FVector(0.0f, 0.0f, -31.0f), FVector(0.22f, 0.20f, 0.62f));
+
+	RightLegPivot = CreateDefaultSubobject<USceneComponent>(TEXT("RightLegPivot"));
+	RightLegPivot->SetupAttachment(RootComponent);
+	RightLegPivot->SetRelativeLocation(FVector(0.0f, 11.0f, -24.0f));
+	RightLegMesh = MakeBlock(TEXT("VoxelRightLeg"), RightLegPivot, FVector(0.0f, 0.0f, -31.0f), FVector(0.22f, 0.20f, 0.62f));
+
+	StunnerPropMesh = MakeBlock(TEXT("VoxelStunnerProp"), RightArmPivot, FVector(22.0f, 0.0f, -42.0f), FVector(0.46f, 0.10f, 0.12f));
+}
+
+void AHGPlayerCharacter::TintVoxelLimb(UStaticMeshComponent* Comp, const FLinearColor& Color)
+{
+	if (!Comp) return;
+	if (UMaterialInterface* BaseMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Voxel/Materials/MV_CharacterBlock.MV_CharacterBlock")))
+	{
+		if (UMaterialInstanceDynamic* Dyn = Comp->CreateAndSetMaterialInstanceDynamicFromMaterial(0, BaseMat))
+		{
+			Dyn->SetVectorParameterValue(TEXT("BlockTint"), Color);
+		}
+	}
+}
+
+bool AHGPlayerCharacter::IsUsingBlockyHumanoidRig() const
+{
+	if (!JacketTorsoMesh || !HeadMesh || !LeftArmMesh || !RightArmMesh || !LeftLegMesh || !RightLegMesh)
+	{
+		return false;
+	}
+	const UStaticMesh* TorsoSM = JacketTorsoMesh->GetStaticMesh();
+	const UStaticMesh* HeadSM = HeadMesh->GetStaticMesh();
+	const FString TorsoName = TorsoSM ? TorsoSM->GetName() : TEXT("");
+	const FString HeadName = HeadSM ? HeadSM->GetName() : TEXT("");
+	return TorsoName.Contains(TEXT("Cube")) && HeadName.Contains(TEXT("Cube"));
 }
 
 void AHGPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
-	if (JacketTorsoMesh)
-	{
-		if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Materials/M_Bldg_Slate.M_Bldg_Slate")))
-		{
-			JacketTorsoMesh->SetMaterial(0, Mat);
-		}
-	}
-	if (HeadMesh)
-	{
-		if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Materials/M_Bldg_Cream.M_Bldg_Cream")))
-		{
-			HeadMesh->SetMaterial(0, Mat);
-		}
-	}
-	if (StunnerPropMesh)
-	{
-		if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Materials/M_Road.M_Road")))
-		{
-			StunnerPropMesh->SetMaterial(0, Mat);
-		}
-	}
+	// Iconic Rana Verma palette: cobalt-slate jacket, warm skin, dark hair, indigo sleeves & dark jeans
+	TintVoxelLimb(JacketTorsoMesh, FLinearColor(0.14f, 0.34f, 0.64f));
+	TintVoxelLimb(HeadMesh,        FLinearColor(0.78f, 0.56f, 0.40f));
+	TintVoxelLimb(HairCapMesh,     FLinearColor(0.07f, 0.06f, 0.05f));
+	TintVoxelLimb(LeftArmMesh,     FLinearColor(0.18f, 0.40f, 0.72f));
+	TintVoxelLimb(RightArmMesh,    FLinearColor(0.18f, 0.40f, 0.72f));
+	TintVoxelLimb(LeftLegMesh,     FLinearColor(0.12f, 0.14f, 0.20f));
+	TintVoxelLimb(RightLegMesh,    FLinearColor(0.12f, 0.14f, 0.20f));
+	TintVoxelLimb(StunnerPropMesh, FLinearColor(0.10f, 0.12f, 0.15f));
+
 	if (UHGGameInstance* GI = Cast<UHGGameInstance>(GetGameInstance()))
 	{
 		CashINR = GI->PlayerCashINR;
@@ -120,6 +150,32 @@ void AHGPlayerCharacter::Tick(float DeltaTime)
 	{
 		StunnerPropMesh->SetVisibility(bUseBijliStunner && !CurrentVehicle.IsValid());
 	}
+
+	// Blocky walk/run swing animation for arms and legs around shoulder/hip pivots
+	const float Speed2D = GetVelocity().Size2D();
+	float TargetSwing = 0.0f;
+	if (Speed2D > 12.0f)
+	{
+		WalkAnimPhase += DeltaTime * FMath::Clamp(Speed2D * 0.028f, 4.0f, 12.5f);
+		const float Amp = FMath::Clamp(Speed2D / 420.0f, 0.30f, 1.0f) * 38.0f;
+		TargetSwing = FMath::Sin(WalkAnimPhase) * Amp;
+	}
+	else
+	{
+		WalkAnimPhase = 0.0f;
+	}
+
+	const auto SetPivotPitch = [DeltaTime](USceneComponent* Pivot, float TargetPitch)
+	{
+		if (!Pivot) return;
+		const float NewPitch = FMath::FInterpTo(Pivot->GetRelativeRotation().Pitch, TargetPitch, DeltaTime, 14.0f);
+		Pivot->SetRelativeRotation(FRotator(NewPitch, 0.0f, 0.0f));
+	};
+
+	SetPivotPitch(LeftLegPivot,  TargetSwing);
+	SetPivotPitch(RightLegPivot, -TargetSwing);
+	SetPivotPitch(LeftArmPivot,  -TargetSwing * 0.85f);
+	SetPivotPitch(RightArmPivot, bUseBijliStunner ? (12.0f + TargetSwing * 0.35f) : (TargetSwing * 0.85f));
 }
 
 void AHGPlayerCharacter::MoveInput(const FVector2D& Axis)

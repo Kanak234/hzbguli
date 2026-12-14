@@ -21,22 +21,38 @@ UCLASS()
 class HAZARIBAGHGALIZ_API UHGVehicleWheel : public UChaosVehicleWheel
 {
 	GENERATED_BODY()
-
 public:
 	UHGVehicleWheel();
 };
 
-/**
- * Steerable front wheel for Hazaribagh Chaos Vehicles.
- */
 UCLASS()
 class HAZARIBAGHGALIZ_API UHGVehicleSteerWheel : public UHGVehicleWheel
 {
 	GENERATED_BODY()
-
 public:
 	UHGVehicleSteerWheel();
 };
+
+// Vehicle-specific wheel sizes so every voxel chassis rests squarely at Z=0 without floating or bouncing
+UCLASS()
+class HAZARIBAGHGALIZ_API UHGWheel_AutoR : public UHGVehicleWheel { GENERATED_BODY() public: UHGWheel_AutoR(); };
+UCLASS()
+class HAZARIBAGHGALIZ_API UHGWheel_AutoF : public UHGWheel_AutoR { GENERATED_BODY() public: UHGWheel_AutoF(); };
+
+UCLASS()
+class HAZARIBAGHGALIZ_API UHGWheel_BikeR : public UHGVehicleWheel { GENERATED_BODY() public: UHGWheel_BikeR(); };
+UCLASS()
+class HAZARIBAGHGALIZ_API UHGWheel_BikeF : public UHGWheel_BikeR { GENERATED_BODY() public: UHGWheel_BikeF(); };
+
+UCLASS()
+class HAZARIBAGHGALIZ_API UHGWheel_SUVR : public UHGVehicleWheel { GENERATED_BODY() public: UHGWheel_SUVR(); };
+UCLASS()
+class HAZARIBAGHGALIZ_API UHGWheel_SUVF : public UHGWheel_SUVR { GENERATED_BODY() public: UHGWheel_SUVF(); };
+
+UCLASS()
+class HAZARIBAGHGALIZ_API UHGWheel_BusR : public UHGVehicleWheel { GENERATED_BODY() public: UHGWheel_BusR(); };
+UCLASS()
+class HAZARIBAGHGALIZ_API UHGWheel_BusF : public UHGWheel_BusR { GENERATED_BODY() public: UHGWheel_BusF(); };
 
 /**
  * Unified Chaos Wheeled Vehicle Pawn for all 5 vehicle types in Hazaribagh Galiz
