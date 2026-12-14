@@ -1,0 +1,25 @@
+# Unreal Engine 5.8 (.gitignore)
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+Temp/
+.vs/
+.vscode/
+.idea/
+*.sln
+*.vcxproj*
+*.DotSettings.user
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+*.suo
+*.user
+*.log
+*.tmp
+Store/*.msix
+Store/*.appx
+Store/*.cer
+Store/*.pfx
