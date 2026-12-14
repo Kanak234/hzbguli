@@ -9,6 +9,8 @@
 
 class ADirectionalLight;
 class AExponentialHeightFog;
+class APostProcessVolume;
+class ASkyLight;
 class UMaterialParameterCollection;
 
 /**
@@ -85,6 +87,12 @@ private:
 
 	UPROPERTY(Transient)
 	TWeakObjectPtr<AExponentialHeightFog> HeightFogActor;
+
+	UPROPERTY(Transient)
+	TWeakObjectPtr<ASkyLight> SkyLightActor;
+
+	UPROPERTY(Transient)
+	TWeakObjectPtr<APostProcessVolume> PostProcessVol;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialParameterCollection> VoxelWorldMPC;

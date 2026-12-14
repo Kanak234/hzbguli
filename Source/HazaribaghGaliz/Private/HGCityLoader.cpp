@@ -8,6 +8,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Dom/JsonObject.h"
@@ -108,6 +109,7 @@ void AHGCityLoader::Tick(float DeltaTime)
 	}
 
 	UpdateStreamingRegions(FocusLoc, ActiveRegionRadius);
+	UpdateNightStreetlampLights(FocusLoc);
 }
 
 void AHGCityLoader::BuildRuntimeCityWorld()
@@ -212,6 +214,10 @@ void AHGCityLoader::GenerateCityLayoutFromOsm()
 		const int32 SX = FMath::FloorToInt(static_cast<float>(X) / SectorSizeM);
 		const int32 SY = FMath::FloorToInt(static_cast<float>(Y) / SectorSizeM);
 		SectorToProps.FindOrAdd(SectorKey(SX, SY)).Add({ X, Y, Z, static_cast<uint8>(Block) });
+		if (Block == EHGVoxelBlock::StreetlightLamp)
+		{
+			StreetlampLocations.Emplace(X * 100.0f + 50.0f, Y * 100.0f + 50.0f, FMath::Max(180.0f, (Z - 1) * 100.0f));
+		}
 	};
 
 	auto RegisterBuilding = [this](const FHGVoxelBuildingDef& B) -> int32
@@ -1016,6 +1022,56 @@ void AHGCityLoader::ForceStreamAroundLocation(const FVector& WorldLoc, int32 Ove
 	}
 	LastCenterSector = FIntPoint(INT32_MAX, INT32_MAX);
 	UpdateStreamingRegions(WorldLoc, ActiveRegionRadius);
+	UpdateNightStreetlampLights(WorldLoc);
+}
+
+void AHGCityLoader::UpdateNightStreetlampLights(const FVector& FocusLoc)
+{
+	if (StreetlampLightPool.Num() == 0 || StreetlampLocations.Num() == 0) return;
+
+	float NightFactor = 0.0f;
+	if (const UHGEnvironmentSubsystem* Env = GetWorld() ? GetWorld()->GetSubsystem<UHGEnvironmentSubsystem>() : nullptr)
+	{
+		const float H = Env->GetTimeOfDay();
+		if (H >= 18.25f || H <= 5.5f) NightFactor = 1.0f;
+		else if (H > 17.0f && H < 18.25f) NightFactor = (H - 17.0f) / 1.25f;
+		else if (H > 5.5f && H < 6.5f) NightFactor = 1.0f - (H - 5.5f);
+	}
+
+	if (NightFactor <= 0.05f)
+	{
+		for (UPointLightComponent* PL : StreetlampLightPool)
+		{
+			if (PL) PL->SetIntensity(0.0f);
+		}
+		return;
+	}
+
+	// Pick up to 10 closest streetlamp bulbs within 110m of camera to cast warm pools on streets & vehicles
+	TArray<TPair<float, int32>> Closest;
+	Closest.Reserve(64);
+	constexpr float MaxDistSq = 11000.0f * 11000.0f;
+	for (int32 i = 0; i < StreetlampLocations.Num(); ++i)
+	{
+		const float D2 = FVector::DistSquared2D(StreetlampLocations[i], FocusLoc);
+		if (D2 < MaxDistSq) Closest.Emplace(D2, i);
+	}
+	Closest.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key; });
+
+	for (int32 k = 0; k < StreetlampLightPool.Num(); ++k)
+	{
+		UPointLightComponent* PL = StreetlampLightPool[k];
+		if (!PL) continue;
+		if (k < Closest.Num())
+		{
+			PL->SetWorldLocation(StreetlampLocations[Closest[k].Value]);
+			PL->SetIntensity(36.0f * NightFactor);
+		}
+		else
+		{
+			PL->SetIntensity(0.0f);
+		}
+	}
 }
 
 void AHGCityLoader::UpdateStreamingRegions(const FVector& FocusLoc, int32 RegionRadius)
@@ -1351,7 +1407,8 @@ void AHGCityLoader::SpawnAtmosphereAndLighting()
 			{
 				SC->SetMobility(EComponentMobility::Movable);
 				SC->bRealTimeCapture = true;
-				SC->SetIntensity(1.65f);
+				SC->bLowerHemisphereIsBlack = false; // Allow bounced sky/moon light cleanly at night
+				SC->SetIntensity(1.85f);
 				SC->RecaptureSky();
 			}
 		}
@@ -1395,5 +1452,23 @@ void AHGCityLoader::SpawnAtmosphereAndLighting()
 		PPV->Settings.AmbientOcclusionIntensity = 0.55f;
 		PPV->Settings.bOverride_AmbientOcclusionRadius = true;
 		PPV->Settings.AmbientOcclusionRadius = 120.0f;
+	}
+
+	// Create 10 pooled warm amber streetlamp PointLights used automatically at dusk/night
+	if (StreetlampLightPool.Num() == 0)
+	{
+		for (int32 i = 0; i < 10; ++i)
+		{
+			UPointLightComponent* PL = NewObject<UPointLightComponent>(this);
+			PL->SetupAttachment(RootScene);
+			PL->SetLightColor(FColor(255, 206, 120));
+			PL->SetAttenuationRadius(2800.0f);
+			PL->bUseInverseSquaredFalloff = false;
+			PL->LightFalloffExponent = 1.6f;
+			PL->SetCastShadows(false);
+			PL->SetIntensity(0.0f);
+			PL->RegisterComponent();
+			StreetlampLightPool.Add(PL);
+		}
 	}
 }

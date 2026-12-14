@@ -8,6 +8,7 @@
 #include "HGFreeRoamActivitySubsystem.h"
 #include "HGGameInstance.h"
 #include "HGOllamaDialogueSubsystem.h"
+#include "HGPedestrianNPC.h"
 #include "HGPlayerCharacter.h"
 #include "HGRadioSubsystem.h"
 #include "HGStorySubsystem.h"
@@ -91,10 +92,11 @@ void AHGPlayerController::AdvanceVoxelVisualTestStep()
 	UHGEnvironmentSubsystem* Env = World ? World->GetSubsystem<UHGEnvironmentSubsystem>() : nullptr;
 	APawn* P = GetPawn();
 
-	// Stage 0: Street level at Jhanda Chowk (09:45 Morning, crisp daylight, upright vehicles, Rana Verma)
-	// Stage 1: Bara Bazar Market Street (11:30 Morning, stalls, awnings, entry arch, signboards)
-	// Stage 2: Hazaribagh Jheel Promenade at Sunset (18:15 Twilight, glowing lamps & windows, water blocks)
-	// Stage 3: High Aerial View of entire 3,000+ building voxel city (13:00 Bright sun, Z=380m)
+	// Stage 0: Street level at Jhanda Chowk (09:45 Morning, close starter vehicles + NPCs + Rana Verma)
+	// Stage 1: Night Visibility Check at Jhanda Chowk (23:30 Midnight, moonlight + EV100 night exposure + streetlamps + glowing windows)
+	// Stage 2: Bara Bazar Market Street (11:30 Morning)
+	// Stage 3: Hazaribagh Jheel Promenade at Sunset (17:39)
+	// Stage 4: High Aerial View of entire 5,500-building city (13:00 Bright sun)
 	FVector TargetLoc(-35973.0f, 16832.0f, 95.0f);
 	FRotator CamRot(-6.0f, 21.3f, 0.0f);
 	float TestHour = 9.75f;
@@ -110,22 +112,28 @@ void AHGPlayerController::AdvanceVoxelVisualTestStep()
 	}
 	else if (VoxelTestStepIndex == 1)
 	{
+		PendingScreenshotFilename = TEXT("voxel_jhanda_night.png");
+		if (P) TargetLoc = P->GetActorLocation();
+		CamRot = FRotator(-6.0f, 21.3f, 0.0f);
+		TestHour = 23.5f; // 23:30 Deep night check
+		SettleDelay = 2.2f;
+	}
+	else if (VoxelTestStepIndex == 2)
+	{
 		PendingScreenshotFilename = TEXT("voxel_bara_bazar.png");
 		TargetLoc = FVector(-59400.0f, 5538.0f, 95.0f);
 		CamRot = FRotator(-6.0f, 0.0f, 0.0f);
 		TestHour = 11.50f;
 	}
-	else if (VoxelTestStepIndex == 2)
+	else if (VoxelTestStepIndex == 3)
 	{
-		// Stand on the western stone promenade of main Hazaribagh Jheel lake (X=-84m, Y=-1736m) looking East across the 177m lake + promenade lamps into Golden Sunset
 		PendingScreenshotFilename = TEXT("voxel_jheel_sunset.png");
 		TargetLoc = FVector(-8400.0f, -173600.0f, 95.0f);
 		CamRot = FRotator(-6.0f, 8.0f, 0.0f);
-		TestHour = 17.65f; // 17:39 Golden hour sunset: warm sky, water reflections, and NightGlow streetlamps/windows on
+		TestHour = 17.65f;
 	}
 	else
 	{
-		// High aerial overview looking across central Hazaribagh (Jhanda Chowk, Bara Bazar, Jheel, 5,500+ buildings)
 		PendingScreenshotFilename = TEXT("voxel_aerial_city.png");
 		TargetLoc = FVector(-68000.0f, 5000.0f, 34000.0f);
 		CamRot = FRotator(-40.0f, 8.0f, 0.0f);
@@ -141,7 +149,7 @@ void AHGPlayerController::AdvanceVoxelVisualTestStep()
 
 	if (P)
 	{
-		if (VoxelTestStepIndex == 3)
+		if (VoxelTestStepIndex == 4)
 		{
 			P->SetActorHiddenInGame(true);
 			if (AHGPlayerCharacter* PCChar = Cast<AHGPlayerCharacter>(P))
@@ -190,12 +198,15 @@ void AHGPlayerController::CaptureNextVoxelShot()
 				NonUprightVeh++;
 			}
 		}
+		TArray<AActor*> Npcs;
+		UGameplayStatics::GetAllActorsOfClass(World, AHGPedestrianNPC::StaticClass(), Npcs);
 		const bool bBlockyPlayer = CachedPlayerChar.IsValid() && CachedPlayerChar->IsUsingBlockyHumanoidRig();
 		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"player_blocky_humanoid\": %s,"), bBlockyPlayer ? TEXT("true") : TEXT("false")));
 		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"total_vehicles\": %d,"), TotalVeh));
 		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"non_upright_vehicles\": %d,"), NonUprightVeh));
+		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"total_npcs\": %d,"), Npcs.Num()));
 	}
-	if (VoxelTestStepIndex == 3 && Loader)
+	if (VoxelTestStepIndex == 4 && Loader)
 	{
 		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"total_city_buildings\": %d,"), Loader->GetTotalBuildingCount()));
 		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"detailed_buildings_loaded\": %d"), Loader->GetActiveLoadedBuildingCount()));
@@ -225,7 +236,7 @@ void AHGPlayerController::OnVisualScreenshotCaptured(int32 Width, int32 Height, 
 	IFileManager::Get().MakeDirectory(*FPaths::GetPath(OutPath), true);
 	FFileHelper::SaveArrayToFile(PngBytes, *OutPath);
 
-	if (bRunVoxelVisualTest && VoxelTestStepIndex < 3)
+	if (bRunVoxelVisualTest && VoxelTestStepIndex < 4)
 	{
 		VoxelTestStepIndex++;
 		FTimerHandle NextTimer;

@@ -4,8 +4,11 @@
 #include "HazaribaghGaliz.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
+#include "Engine/PostProcessVolume.h"
+#include "Engine/SkyLight.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
+#include "Components/SkyLightComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
@@ -35,6 +38,20 @@ void UHGEnvironmentSubsystem::RefreshSceneActors()
 	if (FoundFogs.Num() > 0)
 	{
 		HeightFogActor = Cast<AExponentialHeightFog>(FoundFogs[0]);
+	}
+
+	TArray<AActor*> FoundSkies;
+	UGameplayStatics::GetAllActorsOfClass(World, ASkyLight::StaticClass(), FoundSkies);
+	if (FoundSkies.Num() > 0)
+	{
+		SkyLightActor = Cast<ASkyLight>(FoundSkies[0]);
+	}
+
+	TArray<AActor*> FoundPPVs;
+	UGameplayStatics::GetAllActorsOfClass(World, APostProcessVolume::StaticClass(), FoundPPVs);
+	if (FoundPPVs.Num() > 0)
+	{
+		PostProcessVol = Cast<APostProcessVolume>(FoundPPVs[0]);
 	}
 
 	ApplyLightingAndAtmosphere();
@@ -118,27 +135,33 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 	{
 		if (UDirectionalLightComponent* LightComp = Cast<UDirectionalLightComponent>(SunLightActor->GetLightComponent()))
 		{
-			SunLightActor->SetActorRotation(FRotator(-SunPitch, -45.0f, 0.0f));
-
-			float Intensity = 3500.0f; // Moonlight baseline calibrated for EV100 8-12
-			FLinearColor Color(0.55f, 0.68f, 1.0f);
+			float Intensity = 6500.0f; // Crisp silver-blue moonlight calibrated so night streets are bright and readable without looking like noon
+			FLinearColor Color(0.56f, 0.72f, 1.0f);
 
 			if (bIsDaytime)
 			{
+				LightComp->SetAtmosphereSunLight(true);
+				SunLightActor->SetActorRotation(FRotator(-SunPitch, -45.0f, 0.0f));
 				const float DayCurve = FMath::Sin(((TimeOfDayHours - 6.0f) / 12.5f) * PI);
 				Intensity = FMath::Lerp(19000.0f, 36000.0f, DayCurve);
 				// Warm golden sunrise/sunset transitioning to crisp midday sun
 				Color = FMath::Lerp(FLinearColor(1.0f, 0.74f, 0.48f), FLinearColor(1.0f, 0.96f, 0.88f), DayCurve);
 			}
+			else
+			{
+				// Disable SkyAtmosphere daytime sun scatter at night so the sky turns deep indigo night-blue while downward moonlight illuminates streets
+				LightComp->SetAtmosphereSunLight(false);
+				SunLightActor->SetActorRotation(FRotator(-48.0f, 135.0f, 0.0f));
+			}
 
 			if (CurrentWeather == EHGWeatherType::Rain)
 			{
-				Intensity *= 0.45f;
+				Intensity *= 0.65f;
 				Color = FMath::Lerp(Color, FLinearColor(0.62f, 0.70f, 0.82f), 0.55f);
 			}
 			else if (CurrentWeather == EHGWeatherType::Fog)
 			{
-				Intensity *= 0.60f;
+				Intensity *= 0.75f;
 				Color = FMath::Lerp(Color, FLinearColor(0.82f, 0.85f, 0.90f), 0.50f);
 			}
 
@@ -151,23 +174,23 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 	{
 		if (UExponentialHeightFogComponent* FogComp = HeightFogActor->GetComponent())
 		{
-			float Density = 0.008f;
+			float Density = 0.004f;
 			FLinearColor FogColor(0.68f, 0.78f, 0.92f);
 
 			if (!bIsDaytime)
 			{
-				FogColor = FLinearColor(0.08f, 0.11f, 0.18f);
-				Density = 0.012f;
+				FogColor = FLinearColor(0.16f, 0.24f, 0.42f);
+				Density = 0.006f;
 			}
 			if (CurrentWeather == EHGWeatherType::Rain)
 			{
-				Density = 0.024f;
-				FogColor = bIsDaytime ? FLinearColor(0.45f, 0.52f, 0.60f) : FLinearColor(0.06f, 0.08f, 0.13f);
+				Density = 0.018f;
+				FogColor = bIsDaytime ? FLinearColor(0.45f, 0.52f, 0.60f) : FLinearColor(0.12f, 0.16f, 0.26f);
 			}
 			else if (CurrentWeather == EHGWeatherType::Fog)
 			{
-				Density = 0.065f;
-				FogColor = bIsDaytime ? FLinearColor(0.76f, 0.80f, 0.84f) : FLinearColor(0.14f, 0.17f, 0.22f);
+				Density = 0.045f;
+				FogColor = bIsDaytime ? FLinearColor(0.76f, 0.80f, 0.84f) : FLinearColor(0.20f, 0.26f, 0.36f);
 			}
 
 			FogComp->SetFogDensity(Density);
@@ -175,27 +198,45 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 		}
 	}
 
-	// Drive emissive windows, streetlamps & shop signs cleanly across sunset/night (17:30 -> 06:30)
+	// Drive emissive windows, streetlamps, SkyLight fill & Auto Exposure dynamically across day/sunset/night
+	float NightGlow = 0.0f;
+	if (TimeOfDayHours >= 18.25f || TimeOfDayHours <= 5.5f)
+	{
+		NightGlow = 1.0f;
+	}
+	else if (TimeOfDayHours > 17.0f && TimeOfDayHours < 18.25f)
+	{
+		NightGlow = (TimeOfDayHours - 17.0f) / 1.25f;
+	}
+	else if (TimeOfDayHours > 5.5f && TimeOfDayHours < 6.5f)
+	{
+		NightGlow = 1.0f - (TimeOfDayHours - 5.5f);
+	}
+	NightGlow = FMath::Clamp(NightGlow, 0.0f, 1.0f);
+
+	if (SkyLightActor.IsValid())
+	{
+		if (USkyLightComponent* SC = SkyLightActor->GetLightComponent())
+		{
+			// Raise ambient sky fill at night so roads, buildings, and characters stay crisp instead of pitch black
+			SC->SetIntensity(FMath::Lerp(1.80f, 4.40f, NightGlow));
+		}
+	}
+
+	if (PostProcessVol.IsValid())
+	{
+		// Adapt EV100 smoothly from bright daylight (8-12) down to atmospheric readable night (6.2-10.5)
+		PostProcessVol->Settings.AutoExposureMinBrightness = FMath::Lerp(8.0f, 6.2f, NightGlow);
+		PostProcessVol->Settings.AutoExposureMaxBrightness = FMath::Lerp(12.0f, 10.5f, NightGlow);
+	}
+
 	if (!VoxelWorldMPC)
 	{
 		VoxelWorldMPC = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/City/Voxel/MPC_VoxelWorld.MPC_VoxelWorld"));
 	}
 	if (VoxelWorldMPC && GetWorld())
 	{
-		float NightGlow = 0.0f;
-		if (TimeOfDayHours >= 18.25f || TimeOfDayHours <= 5.5f)
-		{
-			NightGlow = 1.0f;
-		}
-		else if (TimeOfDayHours > 17.0f && TimeOfDayHours < 18.25f)
-		{
-			NightGlow = (TimeOfDayHours - 17.0f) / 1.25f;
-		}
-		else if (TimeOfDayHours > 5.5f && TimeOfDayHours < 6.5f)
-		{
-			NightGlow = 1.0f - (TimeOfDayHours - 5.5f);
-		}
-		UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), VoxelWorldMPC, TEXT("NightGlow"), FMath::Clamp(NightGlow, 0.0f, 1.0f));
+		UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), VoxelWorldMPC, TEXT("NightGlow"), NightGlow);
 	}
 }
 

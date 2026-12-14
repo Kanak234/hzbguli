@@ -11,6 +11,7 @@ void UHGPedestrianSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
 	SpawnNamedHazaribaghNPCs();
+	MaintainAmbientCrowds();
 }
 
 void UHGPedestrianSubsystem::Tick(float DeltaTime)
@@ -23,7 +24,7 @@ void UHGPedestrianSubsystem::Tick(float DeltaTime)
 	}
 
 	RefreshTimer += DeltaTime;
-	if (RefreshTimer >= 2.0f)
+	if (RefreshTimer >= 1.0f)
 	{
 		RefreshTimer = 0.0f;
 		MaintainAmbientCrowds();
@@ -91,23 +92,42 @@ void UHGPedestrianSubsystem::MaintainAmbientCrowds()
 
 	const UHGEnvironmentSubsystem* Env = World->GetSubsystem<UHGEnvironmentSubsystem>();
 	const float Activity = Env ? Env->GetCityActivityMultiplier() * Env->DemoTrafficDensityScale : 1.0f;
-	const int32 DesiredCount = FMath::Clamp(FMath::RoundToInt(18.0f * Activity), 3, 32);
+	const int32 DesiredCount = FMath::Clamp(FMath::RoundToInt(38.0f * Activity), 8, 52);
 
 	const TArray<FHGRoadNode>& Nodes = City->GetRoadNodes();
+	const TArray<FHGRoadEdge>& Edges = City->GetRoadEdges();
 	if (Nodes.Num() == 0) return;
 
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
 	int32 Attempts = 0;
-	while (AmbientPeds.Num() < DesiredCount && Attempts++ < 15)
+	while (AmbientPeds.Num() < DesiredCount && Attempts++ < 40)
 	{
-		const FVector RandPos = PlayerLoc + FVector(FMath::FRandRange(-9500.0f, 9500.0f), FMath::FRandRange(-9500.0f, 9500.0f), 0.0f);
+		const FVector RandPos = PlayerLoc + FVector(FMath::FRandRange(-5500.0f, 5500.0f), FMath::FRandRange(-5500.0f, 5500.0f), 0.0f);
 		const int32 NodeIdx = City->FindNearestRoadNode(RandPos);
-		if (NodeIdx == INDEX_NONE) continue;
+		if (NodeIdx == INDEX_NONE || Nodes[NodeIdx].OutgoingEdgeIndices.Num() == 0) continue;
 
-		FVector SpawnLoc = Nodes[NodeIdx].Location + FVector(FMath::FRandRange(-280.0f, 280.0f), FMath::FRandRange(-280.0f, 280.0f), 110.0f);
-		if (FVector::DistSquared2D(SpawnLoc, PlayerLoc) < 1800.0f * 1800.0f) continue;
+		const int32 EdgeIdx = Nodes[NodeIdx].OutgoingEdgeIndices[FMath::Rand() % Nodes[NodeIdx].OutgoingEdgeIndices.Num()];
+		const int32 ToIdx = Edges[EdgeIdx].ToNodeIdx;
+		if (!Nodes.IsValidIndex(ToIdx)) continue;
+
+		// Place pedestrian cleanly along the footpath edge of the street rather than far inside yards
+		const FVector EdgePos = FMath::Lerp(Nodes[NodeIdx].Location, Nodes[ToIdx].Location, FMath::FRandRange(0.0f, 0.85f));
+		const FVector Dir = (Nodes[ToIdx].Location - Nodes[NodeIdx].Location).GetSafeNormal2D();
+		const FVector SidewalkOffset = FVector(-Dir.Y, Dir.X, 0.0f) * ((Attempts % 2 == 0) ? 310.0f : -310.0f);
+		FVector SpawnLoc = EdgePos + SidewalkOffset + FVector(0.0f, 0.0f, 110.0f);
+
+		if (FVector::DistSquared2D(SpawnLoc, PlayerLoc) < 600.0f * 600.0f) continue;
+
+		// Skip spots occupied by building walls
+		FHitResult Hit;
+		FCollisionQueryParams QP;
+		if (World->LineTraceSingleByChannel(Hit, FVector(SpawnLoc.X, SpawnLoc.Y, 5000.0f), FVector(SpawnLoc.X, SpawnLoc.Y, -300.0f), ECC_WorldStatic, QP))
+		{
+			if (Hit.ImpactPoint.Z > 40.0f) continue;
+			SpawnLoc.Z = Hit.ImpactPoint.Z + 110.0f;
+		}
 
 		if (AHGPedestrianNPC* Ped = World->SpawnActor<AHGPedestrianNPC>(AHGPedestrianNPC::StaticClass(), SpawnLoc, FRotator::ZeroRotator, Params))
 		{

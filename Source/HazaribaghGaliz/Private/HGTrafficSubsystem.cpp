@@ -49,7 +49,7 @@ void UHGTrafficSubsystem::Tick(float DeltaTime)
 
 	EnsureBusRouteNodes();
 	PoolRefreshTimer += DeltaTime;
-	if (PoolRefreshTimer >= 1.5f)
+	if (PoolRefreshTimer >= 0.8f)
 	{
 		PoolRefreshTimer = 0.0f;
 		MaintainTrafficPool();
@@ -98,13 +98,13 @@ void UHGTrafficSubsystem::MaintainTrafficPool()
 
 	const UHGEnvironmentSubsystem* Env = World->GetSubsystem<UHGEnvironmentSubsystem>();
 	const float Scale = Env ? (Env->GetCityActivityMultiplier() * Env->DemoTrafficDensityScale) : 1.0f;
-	const int32 DesiredTraffic = FMath::Clamp(FMath::RoundToInt(14.0f * Scale), 2, 26);
+	const int32 DesiredTraffic = FMath::Clamp(FMath::RoundToInt(28.0f * Scale), 8, 42);
 
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
 	int32 Attempts = 0;
-	while (Agents.Num() < DesiredTraffic && Attempts++ < 20)
+	while (Agents.Num() < DesiredTraffic && Attempts++ < 36)
 	{
 		const bool bSpawnBus = (Agents.Num() == 0 && FixedBusRouteNodes.Num() > 1);
 		int32 StartNode = INDEX_NONE;
@@ -115,27 +115,36 @@ void UHGTrafficSubsystem::MaintainTrafficPool()
 		}
 		else
 		{
-			const FVector Cand = PlayerLoc + FVector(FMath::FRandRange(-16000.0f, 16000.0f), FMath::FRandRange(-16000.0f, 16000.0f), 0.0f);
+			// Search closer around player (1.5km -> 10.5km range mapped below 18..110m) so vehicles visibly fill active roads
+			const FVector Cand = PlayerLoc + FVector(FMath::FRandRange(-10500.0f, 10500.0f), FMath::FRandRange(-10500.0f, 10500.0f), 0.0f);
 			StartNode = City->FindNearestRoadNode(Cand);
 		}
 		if (!Nodes.IsValidIndex(StartNode) || Nodes[StartNode].OutgoingEdgeIndices.Num() == 0) continue;
 
+		const int32 FirstEdgeIdx = Nodes[StartNode].OutgoingEdgeIndices[FMath::Rand() % Nodes[StartNode].OutgoingEdgeIndices.Num()];
+		const int32 NextNode = City->GetRoadEdges()[FirstEdgeIdx].ToNodeIdx;
+		if (!Nodes.IsValidIndex(NextNode)) continue;
+
+		// Interpolate anywhere along the edge segment so vehicles spread naturally down straight roads rather than only intersections
+		const float EdgeT = bSpawnBus ? 0.0f : FMath::FRandRange(0.0f, 0.75f);
+		const FVector EdgePos = FMath::Lerp(Nodes[StartNode].Location, Nodes[NextNode].Location, EdgeT);
+		const FVector SegDir = (Nodes[NextNode].Location - Nodes[StartNode].Location).GetSafeNormal2D();
+		const FVector LaneOffset = FVector(-SegDir.Y, SegDir.X, 0.0f) * 140.0f;
+
 		// Line-trace onto flat road surface and verify no building overhead before spawning upright
 		FHitResult RoadHit;
 		FCollisionQueryParams QP;
-		const float RawX = Nodes[StartNode].Location.X;
-		const float RawY = Nodes[StartNode].Location.Y;
+		const float RawX = EdgePos.X + LaneOffset.X;
+		const float RawY = EdgePos.Y + LaneOffset.Y;
 		FVector SpawnLoc(RawX, RawY, 3.0f);
 		if (World->LineTraceSingleByChannel(RoadHit, FVector(RawX, RawY, 5000.0f), FVector(RawX, RawY, -300.0f), ECC_WorldStatic, QP))
 		{
-			if (RoadHit.ImpactPoint.Z > 40.0f) continue; // Inside/on top of a building roof, skip node
+			if (RoadHit.ImpactPoint.Z > 40.0f) continue; // Inside/on top of a building roof, skip spot
 			SpawnLoc.Z = RoadHit.ImpactPoint.Z + 3.0f;
 		}
-		if (!bSpawnBus && FVector::DistSquared2D(SpawnLoc, PlayerLoc) < 2800.0f * 2800.0f) continue;
+		if (!bSpawnBus && FVector::DistSquared2D(SpawnLoc, PlayerLoc) < 1600.0f * 1600.0f) continue;
 
-		const int32 FirstEdgeIdx = Nodes[StartNode].OutgoingEdgeIndices[0];
-		const int32 NextNode = City->GetRoadEdges()[FirstEdgeIdx].ToNodeIdx;
-		const FRotator Facing(0.0f, (Nodes[NextNode].Location - Nodes[StartNode].Location).GetSafeNormal2D().Rotation().Yaw, 0.0f);
+		const FRotator Facing(0.0f, SegDir.Rotation().Yaw, 0.0f);
 
 		if (AHGVehicleBase* Veh = World->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), SpawnLoc, Facing, Params))
 		{

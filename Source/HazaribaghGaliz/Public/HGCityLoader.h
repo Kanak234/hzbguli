@@ -10,6 +10,7 @@
 class UBoxComponent;
 class UHierarchicalInstancedStaticMeshComponent;
 class UMaterialInterface;
+class UPointLightComponent;
 class UStaticMesh;
 
 /**
@@ -103,6 +104,7 @@ protected:
 	void BuildStaticMacroAndCloudHISMs();
 	void SpawnAtmosphereAndLighting();
 	void UpdateStreamingRegions(const FVector& FocusLoc, int32 RegionRadius);
+	void UpdateNightStreetlampLights(const FVector& FocusLoc);
 	void PopulateRegionHISMs(FHGVoxelRegionSlot& Slot, const FIntPoint& RegionCoord);
 	void RefreshMacroBuildingVisibility();
 
@@ -176,4 +178,9 @@ protected:
 	// Blocky voxel clouds floating overhead in the blue sky
 	UPROPERTY(Transient)
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> SkyCloudHISM;
+
+	// Pooled warm amber streetlamp PointLights snapped to nearest streetlamps around camera at night
+	TArray<FVector> StreetlampLocations;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UPointLightComponent>> StreetlampLightPool;
 };

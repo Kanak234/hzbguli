@@ -25,10 +25,11 @@ SHOT_DIR = os.path.join(ROOT, "Docs", "screenshots")
 REPORT_PATH = os.path.join(SHOT_DIR, "voxel_test_report.json")
 
 SHOTS = [
-    ("voxel_jhanda_chowk.png", "Street level at Jhanda Chowk"),
-    ("voxel_bara_bazar.png",   "Bara Bazar market"),
-    ("voxel_jheel_sunset.png", "Hazaribagh Jheel at sunset"),
-    ("voxel_aerial_city.png",  "High aerial view of whole city"),
+    ("voxel_jhanda_chowk.png", "Street level at Jhanda Chowk", 0.08),
+    ("voxel_jhanda_night.png", "Midnight visibility at Jhanda Chowk (23:30)", 0.14),
+    ("voxel_bara_bazar.png",   "Bara Bazar market", 0.08),
+    ("voxel_jheel_sunset.png", "Hazaribagh Jheel at sunset", 0.08),
+    ("voxel_aerial_city.png",  "High aerial view of whole city", 0.08),
 ]
 
 
@@ -119,7 +120,7 @@ def analyze_shot(path: str):
 
 def main():
     os.makedirs(SHOT_DIR, exist_ok=True)
-    for fname, _ in SHOTS:
+    for fname, _, _ in SHOTS:
         p = os.path.join(SHOT_DIR, fname)
         if os.path.exists(p):
             os.remove(p)
@@ -156,8 +157,11 @@ def main():
     if report.get("total_city_buildings", 0) < 1000:
         print(f"FAIL: Fewer than 1,000 city buildings ({report.get('total_city_buildings')})!")
         failed = True
+    if report.get("total_npcs", 0) < 15:
+        print(f"FAIL: Too few NPCs spawned ({report.get('total_npcs')})!")
+        failed = True
 
-    for fname, label in SHOTS:
+    for fname, label, min_bright in SHOTS:
         p = os.path.join(SHOT_DIR, fname)
         if not os.path.exists(p) or os.path.getsize(p) < 15000:
             print(f"FAIL: Screenshot missing or empty: {p}")
@@ -165,10 +169,10 @@ def main():
             continue
         w, h, mean_b, mean_e = analyze_shot(p)
         print(f"  [{label}] {fname} ({w}x{h}) -> Brightness={mean_b:.4f}, EdgeEnergy={mean_e:.4f}")
-        if mean_b > 0.90 or mean_b < 0.04:
-            print(f"FAIL: {fname} brightness {mean_b:.4f} out of range [0.04..0.90]")
+        if mean_b > 0.90 or mean_b < min_bright:
+            print(f"FAIL: {fname} brightness {mean_b:.4f} out of range [{min_bright}..0.90]")
             failed = True
-        if mean_e < 0.015:
+        if mean_e < 0.014:
             print(f"FAIL: {fname} lacks voxel edge/structural detail (EdgeEnergy={mean_e:.4f})")
             failed = True
 

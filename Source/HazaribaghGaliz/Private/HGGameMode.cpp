@@ -132,13 +132,40 @@ void AHGGameMode::BeginPlay()
 		}
 	}
 
-	// 3. Spawn 8 vehicles cleanly spaced along nearby open-sky OSM road nodes around Jhanda Chowk
+	// 3. Spawn starter vehicles DIRECTLY in view down Road 44 + 6 more on nearby open-sky OSM nodes
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	const FVector RoadFwd = FRotator(0.0f, SpawnYaw, 0.0f).Vector();
+	const FVector RoadSide(-RoadFwd.Y, RoadFwd.X, 0.0f);
+	struct FCloseStarterVeh { float FwdDist; float SideOffset; EHGVehicleKind Kind; bool bTrafficAI; };
+	static const FCloseStarterVeh CloseStarter[] = {
+		{  850.0f, -150.0f, EHGVehicleKind::AutoRickshaw,  false }, // Parked right ahead-left on Road 44 (press [F] to drive!)
+		{ 1400.0f,  150.0f, EHGVehicleKind::Bike,          false }, // Gali 150 Bike across lane
+		{ 2250.0f, -150.0f, EHGVehicleKind::SUV,           true  }, // Moving Damodar SUV traffic ahead
+		{ 3400.0f,  150.0f, EHGVehicleKind::PoliceCruiser, true  }, // Police patrol cruiser down the street
+	};
+	for (const FCloseStarterVeh& S : CloseStarter)
+	{
+		const FVector TryPos = GroundHub + RoadFwd * S.FwdDist + RoadSide * S.SideOffset;
+		FVector RoadG;
+		if (IsOpenSkyRoad(TryPos.X, TryPos.Y, RoadG))
+		{
+			if (AHGVehicleBase* Veh = World->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), RoadG + FVector(0.0f, 0.0f, 3.0f), FRotator(0.0f, SpawnYaw, 0.0f), Params))
+			{
+				Veh->ConfigureVehicleKind(S.Kind);
+				Veh->bIsTrafficAI = S.bTrafficAI;
+				Veh->bIsPassengerAuto = (S.Kind == EHGVehicleKind::AutoRickshaw);
+			}
+		}
+	}
+
 	TArray<TPair<float, int32>> VehicleCandidates;
 	for (int32 i = 0; i < RoadNodes.Num(); ++i)
 	{
 		if (RoadNodes[i].OutgoingEdgeIndices.Num() == 0) continue;
 		const float D2 = FVector::DistSquared2D(RoadNodes[i].Location, GroundHub);
-		if (D2 > 700.0f * 700.0f && D2 < 9500.0f * 9500.0f)
+		if (D2 > 4200.0f * 4200.0f && D2 < 9500.0f * 9500.0f)
 		{
 			VehicleCandidates.Emplace(D2, i);
 		}
@@ -153,7 +180,7 @@ void AHGGameMode::BeginPlay()
 		bool bClear = true;
 		for (int32 ExistingIdx : NearbyNodes)
 		{
-			if (FVector::DistSquared2D(RoadNodes[NodeIdx].Location, RoadNodes[ExistingIdx].Location) < 950.0f * 950.0f)
+			if (FVector::DistSquared2D(RoadNodes[NodeIdx].Location, RoadNodes[ExistingIdx].Location) < 1100.0f * 1100.0f)
 			{
 				bClear = false;
 				break;
@@ -166,34 +193,29 @@ void AHGGameMode::BeginPlay()
 		{
 			NearbyNodes.Add(NodeIdx);
 			NearbyGrounds.Add(RoadGround);
-			if (NearbyNodes.Num() >= 8) break;
+			if (NearbyNodes.Num() >= 6) break;
 		}
 	}
 
-	static const EHGVehicleKind VehKinds[8] = {
-		EHGVehicleKind::AutoRickshaw,
-		EHGVehicleKind::Bike,
-		EHGVehicleKind::SUV,
+	static const EHGVehicleKind VehKinds[6] = {
 		EHGVehicleKind::Bus,
 		EHGVehicleKind::AutoRickshaw,
 		EHGVehicleKind::SUV,
 		EHGVehicleKind::Bike,
+		EHGVehicleKind::AutoRickshaw,
 		EHGVehicleKind::PoliceCruiser
 	};
 
-	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 	for (int32 k = 0; k < NearbyNodes.Num(); ++k)
 	{
 		const FHGRoadNode& RN = RoadNodes[NearbyNodes[k]];
 		const int32 NextN = City->GetRoadEdges()[RN.OutgoingEdgeIndices[0]].ToNodeIdx;
 		const FRotator RoadYaw = (RoadNodes[NextN].Location - RN.Location).GetSafeNormal2D().Rotation();
 		const FVector RoadHit = NearbyGrounds[k];
-		// Spawn upright cleanly at RoadHit + 3cm (wheel bottoms sit at local Z=0) so vehicles never bounce or flip
 		if (AHGVehicleBase* Veh = World->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), RoadHit + FVector(0.0f, 0.0f, 3.0f), FRotator(0.0f, RoadYaw.Yaw, 0.0f), Params))
 		{
-			Veh->ConfigureVehicleKind(VehKinds[k % 8]);
-			Veh->bIsTrafficAI = (k >= 4);
+			Veh->ConfigureVehicleKind(VehKinds[k % 6]);
+			Veh->bIsTrafficAI = true;
 		}
 	}
 }
