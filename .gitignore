@@ -23,3 +23,6 @@ Store/*.msix
 Store/*.appx
 Store/*.cer
 Store/*.pfx
+Store/AppxContent/
+Data/hazaribagh_osm_raw.json
+

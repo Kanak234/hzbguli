@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""
+Hazaribagh Galiz — Microsoft Store MSIX Package Builder
+Prepares Store/AppxContent/ with AppxManifest.xml, Store icon assets generated from
+logo-mark.svg & T_Splash_Hazaribagh.png, stages the packaged Shipping build from
+Build/Windows/, and runs Windows SDK makeappx.exe to produce Store/HazaribaghGaliz_1.0.0.0_x64.msix.
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+
+ROOT_DIR = r"F:\Projects\HazaribaghGaliz"
+BUILD_WIN = os.path.join(ROOT_DIR, "Build", "Windows")
+STORE_DIR = os.path.join(ROOT_DIR, "Store")
+APPX_STAGE = os.path.join(STORE_DIR, "AppxContent")
+ASSETS_DIR = os.path.join(APPX_STAGE, "Assets")
+LOGO_PNG = os.path.join(ROOT_DIR, "Data", "T_KP_LogoMark.png")
+SPLASH_PNG = os.path.join(ROOT_DIR, "Data", "T_Splash_Hazaribagh.png")
+OUT_MSIX = os.path.join(STORE_DIR, "HazaribaghGaliz_1.0.0.0_x64.msix")
+MAKEAPPX = r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\makeappx.exe"
+
+
+def resize_png_dotnet(src: str, dst: str, w: int, h: int):
+    ps = f"""
+Add-Type -AssemblyName System.Drawing
+$img = [System.Drawing.Image]::FromFile('{src}')
+$bmp = New-Object System.Drawing.Bitmap({w}, {h})
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+$g.Clear([System.Drawing.Color]::FromArgb(255, 13, 19, 31))
+$g.DrawImage($img, 0, 0, {w}, {h})
+$bmp.Save('{dst}', [System.Drawing.Imaging.ImageFormat]::Png)
+$g.Dispose()
+$bmp.Dispose()
+$img.Dispose()
+"""
+    subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True)
+
+
+def write_manifest(exe_rel_path: str):
+    manifest = f"""<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+
+  <Identity
+    Name="TeamWantedLevelAI.HazaribaghGaliz"
+    Publisher="CN=Kanak Prabhakar"
+    Version="1.0.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Hazaribagh Galiz</DisplayName>
+    <PublisherDisplayName>Kanak Prabhakar (Team Wanted Level AI)</PublisherDisplayName>
+    <Logo>Assets\\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="HazaribaghGalizApp"
+      Executable="{exe_rel_path}"
+      EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Hazaribagh Galiz"
+        Description="Open-world AI-driven city simulator and action game set in Hazaribagh, Jharkhand (© OpenStreetMap contributors)."
+        BackgroundColor="#0D131F"
+        Square150x150Logo="Assets\\Square150x150Logo.png"
+        Square44x44Logo="Assets\\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\\Wide310x150Logo.png" />
+        <uap:SplashScreen Image="Assets\\SplashScreen.png" BackgroundColor="#0D131F" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
+"""
+    with open(os.path.join(APPX_STAGE, "AppxManifest.xml"), "w", encoding="utf-8") as f:
+        f.write(manifest)
+
+
+def main():
+    if not os.path.exists(BUILD_WIN):
+        print(f"ERROR: Packaged build not found at {BUILD_WIN}")
+        sys.exit(1)
+
+    exe_name = "HazaribaghGaliz.exe"
+    if not os.path.exists(os.path.join(BUILD_WIN, exe_name)):
+        # Check nested Windows/HazaribaghGaliz.exe
+        for root, _, files in os.walk(BUILD_WIN):
+            for fn in files:
+                if fn.lower() == "hazaribaghgaliz.exe":
+                    exe_name = os.path.relpath(os.path.join(root, fn), BUILD_WIN)
+                    break
+
+    if os.path.exists(APPX_STAGE):
+        shutil.rmtree(APPX_STAGE)
+    os.makedirs(ASSETS_DIR, exist_ok=True)
+
+    # Copy packaged build into AppxContent/
+    print(f"Staging {BUILD_WIN} -> {APPX_STAGE}...")
+    shutil.copytree(BUILD_WIN, APPX_STAGE, dirs_exist_ok=True)
+
+    # Generate Store visual assets
+    resize_png_dotnet(LOGO_PNG, os.path.join(ASSETS_DIR, "StoreLogo.png"), 50, 50)
+    resize_png_dotnet(LOGO_PNG, os.path.join(ASSETS_DIR, "Square44x44Logo.png"), 44, 44)
+    resize_png_dotnet(LOGO_PNG, os.path.join(ASSETS_DIR, "Square150x150Logo.png"), 150, 150)
+    resize_png_dotnet(SPLASH_PNG, os.path.join(ASSETS_DIR, "Wide310x150Logo.png"), 310, 150)
+    resize_png_dotnet(SPLASH_PNG, os.path.join(ASSETS_DIR, "SplashScreen.png"), 620, 300)
+
+    write_manifest(exe_name)
+
+    if os.path.exists(OUT_MSIX):
+        os.remove(OUT_MSIX)
+
+    print(f"Packing MSIX -> {OUT_MSIX}")
+    subprocess.run([MAKEAPPX, "pack", "/o", "/d", APPX_STAGE, "/p", OUT_MSIX], check=True)
+    print(f"MSIX created: {OUT_MSIX} ({os.path.getsize(OUT_MSIX) / (1024*1024):.1f} MB)")
+
+
+if __name__ == "__main__":
+    main()

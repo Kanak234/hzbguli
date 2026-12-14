@@ -11,15 +11,18 @@
   2. Small (40x40 px, 75% opacity) in the **bottom-right corner** of the in-game HUD at all times.
 
 ## 2. Screen Flow
-1. **Splash Screen**: 2.5s animated intro showing KP Orbit Mark, *Hazaribagh Galiz* emblem, *Team Wanted Level AI*, and *© OpenStreetMap contributors*, transitioning cleanly to Main Menu.
+1. **Splash Screen**: 2.2s intro showing `T_Splash_Hazaribagh`, KP Orbit Mark, *Hazaribagh Galiz* emblem, *Team Wanted Level AI*, and *© OpenStreetMap contributors*, transitioning cleanly to Main Menu.
 2. **Main Menu**:
-   - Continue (if save exists)
-   - New Story (starts Chapter 1, Mission 01)
-   - Chapter & Mission Select (all 5 chapters / 28 missions accessible for testing & replay)
-   - Load Game (3 save slots)
-   - Settings (Graphics, Audio, Controls)
-   - Credits (Team Wanted Level AI, ODbL © OpenStreetMap contributors, license summary)
-   - Quit
+   - **Play Simulator / Free Roam Mode** (Primary sandbox mode — live city, day/night, weather, jobs, AI Director)
+   - **Story Mode (New Campaign · 5 Chapters / 28 Missions)**
+   - **Continue Story** (resumes last saved mission/checkpoint)
+   - **Chapter & Mission Select** (all 5 chapters / 28 missions accessible for testing & replay)
+   - **Load Game** (Save Slot 1)
+   - **Settings** (Graphics, Audio, Controls)
+   - **Credits** (Team Wanted Level AI, ODbL © OpenStreetMap contributors, license summary)
+   - **Quit**
+3. **Simulator Demo & Debug Panel (`F8`)**:
+   - Live hackathon judge controls: Time of Day (`06:00`, `12:00`, `18:00`, `23:00`), Weather (`Clear`, `Rain`, `Fog`), Traffic Density (`0.5x`, `1.0x`, `2.0x`), Wanted Stars (`0`, `1`, `3`, `5`), Free-Roam Activities (`Auto-Taxi`, `Delivery`, `Street Race`), and Ollama probe.
 3. **In-Game HUD**:
    - **Bottom-Left**: Real-time **OSM Vector Minimap** showing road geometry, Jheel water, player directional arrow, mission objective blip, police unit dots, and pulsing LKP search circle.
    - **Top-Right**:

@@ -46,29 +46,41 @@ def fetch_overpass():
         with open(RAW_PATH, "r", encoding="utf-8") as f:
             return json.load(f)
 
-    query = f"""
-    [out:json][timeout:60];
-    (
-      way["highway"]({SOUTH},{WEST},{NORTH},{EAST});
-      way["building"]({SOUTH},{WEST},{NORTH},{EAST});
-      way["natural"="water"]({SOUTH},{WEST},{NORTH},{EAST});
-      relation["natural"="water"]({SOUTH},{WEST},{NORTH},{EAST});
-      way["leisure"="park"]({SOUTH},{WEST},{NORTH},{EAST});
-      node["place"]({SOUTH},{WEST},{NORTH},{EAST});
-      node["amenity"]({SOUTH},{WEST},{NORTH},{EAST});
-      node["natural"="peak"]({SOUTH},{WEST},{NORTH},{EAST});
-      way["name"~"Canary|Jheel|Hazaribagh|Bara Bazar|Jhanda",i]({SOUTH},{WEST},{NORTH},{EAST});
-    );
-    (._;>;);
-    out body;
-    """
-    url = "https://overpass-api.de/api/interpreter"
+    query = f"""[out:json][timeout:45];
+(
+  way["highway"]({SOUTH},{WEST},{NORTH},{EAST});
+  way["building"]({SOUTH},{WEST},{NORTH},{EAST});
+  way["natural"="water"]({SOUTH},{WEST},{NORTH},{EAST});
+  node["place"]({SOUTH},{WEST},{NORTH},{EAST});
+  node["natural"="peak"]({SOUTH},{WEST},{NORTH},{EAST});
+);
+(._;>;);
+out body;"""
+    endpoints = [
+        "https://overpass-api.de/api/interpreter",
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
+        "https://overpass.kumi.systems/api/interpreter",
+    ]
     data = urllib.parse.urlencode({"data": query}).encode("utf-8")
-    req = urllib.request.Request(url, data=data, headers={"User-Agent": "HazaribaghGaliz-OSMBuilder/1.0"})
-    print("Querying Overpass API for Hazaribagh city...")
-    with urllib.request.urlopen(req, timeout=90) as resp:
-        raw_bytes = resp.read()
-    parsed = json.loads(raw_bytes.decode("utf-8"))
+    parsed = None
+    last_err = None
+    for url in endpoints:
+        try:
+            print(f"Querying Overpass API ({url}) for Hazaribagh city...")
+            req = urllib.request.Request(url, data=data, headers={"User-Agent": "HazaribaghGaliz-OSMBuilder/1.0"})
+            with urllib.request.urlopen(req, timeout=90) as resp:
+                raw_bytes = resp.read()
+            text = raw_bytes.decode("utf-8", errors="replace").strip()
+            if not text.startswith("{"):
+                raise ValueError(f"Non-JSON response: {text[:120]}")
+            parsed = json.loads(text)
+            break
+        except Exception as exc:
+            print(f"  Mirror failed ({exc}), trying next...")
+            last_err = exc
+    if parsed is None:
+        raise RuntimeError(f"All Overpass mirrors failed: {last_err}")
     with open(RAW_PATH, "w", encoding="utf-8") as f:
         json.dump(parsed, f)
     print(f"Downloaded {len(parsed.get('elements', []))} OSM elements.")
