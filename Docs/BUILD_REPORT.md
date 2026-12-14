@@ -8,10 +8,10 @@
 ---
 
 ## 1. What Was Built
-1. **Authentic Hazaribagh City (OpenStreetMap + Nanite + Lumen + World Partition + HLODs)**:
+1. **Authentic Hazaribagh City (OpenStreetMap + Runtime `AHGCityLoader` + LiDAR Skyline)**:
    - Fetched **24,856 OSM elements** via Overpass API (`1,857` roads, `465` building footprints, `52` waterbodies, `17,150` road graph nodes, `35,069` directed edges) into [hazaribagh_osm.json](file:///F:/Projects/HazaribaghGaliz/Data/hazaribagh_osm.json).
-   - Built Nanite-enabled static meshes (`SM_HazaribaghTerrain` with Canary Hill 78m elevation, `SM_HazaribaghRoads`, `SM_HazaribaghBuildings`, `SM_HazaribaghJheel`, `SM_LandmarkDetails`) and saved World Partition map `/Game/Maps/HazaribaghCity` via [HGCityBuilderCommandlet.cpp](file:///F:/Projects/HazaribaghGaliz/Source/HazaribaghGaliz/Private/HGCityBuilderCommandlet.cpp).
-   - Imported an **18,000-point** non-colliding background LiDAR skyline (`/Game/City/PC_HazaribaghSkyline`) using `ULidarPointCloud`.
+   - Built textured/colored static meshes (`SM_HazaribaghTerrain` with Canary Hill 78m elevation, `SM_HazaribaghRoads`, `SM_HazaribaghBuildings` across 4 plaster materials, `SM_HazaribaghJheel`, `SM_LandmarkDetails`) via [HGCityBuilderCommandlet.cpp](file:///F:/Projects/HazaribaghGaliz/Source/HazaribaghGaliz/Private/HGCityBuilderCommandlet.cpp).
+   - Spawned all city geometry, collision, `PC_HazaribaghSkyline` (`NoCollision`), `DirectionalLight` (linked to `HGEnvironmentSubsystem`), `SkyAtmosphere`, `SkyLight` (real-time capture), `ExponentialHeightFog`, `VolumetricCloud`, and an unbound `PostProcessVolume` (Auto Exposure EV100 clamped `8.0–12.0`) at runtime in [HGCityLoader.cpp](file:///F:/Projects/HazaribaghGaliz/Source/HazaribaghGaliz/Private/HGCityLoader.cpp) and [HGGameMode.cpp](file:///F:/Projects/HazaribaghGaliz/Source/HazaribaghGaliz/Private/HGGameMode.cpp).
 2. **Simulator / Free Roam Mode (Built & Verified First)**:
    - **Day/Night Cycle & Weather** ([HGEnvironmentSubsystem.cpp](file:///F:/Projects/HazaribaghGaliz/Source/HazaribaghGaliz/Private/HGEnvironmentSubsystem.cpp)): Dynamic 24-hour sun rotation, Moonlight, Clear Sun / Monsoon Rain / Winter Fog, and time-of-day market hours (`08:00–21:30`).
    - **Chaos Vehicles** ([HGVehicleBase.cpp](file:///F:/Projects/HazaribaghGaliz/Source/HazaribaghGaliz/Private/HGVehicleBase.cpp)): 5 rigged glTF 2.0 vehicles with PhysicsAssets & Indian-road handling curves (*Bhaukal Auto-Rickshaw*, *Gali 150 Bike*, *Damodar Cruiser SUV*, *Hazaribagh Police Cruiser*, *Jheel Express Bus*).
@@ -24,7 +24,7 @@
    - Full story bible in [STORY.md](file:///F:/Projects/HazaribaghGaliz/Docs/STORY.md) and data-driven campaign in [missions.json](file:///F:/Projects/HazaribaghGaliz/Data/missions.json) + [HGStorySubsystem.cpp](file:///F:/Projects/HazaribaghGaliz/Source/HazaribaghGaliz/Private/HGStorySubsystem.cpp).
 4. **Shipping Package & Store Bundle**:
    - Packaged Windows Shipping build in `F:\Projects\HazaribaghGaliz\Build\Windows\HazaribaghGaliz.exe`.
-   - Built Microsoft Store MSIX (`HazaribaghGaliz_1.0.0.0_x64.msix`, `366.3 MB`) and Store listing text in `F:\Projects\HazaribaghGaliz\Store\`.
+   - Built Microsoft Store MSIX (`HazaribaghGaliz_1.0.0.0_x64.msix`, `367.2 MB`) and Store listing text in `F:\Projects\HazaribaghGaliz\Store\`.
 
 ---
 

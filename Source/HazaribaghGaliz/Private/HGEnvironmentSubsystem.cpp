@@ -12,16 +12,23 @@
 void UHGEnvironmentSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
 	Super::OnWorldBeginPlay(InWorld);
+	RefreshSceneActors();
+}
+
+void UHGEnvironmentSubsystem::RefreshSceneActors()
+{
+	UWorld* World = GetWorld();
+	if (!World) return;
 
 	TArray<AActor*> FoundLights;
-	UGameplayStatics::GetAllActorsOfClass(&InWorld, ADirectionalLight::StaticClass(), FoundLights);
+	UGameplayStatics::GetAllActorsOfClass(World, ADirectionalLight::StaticClass(), FoundLights);
 	if (FoundLights.Num() > 0)
 	{
 		SunLightActor = Cast<ADirectionalLight>(FoundLights[0]);
 	}
 
 	TArray<AActor*> FoundFogs;
-	UGameplayStatics::GetAllActorsOfClass(&InWorld, AExponentialHeightFog::StaticClass(), FoundFogs);
+	UGameplayStatics::GetAllActorsOfClass(World, AExponentialHeightFog::StaticClass(), FoundFogs);
 	if (FoundFogs.Num() > 0)
 	{
 		HeightFogActor = Cast<AExponentialHeightFog>(FoundFogs[0]);
@@ -110,13 +117,13 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 		{
 			SunLightActor->SetActorRotation(FRotator(-SunPitch, -45.0f, 0.0f));
 
-			float Intensity = 0.35f; // Moonlight baseline so city stays readable at night
+			float Intensity = 3500.0f; // Moonlight baseline calibrated for EV100 8-12
 			FLinearColor Color(0.55f, 0.68f, 1.0f);
 
 			if (bIsDaytime)
 			{
 				const float DayCurve = FMath::Sin(((TimeOfDayHours - 6.0f) / 12.5f) * PI);
-				Intensity = FMath::Lerp(1.5f, 8.5f, DayCurve);
+				Intensity = FMath::Lerp(12000.0f, 36000.0f, DayCurve);
 				// Warm golden sunrise/sunset transitioning to crisp midday sun
 				Color = FMath::Lerp(FLinearColor(1.0f, 0.68f, 0.42f), FLinearColor(1.0f, 0.96f, 0.88f), DayCurve);
 			}

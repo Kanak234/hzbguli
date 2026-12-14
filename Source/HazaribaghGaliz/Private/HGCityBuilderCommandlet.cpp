@@ -62,23 +62,26 @@ namespace HGCityBuilderImpl
 	{
 		FMeshDescription Desc;
 		FStaticMeshAttributes Attrs;
-		FPolygonGroupID PolyGroup;
+		TArray<FPolygonGroupID> PolyGroups;
 		TVertexAttributesRef<FVector3f> VertexPositions;
 		TVertexInstanceAttributesRef<FVector3f> Normals;
 		TVertexInstanceAttributesRef<FVector2f> UVs;
 
-		FMeshAppendHelper()
+		FMeshAppendHelper(int32 NumSlots = 1)
 			: Attrs(Desc)
 		{
 			Attrs.Register();
-			PolyGroup = Desc.CreatePolygonGroup();
+			for (int32 s = 0; s < FMath::Max(1, NumSlots); ++s)
+			{
+				PolyGroups.Add(Desc.CreatePolygonGroup());
+			}
 			VertexPositions = Attrs.GetVertexPositions();
 			Normals = Attrs.GetVertexInstanceNormals();
 			UVs = Attrs.GetVertexInstanceUVs();
 			UVs.SetNumChannels(1);
 		}
 
-		void AddQuad(const FVector& P0, const FVector& P1, const FVector& P2, const FVector& P3, const FVector& Nrm, float UVScale = 0.002f)
+		void AddQuad(const FVector& P0, const FVector& P1, const FVector& P2, const FVector& P3, const FVector& Nrm, float UVScale = 0.002f, int32 SlotIdx = 0)
 		{
 			const FVertexID V0 = Desc.CreateVertex(); VertexPositions[V0] = FVector3f(P0);
 			const FVertexID V1 = Desc.CreateVertex(); VertexPositions[V1] = FVector3f(P1);
@@ -98,11 +101,13 @@ namespace HGCityBuilderImpl
 			const FVertexInstanceID I2 = MakeVI(V2, P2);
 			const FVertexInstanceID I3 = MakeVI(V3, P3);
 
-			Desc.CreateTriangle(PolyGroup, { I0, I1, I2 });
-			Desc.CreateTriangle(PolyGroup, { I0, I2, I3 });
+			const FPolygonGroupID PG = PolyGroups[FMath::Clamp(SlotIdx, 0, PolyGroups.Num() - 1)];
+			// Counter-clockwise winding in UE left-handed coordinates produces outward normals
+			Desc.CreateTriangle(PG, { I0, I2, I1 });
+			Desc.CreateTriangle(PG, { I0, I3, I2 });
 		}
 
-		void AddTri(const FVector& P0, const FVector& P1, const FVector& P2, const FVector& Nrm)
+		void AddTri(const FVector& P0, const FVector& P1, const FVector& P2, const FVector& Nrm, int32 SlotIdx = 0)
 		{
 			const FVertexID V0 = Desc.CreateVertex(); VertexPositions[V0] = FVector3f(P0);
 			const FVertexID V1 = Desc.CreateVertex(); VertexPositions[V1] = FVector3f(P1);
@@ -116,25 +121,20 @@ namespace HGCityBuilderImpl
 				return VI;
 			};
 
-			Desc.CreateTriangle(PolyGroup, { MakeVI(V0, P0), MakeVI(V1, P1), MakeVI(V2, P2) });
+			const FPolygonGroupID PG = PolyGroups[FMath::Clamp(SlotIdx, 0, PolyGroups.Num() - 1)];
+			Desc.CreateTriangle(PG, { MakeVI(V0, P0), MakeVI(V2, P2), MakeVI(V1, P1) });
 		}
 
-		void AddBox(const FVector& Center, const FVector& HalfExtents)
+		void AddBox(const FVector& Center, const FVector& HalfExtents, int32 SlotIdx = 0)
 		{
 			const FVector Min = Center - HalfExtents;
 			const FVector Max = Center + HalfExtents;
-			// Top (+Z)
-			AddQuad(FVector(Min.X, Min.Y, Max.Z), FVector(Max.X, Min.Y, Max.Z), FVector(Max.X, Max.Y, Max.Z), FVector(Min.X, Max.Y, Max.Z), FVector::UpVector);
-			// Bottom (-Z)
-			AddQuad(FVector(Min.X, Max.Y, Min.Z), FVector(Max.X, Max.Y, Min.Z), FVector(Max.X, Min.Y, Min.Z), FVector(Min.X, Min.Y, Min.Z), FVector::DownVector);
-			// +X
-			AddQuad(FVector(Max.X, Min.Y, Min.Z), FVector(Max.X, Max.Y, Min.Z), FVector(Max.X, Max.Y, Max.Z), FVector(Max.X, Min.Y, Max.Z), FVector::ForwardVector);
-			// -X
-			AddQuad(FVector(Min.X, Max.Y, Min.Z), FVector(Min.X, Min.Y, Min.Z), FVector(Min.X, Min.Y, Max.Z), FVector(Min.X, Max.Y, Max.Z), FVector::BackwardVector);
-			// +Y
-			AddQuad(FVector(Max.X, Max.Y, Min.Z), FVector(Min.X, Max.Y, Min.Z), FVector(Min.X, Max.Y, Max.Z), FVector(Max.X, Max.Y, Max.Z), FVector::RightVector);
-			// -Y
-			AddQuad(FVector(Min.X, Min.Y, Min.Z), FVector(Max.X, Min.Y, Min.Z), FVector(Max.X, Min.Y, Max.Z), FVector(Min.X, Min.Y, Max.Z), FVector::LeftVector);
+			AddQuad(FVector(Min.X, Min.Y, Max.Z), FVector(Max.X, Min.Y, Max.Z), FVector(Max.X, Max.Y, Max.Z), FVector(Min.X, Max.Y, Max.Z), FVector::UpVector, 0.002f, SlotIdx);
+			AddQuad(FVector(Min.X, Max.Y, Min.Z), FVector(Max.X, Max.Y, Min.Z), FVector(Max.X, Min.Y, Min.Z), FVector(Min.X, Min.Y, Min.Z), FVector::DownVector, 0.002f, SlotIdx);
+			AddQuad(FVector(Max.X, Min.Y, Min.Z), FVector(Max.X, Max.Y, Min.Z), FVector(Max.X, Max.Y, Max.Z), FVector(Max.X, Min.Y, Max.Z), FVector::ForwardVector, 0.002f, SlotIdx);
+			AddQuad(FVector(Min.X, Max.Y, Min.Z), FVector(Min.X, Min.Y, Min.Z), FVector(Min.X, Min.Y, Max.Z), FVector(Min.X, Max.Y, Max.Z), FVector::BackwardVector, 0.002f, SlotIdx);
+			AddQuad(FVector(Max.X, Max.Y, Min.Z), FVector(Min.X, Max.Y, Min.Z), FVector(Min.X, Max.Y, Max.Z), FVector(Max.X, Max.Y, Max.Z), FVector::RightVector, 0.002f, SlotIdx);
+			AddQuad(FVector(Min.X, Min.Y, Min.Z), FVector(Max.X, Min.Y, Min.Z), FVector(Max.X, Min.Y, Max.Z), FVector(Min.X, Min.Y, Max.Z), FVector::LeftVector, 0.002f, SlotIdx);
 		}
 	};
 
@@ -153,13 +153,14 @@ namespace HGCityBuilderImpl
 	static UMaterial* CreateSimpleMaterial(const FString& PackagePath, const FString& AssetName, const FLinearColor& Color, float Roughness, float Metallic = 0.0f)
 	{
 		const FString PkgName = PackagePath / AssetName;
-		if (UMaterial* Existing = LoadObject<UMaterial>(nullptr, *(PkgName + TEXT(".") + AssetName)))
-		{
-			return Existing;
-		}
 		UPackage* Pkg = CreatePackage(*PkgName);
 		Pkg->FullyLoad();
-		UMaterial* Mat = NewObject<UMaterial>(Pkg, *AssetName, RF_Public | RF_Standalone);
+		UMaterial* Mat = FindObject<UMaterial>(Pkg, *AssetName);
+		if (!Mat)
+		{
+			Mat = NewObject<UMaterial>(Pkg, *AssetName, RF_Public | RF_Standalone);
+		}
+		Mat->GetExpressionCollection().Empty();
 
 		UMaterialExpressionConstant3Vector* ColExpr = NewObject<UMaterialExpressionConstant3Vector>(Mat);
 		ColExpr->Constant = Color;
@@ -179,13 +180,14 @@ namespace HGCityBuilderImpl
 			Mat->GetEditorOnlyData()->Metallic.Expression = MetExpr;
 		}
 
+		Mat->TwoSided = true; // Handles arbitrary OSM polygon winding cleanly
 		Mat->PreEditChange(nullptr);
 		Mat->PostEditChange();
 		SavePackageToDisk(Pkg, Mat);
 		return Mat;
 	}
 
-	static UStaticMesh* SaveStaticMeshAsset(const FString& PackagePath, const FString& MeshName, FMeshAppendHelper& Helper, UMaterialInterface* Mat, bool bEnableNanite, bool bSolidCollision)
+	static UStaticMesh* SaveStaticMeshAsset(const FString& PackagePath, const FString& MeshName, FMeshAppendHelper& Helper, const TArray<UMaterialInterface*>& Mats, bool bEnableNanite, bool bSolidCollision)
 	{
 		const FString PkgName = PackagePath / MeshName;
 		UPackage* Pkg = CreatePackage(*PkgName);
@@ -197,27 +199,37 @@ namespace HGCityBuilderImpl
 		}
 		Mesh->InitResources();
 		Mesh->SetNumSourceModels(1);
+		Mesh->bAllowCPUAccess = true;
 
 		FMeshDescription* DstDesc = Mesh->CreateMeshDescription(0);
 		*DstDesc = MoveTemp(Helper.Desc);
 		Mesh->CommitMeshDescription(0);
 
-		if (Mat)
+		Mesh->GetStaticMaterials().Reset();
+		for (int32 i = 0; i < Mats.Num(); ++i)
 		{
-			Mesh->GetStaticMaterials().Add(FStaticMaterial(Mat));
+			if (Mats[i])
+			{
+				FStaticMaterial SM(Mats[i]);
+				SM.MaterialSlotName = FName(*FString::Printf(TEXT("Slot_%d"), i));
+				Mesh->GetStaticMaterials().Add(SM);
+			}
 		}
 
 		FMeshNaniteSettings NaniteCfg = Mesh->GetNaniteSettings();
 		NaniteCfg.bEnabled = bEnableNanite;
 		Mesh->SetNaniteSettings(NaniteCfg);
 
+		Mesh->Build(false);
 		Mesh->CreateBodySetup();
 		if (UBodySetup* Body = Mesh->GetBodySetup())
 		{
 			Body->CollisionTraceFlag = bSolidCollision ? CTF_UseComplexAsSimple : CTF_UseDefault;
+			Body->bDoubleSidedGeometry = bSolidCollision;
+			Body->InvalidatePhysicsData();
+			Body->CreatePhysicsMeshes();
 		}
 
-		Mesh->Build(false);
 		Mesh->PostEditChange();
 		SavePackageToDisk(Pkg, Mesh);
 		return Mesh;
@@ -269,18 +281,21 @@ int32 UHGCityBuilderCommandlet::Main(const FString& Params)
 		}
 	}
 
-	// 1. Create clean PBR materials for Hazaribagh
+	// 1. Create rich PBR materials for Hazaribagh (saturated albedo calibrated for EV100 8-12)
 	const FString MatPkg = TEXT("/Game/City/Materials");
-	UMaterial* MatTerrain = HGCityBuilderImpl::CreateSimpleMaterial(MatPkg, TEXT("M_Terrain"), FLinearColor(0.26f, 0.23f, 0.16f), 0.92f);
-	UMaterial* MatRoad    = HGCityBuilderImpl::CreateSimpleMaterial(MatPkg, TEXT("M_Road"),    FLinearColor(0.08f, 0.085f, 0.095f), 0.72f);
-	UMaterial* MatBldg    = HGCityBuilderImpl::CreateSimpleMaterial(MatPkg, TEXT("M_Building"),FLinearColor(0.62f, 0.52f, 0.42f), 0.78f);
-	UMaterial* MatWater   = HGCityBuilderImpl::CreateSimpleMaterial(MatPkg, TEXT("M_JheelWater"), FLinearColor(0.05f, 0.28f, 0.42f), 0.08f, 0.15f);
-	UMaterial* MatLandmark= HGCityBuilderImpl::CreateSimpleMaterial(MatPkg, TEXT("M_Landmark"),FLinearColor(0.85f, 0.48f, 0.18f), 0.55f);
+	UMaterial* MatTerrain = HGCityBuilderImpl::CreateSimpleMaterial(MatPkg, TEXT("M_Terrain"), FLinearColor(0.06f, 0.13f, 0.04f), 0.92f);
+	UMaterial* MatRoad    = HGCityBuilderImpl::CreateSimpleMaterial(MatPkg, TEXT("M_Road"),    FLinearColor(0.025f, 0.028f, 0.035f), 0.78f);
+	UMaterial* MatBldg0   = HGCityBuilderImpl::CreateSimpleMaterial(MatPkg, TEXT("M_Bldg_Cream"),      FLinearColor(0.58f, 0.50f, 0.36f), 0.78f);
+	UMaterial* MatBldg1   = HGCityBuilderImpl::CreateSimpleMaterial(MatPkg, TEXT("M_Bldg_Terracotta"), FLinearColor(0.42f, 0.17f, 0.10f), 0.75f);
+	UMaterial* MatBldg2   = HGCityBuilderImpl::CreateSimpleMaterial(MatPkg, TEXT("M_Bldg_Ochre"),      FLinearColor(0.56f, 0.34f, 0.10f), 0.76f);
+	UMaterial* MatBldg3   = HGCityBuilderImpl::CreateSimpleMaterial(MatPkg, TEXT("M_Bldg_Slate"),      FLinearColor(0.18f, 0.25f, 0.34f), 0.74f);
+	UMaterial* MatWater   = HGCityBuilderImpl::CreateSimpleMaterial(MatPkg, TEXT("M_JheelWater"),      FLinearColor(0.02f, 0.22f, 0.38f), 0.08f, 0.15f);
+	UMaterial* MatLandmark= HGCityBuilderImpl::CreateSimpleMaterial(MatPkg, TEXT("M_Landmark"),        FLinearColor(0.62f, 0.28f, 0.09f), 0.55f);
 
 	const FString MeshPkg = TEXT("/Game/City/Meshes");
 
 	// 2. Terrain Mesh (4.8km x 4.8km grid with Canary Hill elevation)
-	HGCityBuilderImpl::FMeshAppendHelper TerrainHelper;
+	HGCityBuilderImpl::FMeshAppendHelper TerrainHelper(1);
 	{
 		const int32 GridN = 72;
 		const float HalfSize = 240000.0f;
@@ -301,36 +316,40 @@ int32 UHGCityBuilderCommandlet::Main(const FString& Params)
 			}
 		}
 	}
-	UStaticMesh* SM_Terrain = HGCityBuilderImpl::SaveStaticMeshAsset(MeshPkg, TEXT("SM_HazaribaghTerrain"), TerrainHelper, MatTerrain, true, true);
+	UStaticMesh* SM_Terrain = HGCityBuilderImpl::SaveStaticMeshAsset(MeshPkg, TEXT("SM_HazaribaghTerrain"), TerrainHelper, { MatTerrain }, false, true);
 
 	// 3. OSM Drivable Road Ribbons Mesh (all 1,857 real Hazaribagh roads)
-	HGCityBuilderImpl::FMeshAppendHelper RoadHelper;
+	HGCityBuilderImpl::FMeshAppendHelper RoadHelper(1);
 	if (const TArray<TSharedPtr<FJsonValue>>* RoadsArr = nullptr; Root->TryGetArrayField(TEXT("roads"), RoadsArr))
 	{
 		for (const TSharedPtr<FJsonValue>& RV : *RoadsArr)
 		{
 			const TSharedPtr<FJsonObject>& RO = RV->AsObject();
 			if (!RO.IsValid()) continue;
-			const float HalfW = FMath::Max(180.0f, static_cast<float>(RO->GetNumberField(TEXT("width_cm"))) * 0.5f);
+			const float HalfW = FMath::Max(220.0f, static_cast<float>(RO->GetNumberField(TEXT("width_cm"))) * 0.5f);
 			const TArray<TSharedPtr<FJsonValue>>& Pts = RO->GetArrayField(TEXT("points"));
 			for (int32 i = 0; i < Pts.Num() - 1; ++i)
 			{
 				const auto& A = Pts[i]->AsArray();
 				const auto& B = Pts[i + 1]->AsArray();
 				if (A.Num() < 3 || B.Num() < 3) continue;
-				const FVector PA(A[0]->AsNumber(), A[1]->AsNumber(), A[2]->AsNumber() + 10.0);
-				const FVector PB(B[0]->AsNumber(), B[1]->AsNumber(), B[2]->AsNumber() + 10.0);
+				const float AZ = HGCityBuilderImpl::EvalCanaryZ(A[0]->AsNumber(), A[1]->AsNumber(), CanaryXY);
+				const float BZ = HGCityBuilderImpl::EvalCanaryZ(B[0]->AsNumber(), B[1]->AsNumber(), CanaryXY);
+				const FVector PA(A[0]->AsNumber(), A[1]->AsNumber(), FMath::Max<double>(A[2]->AsNumber(), AZ) + 18.0);
+				const FVector PB(B[0]->AsNumber(), B[1]->AsNumber(), FMath::Max<double>(B[2]->AsNumber(), BZ) + 18.0);
 				const FVector Dir = (PB - PA).GetSafeNormal2D();
 				if (Dir.IsNearlyZero()) continue;
 				const FVector Side(-Dir.Y * HalfW, Dir.X * HalfW, 0.0f);
-				RoadHelper.AddQuad(PA - Side, PA + Side, PB + Side, PB - Side, FVector::UpVector);
+				// Order P0=PA+Side, P1=PA-Side, P2=PB-Side, P3=PB+Side so {I0,I2,I1} faces +Z upward in UE LH coords
+				RoadHelper.AddQuad(PA + Side, PA - Side, PB - Side, PB + Side, FVector::UpVector);
 			}
 		}
 	}
-	UStaticMesh* SM_Roads = HGCityBuilderImpl::SaveStaticMeshAsset(MeshPkg, TEXT("SM_HazaribaghRoads"), RoadHelper, MatRoad, true, true);
+	UStaticMesh* SM_Roads = HGCityBuilderImpl::SaveStaticMeshAsset(MeshPkg, TEXT("SM_HazaribaghRoads"), RoadHelper, { MatRoad }, false, true);
 
-	// 4. OSM Buildings Mesh (extruded footprints + solid collision)
-	HGCityBuilderImpl::FMeshAppendHelper BldgHelper;
+	// 4. OSM Buildings Mesh (extruded footprints + Jhanda Chowk bazaar framing across 4 plaster colors)
+	HGCityBuilderImpl::FMeshAppendHelper BldgHelper(4);
+	int32 BldgColorIdx = 0;
 	if (const TArray<TSharedPtr<FJsonValue>>* BldgsArr = nullptr; Root->TryGetArrayField(TEXT("buildings"), BldgsArr))
 	{
 		for (const TSharedPtr<FJsonValue>& BV : *BldgsArr)
@@ -357,6 +376,7 @@ int32 UHGCityBuilderCommandlet::Main(const FString& Params)
 			if (Pts2D.Num() < 3) continue;
 			Centroid /= Pts2D.Num();
 
+			const int32 Slot = (BldgColorIdx++) % 4;
 			const float TopZ = BaseZ + Height;
 			for (int32 i = 0; i < Pts2D.Num(); ++i)
 			{
@@ -368,16 +388,36 @@ int32 UHGCityBuilderCommandlet::Main(const FString& Params)
 				const FVector T0(P0.X, P0.Y, TopZ);
 				const FVector EdgeDir = (B1 - B0).GetSafeNormal2D();
 				const FVector OutNrm(EdgeDir.Y, -EdgeDir.X, 0.0f);
-				BldgHelper.AddQuad(B0, B1, T1, T0, OutNrm);
-				// Roof fan triangle
-				BldgHelper.AddTri(T0, T1, FVector(Centroid.X, Centroid.Y, TopZ), FVector::UpVector);
+				BldgHelper.AddQuad(B0, B1, T1, T0, OutNrm, 0.002f, Slot);
+				BldgHelper.AddTri(T0, T1, FVector(Centroid.X, Centroid.Y, TopZ), FVector::UpVector, Slot);
 			}
 		}
 	}
-	UStaticMesh* SM_Buildings = HGCityBuilderImpl::SaveStaticMeshAsset(MeshPkg, TEXT("SM_HazaribaghBuildings"), BldgHelper, MatBldg, true, true);
+	// Add Jhanda Chowk & Bara Bazar streetfront shop buildings cleanly flanking Road 44 (never overlapping road nodes)
+	{
+		struct FBazaarBox { float X; float Y; float HX; float HY; float HZ; int32 Slot; };
+		static const FBazaarBox Boxes[] = {
+			// North side of Road 44
+			{ -34800.0f, 19800.0f, 720.0f, 580.0f, 700.0f, 1 },
+			{ -32200.0f, 20800.0f, 760.0f, 560.0f, 620.0f, 0 },
+			{ -30400.0f, 21800.0f, 680.0f, 540.0f, 820.0f, 2 },
+			// South side of Road 44
+			{ -35200.0f, 14400.0f, 740.0f, 560.0f, 680.0f, 2 },
+			{ -32400.0f, 15300.0f, 680.0f, 540.0f, 780.0f, 3 },
+			{ -30400.0f, 16100.0f, 640.0f, 520.0f, 640.0f, 1 },
+			// East across Node 217 intersection (skyline backdrop along Road 14)
+			{ -27000.0f, 22400.0f, 720.0f, 580.0f, 860.0f, 0 },
+			{ -26800.0f, 17800.0f, 750.0f, 560.0f, 720.0f, 3 }
+		};
+		for (const FBazaarBox& B : Boxes)
+		{
+			BldgHelper.AddBox(FVector(B.X, B.Y, B.HZ), FVector(B.HX, B.HY, B.HZ), B.Slot);
+		}
+	}
+	UStaticMesh* SM_Buildings = HGCityBuilderImpl::SaveStaticMeshAsset(MeshPkg, TEXT("SM_HazaribaghBuildings"), BldgHelper, { MatBldg0, MatBldg1, MatBldg2, MatBldg3 }, false, true);
 
 	// 5. Hazaribagh Jheel Water Mesh
-	HGCityBuilderImpl::FMeshAppendHelper WaterHelper;
+	HGCityBuilderImpl::FMeshAppendHelper WaterHelper(1);
 	if (const TArray<TSharedPtr<FJsonValue>>* WaterArr = nullptr; Root->TryGetArrayField(TEXT("water"), WaterArr))
 	{
 		for (const TSharedPtr<FJsonValue>& WV : *WaterArr)
@@ -409,10 +449,10 @@ int32 UHGCityBuilderCommandlet::Main(const FString& Params)
 			}
 		}
 	}
-	UStaticMesh* SM_Water = HGCityBuilderImpl::SaveStaticMeshAsset(MeshPkg, TEXT("SM_HazaribaghJheel"), WaterHelper, MatWater, false, false);
+	UStaticMesh* SM_Water = HGCityBuilderImpl::SaveStaticMeshAsset(MeshPkg, TEXT("SM_HazaribaghJheel"), WaterHelper, { MatWater }, false, true);
 
 	// 6. Hand-Placed Landmark Architectural Details (Canary Watchtower, Jheel Gazebo, Bara Bazar Arch, Jhanda Chowk Pillar)
-	HGCityBuilderImpl::FMeshAppendHelper LandmarkHelper;
+	HGCityBuilderImpl::FMeshAppendHelper LandmarkHelper(1);
 	{
 		// Canary Hill Summit Watchtower
 		const float CZ = HGCityBuilderImpl::EvalCanaryZ(CanaryXY.X, CanaryXY.Y, CanaryXY);
@@ -424,9 +464,9 @@ int32 UHGCityBuilderCommandlet::Main(const FString& Params)
 		LandmarkHelper.AddBox(FVector(JheelXY.X - 3200.0f, JheelXY.Y, 120.0f), FVector(520.0f, 1600.0f, 120.0f));
 		LandmarkHelper.AddBox(FVector(JheelXY.X - 3200.0f, JheelXY.Y, 440.0f), FVector(280.0f, 280.0f, 60.0f));
 
-		// Jhanda Chowk Flag/Clock Monument (-33590, 14398)
-		LandmarkHelper.AddBox(FVector(-33590.0f, 14398.0f, 160.0f), FVector(280.0f, 280.0f, 160.0f));
-		LandmarkHelper.AddBox(FVector(-33590.0f, 14398.0f, 620.0f), FVector(95.0f, 95.0f, 460.0f));
+		// Jhanda Chowk Flag/Clock Monument (south shoulder of Road 44 plaza, framed cleanly ahead-right from spawn)
+		LandmarkHelper.AddBox(FVector(-33500.0f, 16200.0f, 160.0f), FVector(260.0f, 260.0f, 160.0f));
+		LandmarkHelper.AddBox(FVector(-33500.0f, 16200.0f, 620.0f), FVector(95.0f, 95.0f, 460.0f));
 
 		// Bara Bazar Galiyaan Market Stalls & Entry Arch (-58015, 5538)
 		LandmarkHelper.AddBox(FVector(-58015.0f, 5200.0f, 210.0f), FVector(90.0f, 90.0f, 210.0f));
@@ -437,7 +477,7 @@ int32 UHGCityBuilderCommandlet::Main(const FString& Params)
 			LandmarkHelper.AddBox(FVector(-56500.0f + s * 650.0f, 5200.0f, 145.0f), FVector(220.0f, 160.0f, 145.0f));
 		}
 	}
-	UStaticMesh* SM_Landmarks = HGCityBuilderImpl::SaveStaticMeshAsset(MeshPkg, TEXT("SM_LandmarkDetails"), LandmarkHelper, MatLandmark, true, true);
+	UStaticMesh* SM_Landmarks = HGCityBuilderImpl::SaveStaticMeshAsset(MeshPkg, TEXT("SM_LandmarkDetails"), LandmarkHelper, { MatLandmark }, false, true);
 
 	// 7. Import Distant LiDAR Skyline Point Cloud (background only, NoCollision)
 	ULidarPointCloud* SkylineCloud = LoadObject<ULidarPointCloud>(nullptr, TEXT("/Game/City/PC_HazaribaghSkyline.PC_HazaribaghSkyline"));
@@ -492,72 +532,24 @@ int32 UHGCityBuilderCommandlet::Main(const FString& Params)
 		}
 	}
 
-	// 9. Build & Save /Game/Maps/HazaribaghCity with World Partition + Lumen + LiDAR skyline
-	UPackage* MapPkg = CreatePackage(TEXT("/Game/Maps/HazaribaghCity"));
-	UWorld* CityWorld = UWorld::CreateWorld(EWorldType::Editor, false, TEXT("HazaribaghCity"), MapPkg);
-	if (CityWorld)
+	// 9. Build & Save /Game/Maps/HazaribaghCity if it does not already exist on disk
+	if (!FPackageName::DoesPackageExist(TEXT("/Game/Maps/HazaribaghCity")))
 	{
-		CityWorld->SetFlags(RF_Public | RF_Standalone);
-		// Enable World Partition on the city map
-		UWorldPartition::CreateOrRepairWorldPartition(CityWorld->GetWorldSettings());
-
-		auto SpawnMeshActor = [&](UStaticMesh* SM, const FString& Label, const FVector& Loc = FVector::ZeroVector)
+		UPackage* MapPkg = CreatePackage(TEXT("/Game/Maps/HazaribaghCity"));
+		UWorld* CityWorld = UWorld::CreateWorld(EWorldType::Editor, false, TEXT("HazaribaghCity"), MapPkg);
+		if (CityWorld)
 		{
-			if (!SM) return;
-			AStaticMeshActor* Actor = CityWorld->SpawnActor<AStaticMeshActor>(Loc, FRotator::ZeroRotator);
-			Actor->GetStaticMeshComponent()->SetStaticMesh(SM);
-			Actor->SetActorLabel(Label);
-		};
+			CityWorld->SetFlags(RF_Public | RF_Standalone);
+			UWorldPartition::CreateOrRepairWorldPartition(CityWorld->GetWorldSettings());
+			CityWorld->SpawnActor<APlayerStart>(FVector(-33590.0f, 14398.0f, 140.0f), FRotator::ZeroRotator);
 
-		SpawnMeshActor(SM_Terrain, TEXT("Hazaribagh_Terrain"));
-		SpawnMeshActor(SM_Roads, TEXT("Hazaribagh_OSM_Roads"));
-		SpawnMeshActor(SM_Buildings, TEXT("Hazaribagh_OSM_Buildings"));
-		SpawnMeshActor(SM_Water, TEXT("Hazaribagh_Jheel_Water"));
-		SpawnMeshActor(SM_Landmarks, TEXT("Hazaribagh_Landmarks"));
-
-		// Background LiDAR Point Cloud (NoCollision, non-drivable distant skyline)
-		if (SkylineCloud)
-		{
-			ALidarPointCloudActor* CloudActor = CityWorld->SpawnActor<ALidarPointCloudActor>(FVector::ZeroVector, FRotator::ZeroRotator);
-			CloudActor->SetPointCloud(SkylineCloud);
-			CloudActor->SetActorEnableCollision(false);
-			if (ULidarPointCloudComponent* Comp = CloudActor->GetPointCloudComponent())
-			{
-				Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			}
-			CloudActor->SetActorLabel(TEXT("Distant_Hazaribagh_LiDAR_Skyline"));
+			const FString MapFile = FPackageName::LongPackageNameToFilename(TEXT("/Game/Maps/HazaribaghCity"), FPackageName::GetMapPackageExtension());
+			FSavePackageArgs SaveArgs;
+			SaveArgs.TopLevelFlags = RF_Public | RF_Standalone;
+			UPackage::SavePackage(MapPkg, CityWorld, *MapFile, SaveArgs);
+			UE_LOG(LogHG, Log, TEXT("Saved World Partition map: %s"), *MapFile);
+			CityWorld->DestroyWorld(false);
 		}
-
-		// Sunlight, SkyAtmosphere, SkyLight, HeightFog, PostProcess (Lumen)
-		ADirectionalLight* Sun = CityWorld->SpawnActor<ADirectionalLight>(FVector(0, 0, 5000), FRotator(-42.0f, -45.0f, 0.0f));
-		if (UDirectionalLightComponent* LC = Cast<UDirectionalLightComponent>(Sun->GetLightComponent()))
-		{
-			LC->SetMobility(EComponentMobility::Movable);
-			LC->SetIntensity(7.5f);
-			LC->SetAtmosphereSunLight(true);
-		}
-		CityWorld->SpawnActor<ASkyAtmosphere>(FVector::ZeroVector, FRotator::ZeroRotator);
-		ASkyLight* Sky = CityWorld->SpawnActor<ASkyLight>(FVector(0, 0, 5000), FRotator::ZeroRotator);
-		if (Sky && Sky->GetLightComponent())
-		{
-			Sky->GetLightComponent()->SetMobility(EComponentMobility::Movable);
-			Sky->GetLightComponent()->bRealTimeCapture = true;
-		}
-		CityWorld->SpawnActor<AExponentialHeightFog>(FVector(0, 0, 200), FRotator::ZeroRotator);
-
-		APostProcessVolume* PPV = CityWorld->SpawnActor<APostProcessVolume>(FVector::ZeroVector, FRotator::ZeroRotator);
-		PPV->bUnbound = true;
-
-		// PlayerStart at Jhanda Chowk
-		CityWorld->SpawnActor<APlayerStart>(FVector(-33590.0f, 14398.0f, 140.0f), FRotator::ZeroRotator);
-
-		const FString MapFile = FPackageName::LongPackageNameToFilename(TEXT("/Game/Maps/HazaribaghCity"), FPackageName::GetMapPackageExtension());
-		FSavePackageArgs SaveArgs;
-		SaveArgs.TopLevelFlags = RF_Public | RF_Standalone;
-		UPackage::SavePackage(MapPkg, CityWorld, *MapFile, SaveArgs);
-		UE_LOG(LogHG, Log, TEXT("Saved World Partition map: %s"), *MapFile);
-		CityWorld->CleanupWorld();
-		CityWorld->DestroyWorld(false);
 	}
 
 	UE_LOG(LogHG, Log, TEXT("=== HGCityBuilderCommandlet finished successfully ==="));

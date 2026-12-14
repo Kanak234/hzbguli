@@ -96,6 +96,10 @@ protected:
 	UFUNCTION()
 	void HandleOllamaReply(const FString& NpcName, const FString& ReplyText, bool bUsedOllama);
 
+	void TriggerVisualTestScreenshot();
+	void OnVisualScreenshotCaptured(int32 Width, int32 Height, const TArray<FColor>& Bitmap);
+	void FinishVisualTest();
+
 	// Input Handlers
 	void OnMove(const FInputActionValue& Val);
 	void OnLook(const FInputActionValue& Val);

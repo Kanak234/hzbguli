@@ -97,30 +97,35 @@ void AHGPedestrianNPC::InitializeNPC(EHGFaction InFaction, const FString& InNpcI
 
 void AHGPedestrianNPC::ApplyFactionOutfitColor()
 {
-	FLinearColor ShirtColor(0.25f, 0.55f, 0.85f);
+	const TCHAR* MatPath = TEXT("/Game/City/Materials/M_Bldg_Slate.M_Bldg_Slate");
 	switch (Faction)
 	{
-	case EHGFaction::Police:     ShirtColor = FLinearColor(0.76f, 0.65f, 0.42f); break; // Khaki uniform
-	case EHGFaction::Syndicate:  ShirtColor = FLinearColor(0.95f, 0.35f, 0.08f); break; // Amber-crimson jacket
-	case EHGFaction::Cartel:     ShirtColor = FLinearColor(0.08f, 0.58f, 0.55f); break; // Teal cartel vest
-	case EHGFaction::Shopkeeper: ShirtColor = FLinearColor(0.88f, 0.72f, 0.22f); break; // Saffron/gold kurta
+	case EHGFaction::Police:     MatPath = TEXT("/Game/City/Materials/M_Bldg_Cream.M_Bldg_Cream"); break;
+	case EHGFaction::Syndicate:  MatPath = TEXT("/Game/City/Materials/M_Bldg_Terracotta.M_Bldg_Terracotta"); break;
+	case EHGFaction::Cartel:     MatPath = TEXT("/Game/City/Materials/M_JheelWater.M_JheelWater"); break;
+	case EHGFaction::Shopkeeper: MatPath = TEXT("/Game/City/Materials/M_Bldg_Ochre.M_Bldg_Ochre"); break;
 	default:
 	{
-		const uint32 H = GetTypeHash(NpcId) % 4;
-		if (H == 0) ShirtColor = FLinearColor(0.22f, 0.48f, 0.78f);
-		else if (H == 1) ShirtColor = FLinearColor(0.75f, 0.28f, 0.42f);
-		else if (H == 2) ShirtColor = FLinearColor(0.26f, 0.66f, 0.38f);
-		else ShirtColor = FLinearColor(0.85f, 0.85f, 0.88f);
+		const uint32 H = GetTypeHash(NpcId) % 3;
+		if (H == 0) MatPath = TEXT("/Game/City/Materials/M_Bldg_Slate.M_Bldg_Slate");
+		else if (H == 1) MatPath = TEXT("/Game/City/Materials/M_Bldg_Terracotta.M_Bldg_Terracotta");
+		else MatPath = TEXT("/Game/City/Materials/M_Bldg_Ochre.M_Bldg_Ochre");
 		break;
 	}
 	}
 
 	if (TorsoMesh)
 	{
-		if (UMaterialInstanceDynamic* Dyn = TorsoMesh->CreateAndSetMaterialInstanceDynamic(0))
+		if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, MatPath))
 		{
-			Dyn->SetVectorParameterValue(TEXT("Color"), ShirtColor);
-			Dyn->SetVectorParameterValue(TEXT("BaseColor"), ShirtColor);
+			TorsoMesh->SetMaterial(0, Mat);
+		}
+	}
+	if (HeadMesh)
+	{
+		if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Materials/M_Bldg_Cream.M_Bldg_Cream")))
+		{
+			HeadMesh->SetMaterial(0, Mat);
 		}
 	}
 }

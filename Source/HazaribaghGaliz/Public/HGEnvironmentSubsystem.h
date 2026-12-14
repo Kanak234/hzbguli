@@ -28,6 +28,10 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UHGEnvironmentSubsystem, STATGROUP_Tickables); }
 
+	// Re-binds DirectionalLight & ExponentialHeightFog after runtime AHGCityLoader spawns them
+	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|Environment")
+	void RefreshSceneActors();
+
 	// Time of day in 24-hour decimal hours (0.0 - 24.0)
 	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|Environment")
 	void SetTimeOfDay(float NewHours);

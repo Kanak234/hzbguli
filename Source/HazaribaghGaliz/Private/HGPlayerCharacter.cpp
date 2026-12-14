@@ -88,10 +88,23 @@ void AHGPlayerCharacter::BeginPlay()
 
 	if (JacketTorsoMesh)
 	{
-		if (UMaterialInstanceDynamic* Dyn = JacketTorsoMesh->CreateAndSetMaterialInstanceDynamic(0))
+		if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Materials/M_Bldg_Slate.M_Bldg_Slate")))
 		{
-			Dyn->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.12f, 0.18f, 0.28f));
-			Dyn->SetVectorParameterValue(TEXT("BaseColor"), FLinearColor(0.12f, 0.18f, 0.28f));
+			JacketTorsoMesh->SetMaterial(0, Mat);
+		}
+	}
+	if (HeadMesh)
+	{
+		if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Materials/M_Bldg_Cream.M_Bldg_Cream")))
+		{
+			HeadMesh->SetMaterial(0, Mat);
+		}
+	}
+	if (StunnerPropMesh)
+	{
+		if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Materials/M_Road.M_Road")))
+		{
+			StunnerPropMesh->SetMaterial(0, Mat);
 		}
 	}
 	if (UHGGameInstance* GI = Cast<UHGGameInstance>(GetGameInstance()))

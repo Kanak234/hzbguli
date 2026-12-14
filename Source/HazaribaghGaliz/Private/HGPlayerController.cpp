@@ -19,7 +19,14 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "Blueprint/UserWidget.h"
+#include "Engine/GameViewportClient.h"
+#include "HAL/PlatformMisc.h"
+#include "ImageUtils.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
 
 AHGPlayerController::AHGPlayerController()
 {
@@ -53,7 +60,53 @@ void AHGPlayerController::BeginPlay()
 		OverlayWidget->SetVisibility(ESlateVisibility::Collapsed);
 	}
 
-	ShowSplashScreen();
+	if (FParse::Param(FCommandLine::Get(), TEXT("VisualTestScreenshot")))
+	{
+		StartFreeRoamSimulator();
+		SetControlRotation(FRotator(-8.0f, 32.0f, 0.0f));
+		FTimerHandle ShotTimer;
+		GetWorldTimerManager().SetTimer(ShotTimer, this, &AHGPlayerController::TriggerVisualTestScreenshot, 10.0f, false);
+	}
+	else
+	{
+		ShowSplashScreen();
+	}
+}
+
+void AHGPlayerController::TriggerVisualTestScreenshot()
+{
+	const FVector PawnLoc = GetPawn() ? GetPawn()->GetActorLocation() : FVector::ZeroVector;
+	const FVector CamLoc = PlayerCameraManager ? PlayerCameraManager->GetCameraLocation() : FVector::ZeroVector;
+	const FRotator CamRot = PlayerCameraManager ? PlayerCameraManager->GetCameraRotation() : FRotator::ZeroRotator;
+	UE_LOG(LogHG, Log, TEXT("VisualTest at t=10s: Pawn=%s Loc=%s CamLoc=%s CamRot=%s"),
+		*GetNameSafe(GetPawn()), *PawnLoc.ToString(), *CamLoc.ToString(), *CamRot.ToString());
+
+	if (GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->OnScreenshotCaptured().AddUObject(this, &AHGPlayerController::OnVisualScreenshotCaptured);
+		FScreenshotRequest::RequestScreenshot(TEXT("visual_test_frame"), true, false);
+	}
+}
+
+void AHGPlayerController::OnVisualScreenshotCaptured(int32 Width, int32 Height, const TArray<FColor>& Bitmap)
+{
+	if (GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->OnScreenshotCaptured().RemoveAll(this);
+	}
+	TArray64<uint8> PngBytes;
+	FImageUtils::PNGCompressImageArray(Width, Height, Bitmap, PngBytes);
+	const FString OutPath = FPaths::Combine(TEXT("F:/Projects/HazaribaghGaliz/Docs/screenshots"), TEXT("shipping_visual_test.png"));
+	IFileManager::Get().MakeDirectory(*FPaths::GetPath(OutPath), true);
+	FFileHelper::SaveArrayToFile(PngBytes, *OutPath);
+
+	FTimerHandle ExitTimer;
+	GetWorldTimerManager().SetTimer(ExitTimer, this, &AHGPlayerController::FinishVisualTest, 0.6f, false);
+}
+
+void AHGPlayerController::FinishVisualTest()
+{
+	FPlatformMisc::RequestExit(false);
 }
 
 void AHGPlayerController::BuildRuntimeEnhancedInput()
