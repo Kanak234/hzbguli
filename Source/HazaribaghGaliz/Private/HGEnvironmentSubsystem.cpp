@@ -179,8 +179,8 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 
 			if (!bIsDaytime)
 			{
-				FogColor = FLinearColor(0.08f, 0.14f, 0.30f);
-				Density = 0.0012f;
+				FogColor = FLinearColor(0.05f, 0.11f, 0.28f);
+				Density = 0.0014f;
 			}
 			if (CurrentWeather == EHGWeatherType::Rain)
 			{

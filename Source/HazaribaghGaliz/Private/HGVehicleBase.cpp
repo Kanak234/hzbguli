@@ -329,6 +329,24 @@ void AHGVehicleBase::Tick(float DeltaTime)
 	// 2-second auto-righting recovery onto nearest road lane if flipped or knocked airborne
 	const FRotator CurRot = GetActorRotation();
 	FVector Loc = GetActorLocation();
+
+	// Active gyroscopic anti-roll / anti-pitch stabilizer (prevents bikes/autos from nose-diving under hard braking)
+	if (FMath::Abs(CurRot.Pitch) > 14.0f || FMath::Abs(CurRot.Roll) > 14.0f)
+	{
+		if (USkeletalMeshComponent* Skel = GetMesh())
+		{
+			if (Skel->IsSimulatingPhysics())
+			{
+				const FVector WorldAng = Skel->GetPhysicsAngularVelocityInDegrees();
+				const FVector LocalAng = GetActorTransform().InverseTransformVectorNoScale(WorldAng);
+				const FVector SafeWorldAng = GetActorTransform().TransformVectorNoScale(FVector(LocalAng.X * 0.15f, LocalAng.Y * 0.15f, LocalAng.Z));
+				Skel->SetPhysicsAngularVelocityInDegrees(SafeWorldAng);
+			}
+		}
+		const FRotator StabilizedRot(FMath::Clamp(CurRot.Pitch, -12.0f, 12.0f), CurRot.Yaw, FMath::Clamp(CurRot.Roll, -12.0f, 12.0f));
+		SetActorRotation(StabilizedRot, ETeleportType::TeleportPhysics);
+	}
+
 	const float UpZ = GetActorUpVector().Z;
 	const bool bOutOfBoundsZ = (Loc.Z > 120.0f || Loc.Z < -25.0f);
 
@@ -388,6 +406,8 @@ void AHGVehicleBase::ResetPhysicsUprightZeroVelocity(const FVector& WorldLoc, fl
 	SetActorLocationAndRotation(WorldLoc, FRotator(0.0f, YawDeg, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
 	if (USkeletalMeshComponent* Skel = GetMesh())
 	{
+		Skel->SetSimulatePhysics(true);
+		Skel->WakeAllRigidBodies();
 		Skel->SetPhysicsLinearVelocity(FVector::ZeroVector);
 		Skel->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
 	}
@@ -427,12 +447,12 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 	case EHGVehicleKind::Bike:
 		AssetPath = TEXT("/Game/Vehicles/SK_Bike/SK_Bike/SkeletalMeshes/SK_Bike.SK_Bike");
 		ChassisMass = 750.0f;
-		MaxTorque = 450.0f;
+		MaxTorque = 260.0f;
 		MaxRPM = 8200.0f;
 		MaxSteer = 36.0f;
 		WheelRad = 30.0f;
-		WheelOffsetF = FVector(78.0f, 14.0f, 30.0f);
-		WheelOffsetR = FVector(-78.0f, 14.0f, 30.0f);
+		WheelOffsetF = FVector(88.0f, 18.0f, 30.0f);
+		WheelOffsetR = FVector(-88.0f, 18.0f, 30.0f);
 		FallbackScale = FVector(1.9f, 0.55f, 1.0f);
 		SpringArm->TargetArmLength = 390.0f;
 		break;
@@ -522,6 +542,7 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 	if (USkeletalMesh* LoadedSkel = LoadObject<USkeletalMesh>(nullptr, *AssetPath))
 	{
 		GetMesh()->SetSkeletalMesh(LoadedSkel);
+		GetMesh()->SetSimulatePhysics(true);
 		GetMesh()->SetCenterOfMass(FVector::ZeroVector); // Prevent double-stacking with Chaos CenterOfMassOverride
 		GetMesh()->SetAngularDamping(5.2f);
 		GetMesh()->SetLinearDamping(0.28f);
@@ -541,8 +562,8 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 		MoveComp->bReverseAsBrake = true;
 		MoveComp->SetSleeping(false);
 		MoveComp->bEnableCenterOfMassOverride = true;
-		MoveComp->CenterOfMassOverride = FVector(0.0f, 0.0f, 10.0f);
-		MoveComp->InertiaTensorScale = FVector(3.8f, 3.8f, 1.0f);
+		MoveComp->CenterOfMassOverride = (VehicleKind == EHGVehicleKind::Bike) ? FVector(0.0f, 0.0f, -8.0f) : FVector(0.0f, 0.0f, 8.0f);
+		MoveComp->InertiaTensorScale = (VehicleKind == EHGVehicleKind::Bike) ? FVector(7.5f, 9.5f, 1.0f) : FVector(3.8f, 4.5f, 1.0f);
 		MoveComp->Mass = ChassisMass;
 		MoveComp->EngineSetup.MaxTorque = MaxTorque;
 		MoveComp->EngineSetup.MaxRPM = MaxRPM;
@@ -596,6 +617,8 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 
 	if (USkeletalMeshComponent* Skel = GetMesh())
 	{
+		Skel->SetSimulatePhysics(true);
+		Skel->WakeAllRigidBodies();
 		Skel->SetPhysicsLinearVelocity(FVector::ZeroVector);
 		Skel->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
 	}

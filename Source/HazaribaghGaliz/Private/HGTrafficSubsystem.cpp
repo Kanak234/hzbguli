@@ -204,8 +204,8 @@ void UHGTrafficSubsystem::StepTrafficAgent(FHGTrafficAgent& Agent, float DeltaTi
 	AHGVehicleBase* Veh = Agent.Vehicle.Get();
 	if (!City || !Veh || !City->GetRoadNodes().IsValidIndex(Agent.NextNodeIdx)) return;
 
-	// Hold AI traffic gently braked during Frame-0 city/shader startup hitches so large DeltaTime never spikes Chaos suspension
-	if (GetWorld()->GetTimeSeconds() < 1.25f)
+	// Hold AI traffic gently braked for 0.55s at startup so Frame-0 loading hitches settle cleanly
+	if (GetWorld()->GetTimeSeconds() < 0.55f)
 	{
 		Veh->SetDriveInputs(0.0f, 0.0f, 1.0f, true);
 		return;

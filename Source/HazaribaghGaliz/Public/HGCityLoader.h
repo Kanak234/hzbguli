@@ -161,6 +161,15 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> CloudMaterial;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> NightSkyDomeMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> MoonMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> StarMaterial;
+
 	// Central 4.8km grid for core city queries & procedural galiyaan infill
 	TArray<uint8> GroundGrid;
 	TArray<uint8> OccGrid;
@@ -197,6 +206,15 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> SkyCloudHISM;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> NightSkyDomeHISM;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> NightMoonHISM;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> NightStarHISM;
 
 	// Pooled warm amber streetlamp PointLights dynamically snapped to nearest active lamps at night
 	UPROPERTY(Transient)

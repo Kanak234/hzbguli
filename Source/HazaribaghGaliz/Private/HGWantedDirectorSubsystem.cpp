@@ -30,6 +30,14 @@ void UHGWantedDirectorSubsystem::Tick(float DeltaTime)
 
 	if (WantedStars <= 0)
 	{
+		if (DecisionResetDelaySec > 0.0f)
+		{
+			DecisionResetDelaySec -= DeltaTime;
+			if (DecisionResetDelaySec <= 0.0f && PendingReports.Num() == 0)
+			{
+				LastDecisionSummary = TEXT("City calm. No active alerts.");
+			}
+		}
 		return;
 	}
 
@@ -110,7 +118,8 @@ void UHGWantedDirectorSubsystem::UpdateWitnessReports(float DeltaTime)
 		if (!Rep.WitnessActor.IsValid() || Rep.WitnessActor->IsStunned())
 		{
 			PendingReports.RemoveAt(i);
-			LastDecisionSummary = TEXT("Witness silenced before report reached dispatch.");
+			LastDecisionSummary = TEXT("Witness lost track of you");
+			DecisionResetDelaySec = 5.0f;
 			continue;
 		}
 
@@ -171,6 +180,7 @@ void UHGWantedDirectorSubsystem::ClearWantedLevel()
 	WantedState = EHGWantedState::Clear;
 	PendingReports.Empty();
 	TimeSinceLastSightSec = 0.0f;
+	DecisionResetDelaySec = 0.0f;
 	DespawnAllPolice();
 	LastDecisionSummary = TEXT("City calm. No active alerts.");
 }

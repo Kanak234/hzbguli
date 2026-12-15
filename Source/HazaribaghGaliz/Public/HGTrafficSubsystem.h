@@ -54,5 +54,5 @@ private:
 
 	TArray<FHGTrafficAgent> Agents;
 	TArray<int32> FixedBusRouteNodes;
-	float PoolRefreshTimer = 0.0f;
+	float PoolRefreshTimer = 0.8f;
 };

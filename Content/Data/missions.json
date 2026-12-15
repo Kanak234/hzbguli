@@ -1,0 +1,531 @@
+{
+  "total_estimated_minutes": 920,
+  "chapters": [
+    {
+      "chapter": 1,
+      "title": "Naya Musafir",
+      "subtitle": "Arrival & Roots in Hazaribagh"
+    },
+    {
+      "chapter": 2,
+      "title": "Galiyaan Ka Badshah",
+      "subtitle": "Rise in Bara Bazar & Canary Hill"
+    },
+    {
+      "chapter": 3,
+      "title": "Daga Aur Daud",
+      "subtitle": "Betrayal & High-Speed Chases"
+    },
+    {
+      "chapter": 4,
+      "title": "Khaki Ka Keher",
+      "subtitle": "Police AI Crackdown & Escape"
+    },
+    {
+      "chapter": 5,
+      "title": "Hazaribagh Azaad",
+      "subtitle": "City Finale & Liberation"
+    },
+    {
+      "chapter": 6,
+      "title": "Hazaribagh Jila — Highway Ka Baadshah",
+      "subtitle": "District Operations: Sindur, Katkamsandi, Barkagaon, Ichak & Jungle Routes"
+    }
+  ],
+  "missions": [
+    {
+      "id": "M01",
+      "chapter": 1,
+      "title": "Hazaribagh Express",
+      "estimated_minutes": 22,
+      "reward_inr": 1500,
+      "start_landmark": "Hazaribagh Bus Stand",
+      "briefing": "Rana steps off the night coach at Hazaribagh Bus Stand. Grab a Bhaukal Auto and reach Bhola Chacha at Jhanda Chowk.",
+      "stages": [
+        {"type": "EnterVehicle", "vehicle": "Auto", "landmark": "Hazaribagh Bus Stand", "radius_cm": 3500, "prompt": "Board the Bhaukal Auto outside Bus Stand [Press F]"},
+        {"type": "ReachLocation", "landmark": "Jhanda Chowk", "radius_cm": 1800, "prompt": "Drive through Main Road to Jhanda Chowk"},
+        {"type": "TalkNPC", "npc_id": "bhola_chacha", "npc_name": "Bhola Chacha", "npc_role": "Veteran Chaiwala at Jhanda Chowk", "landmark": "Jhanda Chowk", "radius_cm": 1500, "prompt": "Speak with Bhola Chacha at his chai stall [Press E]"}
+      ]
+    },
+    {
+      "id": "M02",
+      "chapter": 1,
+      "title": "Gali Mechanic",
+      "estimated_minutes": 22,
+      "reward_inr": 2000,
+      "start_landmark": "Jhanda Chowk",
+      "briefing": "Guddu needs spare parts from Bara Bazar to revive your late father's garage in Boddom Bazar.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Boddom Bazar Garage", "radius_cm": 1800, "prompt": "Report to Guddu at Boddom Bazar Garage"},
+        {"type": "ReachLocation", "landmark": "Bara Bazar Galiyaan", "radius_cm": 1600, "prompt": "Collect carburetor spares inside Bara Bazar Galiyaan"},
+        {"type": "ReachLocation", "landmark": "Boddom Bazar Garage", "radius_cm": 1800, "prompt": "Deliver the parts back to Guddu's garage"}
+      ]
+    },
+    {
+      "id": "M03",
+      "chapter": 1,
+      "title": "Chai Pe Charcha",
+      "estimated_minutes": 23,
+      "reward_inr": 2500,
+      "start_landmark": "Boddom Bazar Garage",
+      "briefing": "Koyla Syndicate thugs are pressuring Bhola Chacha. Question Bhola and drive off the collectors.",
+      "stages": [
+        {"type": "TalkNPC", "npc_id": "bhola_chacha", "npc_name": "Bhola Chacha", "npc_role": "Chaiwala witnessing Syndicate extortion", "landmark": "Jhanda Chowk", "radius_cm": 1500, "prompt": "Ask Bhola Chacha about the Syndicate extortion [Press E]"},
+        {"type": "NeutralizeTargets", "count": 3, "faction": "Syndicate", "landmark": "Bara Bazar Galiyaan", "radius_cm": 2800, "prompt": "Stun the 3 Koyla Syndicate collectors in Bara Bazar"}
+      ]
+    },
+    {
+      "id": "M04",
+      "chapter": 1,
+      "title": "Jheel Kinare",
+      "estimated_minutes": 24,
+      "reward_inr": 3000,
+      "start_landmark": "Jhanda Chowk",
+      "briefing": "A Jheel Cartel runner snatched your garage papers and fled toward Hazaribagh Lake.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Hazaribagh Jheel", "radius_cm": 2500, "prompt": "Head to Hazaribagh Jheel promenade"},
+        {"type": "NeutralizeTargets", "count": 2, "faction": "Cartel", "landmark": "Hazaribagh Jheel", "radius_cm": 3000, "prompt": "Stun the Jheel Cartel runners and recover the deeds"},
+        {"type": "ReachLocation", "landmark": "Boddom Bazar Garage", "radius_cm": 1800, "prompt": "Bring the garage deeds safely back to Boddom Bazar"}
+      ]
+    },
+    {
+      "id": "M05",
+      "chapter": 1,
+      "title": "Pehla Dhamaka",
+      "estimated_minutes": 25,
+      "reward_inr": 4000,
+      "start_landmark": "Boddom Bazar Garage",
+      "briefing": "Strike the Syndicate's Korrah storeroom, grab the ledger, and shake off the police patrol.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Korrah Industrial Yard", "radius_cm": 2400, "prompt": "Drive to the Koyla Syndicate yard in Korrah"},
+        {"type": "NeutralizeTargets", "count": 4, "faction": "Syndicate", "landmark": "Korrah Industrial Yard", "radius_cm": 3000, "prompt": "Clear the 4 yard guards with your Bijli Stunner"},
+        {"type": "EvadeWanted", "target_stars": 2, "landmark": "Boddom Bazar Garage", "radius_cm": 2200, "prompt": "Evade the 2-Star police search cone and return to Garage"}
+      ]
+    },
+    {
+      "id": "M06",
+      "chapter": 2,
+      "title": "Bara Bazar Blues",
+      "estimated_minutes": 23,
+      "reward_inr": 4500,
+      "start_landmark": "Bara Bazar Galiyaan",
+      "briefing": "Shopkeepers across Bara Bazar galiyaan are uniting against extortion. Back them up.",
+      "stages": [
+        {"type": "TalkNPC", "npc_id": "gali_merchant", "npc_name": "Ramesh Seth", "npc_role": "Bara Bazar Cloth Merchant", "landmark": "Bara Bazar Galiyaan", "radius_cm": 1500, "prompt": "Talk to Ramesh Seth in Bara Bazar [Press E]"},
+        {"type": "NeutralizeTargets", "count": 5, "faction": "Syndicate", "landmark": "Bara Bazar Galiyaan", "radius_cm": 3200, "prompt": "Stun 5 Syndicate enforcers patrolling the galiyaan"}
+      ]
+    },
+    {
+      "id": "M07",
+      "chapter": 2,
+      "title": "Chabi Wala",
+      "estimated_minutes": 24,
+      "reward_inr": 5000,
+      "start_landmark": "Boddom Bazar Garage",
+      "briefing": "Steal a tuned Gali 150 bike from Matwari and weave through the narrow market lanes.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Matwari Crossing", "radius_cm": 2200, "prompt": "Head to Matwari Crossing lockup"},
+        {"type": "EnterVehicle", "vehicle": "Bike", "landmark": "Matwari Crossing", "radius_cm": 3000, "prompt": "Commandeer the Gali 150 Bike [Press F]"},
+        {"type": "ReachLocation", "landmark": "Bara Bazar Galiyaan", "radius_cm": 1500, "prompt": "Deliver the bike through Bara Bazar before Syndicate catches up"}
+      ]
+    },
+    {
+      "id": "M08",
+      "chapter": 2,
+      "title": "Radio Mirch Masala",
+      "estimated_minutes": 23,
+      "reward_inr": 5500,
+      "start_landmark": "Jheel FM Studio",
+      "briefing": "Naina Tirkey is airing an expose on 91.4 Jheel FM. Protect the station and clear Main Road.",
+      "stages": [
+        {"type": "TalkNPC", "npc_id": "naina_tirkey", "npc_name": "Naina Tirkey", "npc_role": "91.4 Jheel FM Investigative RJ", "landmark": "Jheel FM Studio", "radius_cm": 1600, "prompt": "Meet Naina Tirkey at Jheel FM Studio [Press E]"},
+        {"type": "NeutralizeTargets", "count": 4, "faction": "Syndicate", "landmark": "Jhanda Chowk", "radius_cm": 2600, "prompt": "Clear Syndicate jammers outside Jhanda Chowk"},
+        {"type": "ReachLocation", "landmark": "Jheel FM Studio", "radius_cm": 1800, "prompt": "Return to Jheel FM Studio to confirm live broadcast"}
+      ]
+    },
+    {
+      "id": "M09",
+      "chapter": 2,
+      "title": "Canary Climb",
+      "estimated_minutes": 25,
+      "reward_inr": 6000,
+      "start_landmark": "Jhanda Chowk",
+      "briefing": "A secret coal-price meet is happening at the Canary Hill Watchtower. Climb fast.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Canary Hill", "radius_cm": 3200, "prompt": "Ascend the winding road up Canary Hill"},
+        {"type": "NeutralizeTargets", "count": 5, "faction": "Syndicate", "landmark": "Canary Hill", "radius_cm": 3800, "prompt": "Neutralize the Canary Hill lookout guards"}
+      ]
+    },
+    {
+      "id": "M10",
+      "chapter": 2,
+      "title": "Munshi Ka Hisaab",
+      "estimated_minutes": 24,
+      "reward_inr": 6500,
+      "start_landmark": "Canary Hill",
+      "briefing": "Infiltrate Munshi Dubey's Korrah depot and recover the encrypted bribe spreadsheet.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Korrah Industrial Yard", "radius_cm": 2500, "prompt": "Infiltrate Korrah Industrial Yard"},
+        {"type": "NeutralizeTargets", "count": 5, "faction": "Syndicate", "landmark": "Korrah Industrial Yard", "radius_cm": 3000, "prompt": "Take down Munshi's private security"},
+        {"type": "ReachLocation", "landmark": "Jheel FM Studio", "radius_cm": 1800, "prompt": "Hand the ledger to Naina at Jheel FM Studio"}
+      ]
+    },
+    {
+      "id": "M11",
+      "chapter": 2,
+      "title": "Galiyaan Ka Badshah",
+      "estimated_minutes": 26,
+      "reward_inr": 8000,
+      "start_landmark": "Jhanda Chowk",
+      "briefing": "Shankar sends a heavy retaliation squad into Jhanda Chowk. Hold the square and escape heat.",
+      "stages": [
+        {"type": "NeutralizeTargets", "count": 7, "faction": "Syndicate", "landmark": "Jhanda Chowk", "radius_cm": 3500, "prompt": "Defeat Shankar's 7-man assault team at Jhanda Chowk"},
+        {"type": "EvadeWanted", "target_stars": 2, "landmark": "Boddom Bazar Garage", "radius_cm": 2200, "prompt": "Lose the responding patrol and lie low at the Garage"}
+      ]
+    },
+    {
+      "id": "M12",
+      "chapter": 3,
+      "title": "Daga At Matwari",
+      "estimated_minutes": 25,
+      "reward_inr": 7500,
+      "start_landmark": "Boddom Bazar Garage",
+      "briefing": "Munshi Dubey calls a truce meet in Matwari—only to spring an ambush.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Matwari Crossing", "radius_cm": 2000, "prompt": "Drive to the truce meet at Matwari Crossing"},
+        {"type": "NeutralizeTargets", "count": 5, "faction": "Syndicate", "landmark": "Matwari Crossing", "radius_cm": 3000, "prompt": "Break out of Munshi's ambush!"},
+        {"type": "EnterVehicle", "vehicle": "SUV", "landmark": "Matwari Crossing", "radius_cm": 4000, "prompt": "Grab a Damodar SUV and escape to Jheel"},
+        {"type": "ReachLocation", "landmark": "Hazaribagh Jheel", "radius_cm": 2500, "prompt": "Reach Hazaribagh Jheel safepoint"}
+      ]
+    },
+    {
+      "id": "M13",
+      "chapter": 3,
+      "title": "Bus Stand Blitz",
+      "estimated_minutes": 25,
+      "reward_inr": 8500,
+      "start_landmark": "Hazaribagh Jheel",
+      "briefing": "Guddu's crew is boxed in near Bus Stand. Hijack a Jheel Express Bus and smash the blockade.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Hazaribagh Bus Stand", "radius_cm": 2200, "prompt": "Rush to Hazaribagh Bus Stand"},
+        {"type": "EnterVehicle", "vehicle": "Bus", "landmark": "Hazaribagh Bus Stand", "radius_cm": 3500, "prompt": "Take the wheel of the Jheel Express Bus [Press F]"},
+        {"type": "ReachLocation", "landmark": "Boddom Bazar Garage", "radius_cm": 2400, "prompt": "Ram past Main Road traffic and reach Boddom Bazar Garage"}
+      ]
+    },
+    {
+      "id": "M14",
+      "chapter": 3,
+      "title": "Khufiya Khabar",
+      "estimated_minutes": 24,
+      "reward_inr": 9000,
+      "start_landmark": "Boddom Bazar Garage",
+      "briefing": "Question street informants across Hazaribagh to pinpoint Munshi Dubey's hidden safehouse.",
+      "stages": [
+        {"type": "TalkNPC", "npc_id": "auto_informant", "npc_name": "Pappu Auto-Wala", "npc_role": "Bus Stand Auto Driver with street intel", "landmark": "Hazaribagh Bus Stand", "radius_cm": 1600, "prompt": "Question Pappu Auto-Wala at Bus Stand [Press E]"},
+        {"type": "TalkNPC", "npc_id": "jheel_boatman", "npc_name": "Kalu Boatman", "npc_role": "Jheel Lake Watchman", "landmark": "Hazaribagh Jheel", "radius_cm": 1800, "prompt": "Question Kalu Boatman by Hazaribagh Jheel [Press E]"},
+        {"type": "TalkNPC", "npc_id": "bhola_chacha", "npc_name": "Bhola Chacha", "npc_role": "Veteran Chaiwala confirming Munshi's hideout", "landmark": "Jhanda Chowk", "radius_cm": 1500, "prompt": "Confirm Munshi's coordinates with Bhola Chacha [Press E]"}
+      ]
+    },
+    {
+      "id": "M15",
+      "chapter": 3,
+      "title": "Damodar Dash",
+      "estimated_minutes": 26,
+      "reward_inr": 9500,
+      "start_landmark": "Jhanda Chowk",
+      "briefing": "Munshi's chief courier is speeding along the ring road. Intercept him near Korrah.",
+      "stages": [
+        {"type": "EnterVehicle", "vehicle": "SUV", "landmark": "Jhanda Chowk", "radius_cm": 4000, "prompt": "Get into a Damodar Cruiser SUV [Press F]"},
+        {"type": "ReachLocation", "landmark": "Korrah Industrial Yard", "radius_cm": 2500, "prompt": "Race down Main Road to cut off the courier at Korrah"},
+        {"type": "NeutralizeTargets", "count": 4, "faction": "Syndicate", "landmark": "Korrah Industrial Yard", "radius_cm": 3000, "prompt": "Stun the courier and his escort"}
+      ]
+    },
+    {
+      "id": "M16",
+      "chapter": 3,
+      "title": "Jheel Ka Raaz",
+      "estimated_minutes": 25,
+      "reward_inr": 10000,
+      "start_landmark": "Korrah Industrial Yard",
+      "briefing": "Jheel Cartel dumped backup bribe drives near the lakeside pier. Secure them.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Hazaribagh Jheel", "radius_cm": 2200, "prompt": "Drive to the Jheel northern embankment"},
+        {"type": "NeutralizeTargets", "count": 6, "faction": "Cartel", "landmark": "Hazaribagh Jheel", "radius_cm": 3200, "prompt": "Neutralize the 6 Cartel divers and guards"},
+        {"type": "ReachLocation", "landmark": "Jheel FM Studio", "radius_cm": 1800, "prompt": "Deliver the recovered backup drives to Naina"}
+      ]
+    },
+    {
+      "id": "M17",
+      "chapter": 3,
+      "title": "Toota Bharosa",
+      "estimated_minutes": 26,
+      "reward_inr": 11000,
+      "start_landmark": "Jheel FM Studio",
+      "briefing": "Corner Munshi Dubey at Matwari and survive the 3-star police response triggered by his panic call.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Matwari Crossing", "radius_cm": 2000, "prompt": "Confront Munshi Dubey at Matwari"},
+        {"type": "NeutralizeTargets", "count": 6, "faction": "Syndicate", "landmark": "Matwari Crossing", "radius_cm": 3000, "prompt": "Stun Munshi's bodyguards"},
+        {"type": "EvadeWanted", "target_stars": 3, "landmark": "Boddom Bazar Garage", "radius_cm": 2200, "prompt": "Break past 3-Star police roadblocks and escape to Boddom Bazar"}
+      ]
+    },
+    {
+      "id": "M18",
+      "chapter": 4,
+      "title": "Khaki Raid",
+      "estimated_minutes": 25,
+      "reward_inr": 11500,
+      "start_landmark": "Boddom Bazar Garage",
+      "briefing": "SP Rathore's Wanted Level AI Director locks down Bara Bazar. Slip through the alleyways.",
+      "stages": [
+        {"type": "EvadeWanted", "target_stars": 4, "landmark": "Hazaribagh Jheel", "radius_cm": 2800, "prompt": "Escape the 4-Star Khaki Raid through Bara Bazar to Jheel"}
+      ]
+    },
+    {
+      "id": "M19",
+      "chapter": 4,
+      "title": "Naka Tod",
+      "estimated_minutes": 26,
+      "reward_inr": 12000,
+      "start_landmark": "Hazaribagh Jheel",
+      "briefing": "AI Director roadblocks seal Main Road. Bust through to deliver Naina's broadcast transmitter.",
+      "stages": [
+        {"type": "EnterVehicle", "vehicle": "SUV", "landmark": "Hazaribagh Jheel", "radius_cm": 4000, "prompt": "Board an armored Damodar Cruiser [Press F]"},
+        {"type": "ReachLocation", "landmark": "Hazaribagh Bus Stand", "radius_cm": 2000, "prompt": "Push past Jhanda Chowk roadblocks to Bus Stand"},
+        {"type": "EvadeWanted", "target_stars": 3, "landmark": "Matwari Crossing", "radius_cm": 2500, "prompt": "Shake the interceptor cruisers and stash the transmitter in Matwari"}
+      ]
+    },
+    {
+      "id": "M20",
+      "chapter": 4,
+      "title": "Police Line Leak",
+      "estimated_minutes": 25,
+      "reward_inr": 13000,
+      "start_landmark": "Matwari Crossing",
+      "briefing": "Retrieve the seized hard drives from the outer perimeter of PTC Police Line.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "PTC Police Line", "radius_cm": 2200, "prompt": "Approach the PTC Police Line evidence depot"},
+        {"type": "NeutralizeTargets", "count": 4, "faction": "Syndicate", "landmark": "PTC Police Line", "radius_cm": 2800, "prompt": "Stun the Syndicate infiltrators tampering with evidence"},
+        {"type": "EvadeWanted", "target_stars": 3, "landmark": "Jheel FM Studio", "radius_cm": 2000, "prompt": "Evade the 3-Star response and bring the drives to Jheel FM"}
+      ]
+    },
+    {
+      "id": "M21",
+      "chapter": 4,
+      "title": "Raat Ka Safar",
+      "estimated_minutes": 25,
+      "reward_inr": 13500,
+      "start_landmark": "Jheel FM Studio",
+      "briefing": "Ferry Bhola Chacha and Guddu from Jhanda Chowk to Canary Hill foothill under heavy curfew.",
+      "stages": [
+        {"type": "EnterVehicle", "vehicle": "Auto", "landmark": "Jheel FM Studio", "radius_cm": 4000, "prompt": "Take a quiet Bhaukal Auto to avoid radar [Press F]"},
+        {"type": "ReachLocation", "landmark": "Jhanda Chowk", "radius_cm": 1800, "prompt": "Pick up Bhola Chacha & Guddu at Jhanda Chowk"},
+        {"type": "ReachLocation", "landmark": "Canary Hill", "radius_cm": 2800, "prompt": "Slip past patrols up to Canary Hill safehouse"}
+      ]
+    },
+    {
+      "id": "M22",
+      "chapter": 4,
+      "title": "Canary Hideout",
+      "estimated_minutes": 26,
+      "reward_inr": 14500,
+      "start_landmark": "Canary Hill",
+      "briefing": "Syndicate mercenaries try to storm Canary Hill before Naina finishes uploading the files.",
+      "stages": [
+        {"type": "NeutralizeTargets", "count": 8, "faction": "Syndicate", "landmark": "Canary Hill", "radius_cm": 3800, "prompt": "Hold the Canary Hill Watchtower against 8 mercenaries"},
+        {"type": "EvadeWanted", "target_stars": 4, "landmark": "Hazaribagh Jheel", "radius_cm": 2600, "prompt": "Descend Canary Hill and evade the 4-Star search perimeter"}
+      ]
+    },
+    {
+      "id": "M23",
+      "chapter": 4,
+      "title": "Five Star Storm",
+      "estimated_minutes": 28,
+      "reward_inr": 16000,
+      "start_landmark": "Hazaribagh Jheel",
+      "briefing": "Draw a full 5-Star City Lockdown across Hazaribagh as a decoy, then vanish off the grid.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "PTC Police Line", "radius_cm": 2200, "prompt": "Trigger the decoy alarm near PTC Police Line"},
+        {"type": "EvadeWanted", "target_stars": 5, "landmark": "Canary Hill", "radius_cm": 3000, "prompt": "Survive 5-Star City Lockdown and break all search cones!"}
+      ]
+    },
+    {
+      "id": "M24",
+      "chapter": 5,
+      "title": "Ekta Ki Aawaz",
+      "estimated_minutes": 24,
+      "reward_inr": 15000,
+      "start_landmark": "Canary Hill",
+      "briefing": "Rally Hazaribagh's citizens and informants before the final confrontation with Shankar Mahto.",
+      "stages": [
+        {"type": "TalkNPC", "npc_id": "naina_tirkey", "npc_name": "Naina Tirkey", "npc_role": "91.4 Jheel FM Anchor coordinating city broadcast", "landmark": "Jheel FM Studio", "radius_cm": 1600, "prompt": "Coordinate the broadcast with Naina [Press E]"},
+        {"type": "TalkNPC", "npc_id": "bhola_chacha", "npc_name": "Bhola Chacha", "npc_role": "Leader of Jhanda Chowk Merchants", "landmark": "Jhanda Chowk", "radius_cm": 1500, "prompt": "Rally Bhola Chacha and Bara Bazar shopkeepers [Press E]"},
+        {"type": "TalkNPC", "npc_id": "guddu_spark", "npc_name": "Guddu Spark", "npc_role": "Rana's Chief Mechanic", "landmark": "Boddom Bazar Garage", "radius_cm": 1600, "prompt": "Collect overcharged Bijli Stunner from Guddu [Press E]"}
+      ]
+    },
+    {
+      "id": "M25",
+      "chapter": 5,
+      "title": "Syndicate Convoy",
+      "estimated_minutes": 26,
+      "reward_inr": 17500,
+      "start_landmark": "Boddom Bazar Garage",
+      "briefing": "Shankar's heavy convoy is pulling out of Korrah Industrial Yard. Stop them cold.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Korrah Industrial Yard", "radius_cm": 2600, "prompt": "Intercept the Syndicate convoy at Korrah"},
+        {"type": "NeutralizeTargets", "count": 8, "faction": "Syndicate", "landmark": "Korrah Industrial Yard", "radius_cm": 3600, "prompt": "Disable the 8 convoy escorts"}
+      ]
+    },
+    {
+      "id": "M26",
+      "chapter": 5,
+      "title": "Jhanda Chowk Showdown",
+      "estimated_minutes": 26,
+      "reward_inr": 19000,
+      "start_landmark": "Korrah Industrial Yard",
+      "briefing": "Break the Syndicate's last stronghold at Jhanda Chowk so the merchants are free.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Jhanda Chowk", "radius_cm": 2200, "prompt": "Roll into Jhanda Chowk"},
+        {"type": "NeutralizeTargets", "count": 10, "faction": "Syndicate", "landmark": "Jhanda Chowk", "radius_cm": 3800, "prompt": "Clear all 10 Syndicate lieutenants holding Jhanda Chowk"}
+      ]
+    },
+    {
+      "id": "M27",
+      "chapter": 5,
+      "title": "Canary Summit Finale",
+      "estimated_minutes": 28,
+      "reward_inr": 25000,
+      "start_landmark": "Jhanda Chowk",
+      "briefing": "Shankar Mahto makes his final stand atop Canary Hill Watchtower. End his reign.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Canary Hill", "radius_cm": 2800, "prompt": "Storm Canary Hill Watchtower"},
+        {"type": "NeutralizeTargets", "count": 10, "faction": "Syndicate", "landmark": "Canary Hill", "radius_cm": 4000, "prompt": "Stun Shankar 'Koyla' Mahto and his elite guard"}
+      ]
+    },
+    {
+      "id": "M28",
+      "chapter": 5,
+      "title": "Naya Savera",
+      "estimated_minutes": 22,
+      "reward_inr": 50000,
+      "start_landmark": "Canary Hill",
+      "briefing": "Hazaribagh is free. Take a victory drive down to Hazaribagh Jheel and celebrate at Jhanda Chowk.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Hazaribagh Jheel", "radius_cm": 2500, "prompt": "Cruise down to Hazaribagh Jheel at sunrise"},
+        {"type": "ReachLocation", "landmark": "Jhanda Chowk", "radius_cm": 1800, "prompt": "Return to Jhanda Chowk to celebrate with Bhola Chacha & Guddu"}
+      ]
+    },
+    {
+      "id": "M29",
+      "chapter": 6,
+      "title": "Sindur Highway Express",
+      "estimated_minutes": 28,
+      "reward_inr": 22000,
+      "start_landmark": "Jhanda Chowk",
+      "briefing": "Remnant smugglers set up a toll blockade north along the Sindur & Vinoba Bhave University NH corridor. Break their ambush.",
+      "stages": [
+        {"type": "EnterVehicle", "vehicle": "SUV", "landmark": "Jhanda Chowk", "radius_cm": 3500, "prompt": "Mount a Damodar Cruiser SUV for the NH-33 highway run [Press F]"},
+        {"type": "ReachLocation", "landmark": "Vinoba Bhave University", "radius_cm": 3200, "prompt": "Speed north past VBU campus toward Sindur"},
+        {"type": "NeutralizeTargets", "count": 6, "faction": "Syndicate", "landmark": "Sindur Highway Chowk", "radius_cm": 4500, "prompt": "Clear the 6 highway toll hijackers at Sindur Chowk"}
+      ]
+    },
+    {
+      "id": "M30",
+      "chapter": 6,
+      "title": "Chharwa Dam Patrolling",
+      "estimated_minutes": 28,
+      "reward_inr": 24000,
+      "start_landmark": "Sindur Highway Chowk",
+      "briefing": "Cartel boats are unloading contraband along the Chharwa Dam reservoir embankment in the forest outskirts.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Chharwa Dam", "radius_cm": 3500, "prompt": "Take the western jungle road to Chharwa Dam"},
+        {"type": "NeutralizeTargets", "count": 7, "faction": "Cartel", "landmark": "Chharwa Dam", "radius_cm": 4200, "prompt": "Neutralize the 7 lakeside Cartel lookouts at Chharwa Dam"},
+        {"type": "ReachLocation", "landmark": "Hazaribagh Town Station", "radius_cm": 3000, "prompt": "Deliver the seized cargo manifest to Hazaribagh Town Station"}
+      ]
+    },
+    {
+      "id": "M31",
+      "chapter": 6,
+      "title": "Katkamsandi Jungle Trail",
+      "estimated_minutes": 30,
+      "reward_inr": 28000,
+      "start_landmark": "Chharwa Dam",
+      "briefing": "A stolen supply truck disappeared along the Katkamsandi forest highway crossing the northwestern rivers.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Katkamsandi Bazar", "radius_cm": 4200, "prompt": "Drive 21 km NW across rivers & woods to Katkamsandi Bazar"},
+        {"type": "NeutralizeTargets", "count": 8, "faction": "Syndicate", "landmark": "Katkamsandi Bazar", "radius_cm": 4800, "prompt": "Flush out the 8 Katkamsandi warehouse guards"},
+        {"type": "EvadeWanted", "target_stars": 3, "landmark": "Jhanda Chowk", "radius_cm": 3000, "prompt": "Shake off highway patrol and return safely to Jhanda Chowk"}
+      ]
+    },
+    {
+      "id": "M32",
+      "chapter": 6,
+      "title": "Barkagaon Koyla Run",
+      "estimated_minutes": 32,
+      "reward_inr": 32000,
+      "start_landmark": "Hazaribagh Town Station",
+      "briefing": "Heavy Koyla Syndicate operators seized the Barkagaon southern mining road and river crossing.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Barkagaon Chowk", "radius_cm": 4500, "prompt": "Drive south across the Damodar valley road to Barkagaon Chowk"},
+        {"type": "NeutralizeTargets", "count": 9, "faction": "Syndicate", "landmark": "Barkagaon Chowk", "radius_cm": 5000, "prompt": "Defeat all 9 Barkagaon coal-corridor enforcers"},
+        {"type": "ReachLocation", "landmark": "Boddom Bazar Garage", "radius_cm": 2800, "prompt": "Haul the recovered mining bonds back to Boddom Bazar Garage"}
+      ]
+    },
+    {
+      "id": "M33",
+      "chapter": 6,
+      "title": "Ichak & Padma Express",
+      "estimated_minutes": 28,
+      "reward_inr": 30000,
+      "start_landmark": "Sindur Highway Chowk",
+      "briefing": "Escort vital village medical supplies north through Ichak Bazar to the historic Padma Gate highway outpost.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Ichak Bazar", "radius_cm": 3800, "prompt": "Drop first medical crate at Ichak Bazar"},
+        {"type": "ReachLocation", "landmark": "Padma Gate", "radius_cm": 4200, "prompt": "Continue north on NH-33 to Padma Gate"},
+        {"type": "NeutralizeTargets", "count": 7, "faction": "Cartel", "landmark": "Padma Gate", "radius_cm": 4200, "prompt": "Fend off the 7 Padma highway ambushers"}
+      ]
+    },
+    {
+      "id": "M34",
+      "chapter": 6,
+      "title": "Churchu & Daru Woods",
+      "estimated_minutes": 30,
+      "reward_inr": 35000,
+      "start_landmark": "Matwari Crossing",
+      "briefing": "Armored timber & wildlife poachers have dug into the eastern Daru and Churchu reserve forests.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Daru More", "radius_cm": 4000, "prompt": "Drive east out of town to Daru More crossroads"},
+        {"type": "ReachLocation", "landmark": "Churchu Forest", "radius_cm": 4200, "prompt": "Cut south into the Churchu reserve forest"},
+        {"type": "NeutralizeTargets", "count": 8, "faction": "Cartel", "landmark": "Churchu Forest", "radius_cm": 4800, "prompt": "Clear the 8 forest poachers"}
+      ]
+    },
+    {
+      "id": "M35",
+      "chapter": 6,
+      "title": "Mandu Frontier Lockdown",
+      "estimated_minutes": 32,
+      "reward_inr": 40000,
+      "start_landmark": "Churchu Forest",
+      "briefing": "A district-wide 4-Star dragnet closes around Mandu Crossing on the southern highway border.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Mandu Crossing", "radius_cm": 4200, "prompt": "Race south to Mandu Crossing before roadblocks lock"},
+        {"type": "NeutralizeTargets", "count": 10, "faction": "Syndicate", "landmark": "Mandu Crossing", "radius_cm": 4800, "prompt": "Break the 10-man highway frontier blockade"},
+        {"type": "EvadeWanted", "target_stars": 4, "landmark": "Hazaribagh Jheel", "radius_cm": 3200, "prompt": "Evade 4-Star pursuit back to Hazaribagh Jheel"}
+      ]
+    },
+    {
+      "id": "M36",
+      "chapter": 6,
+      "title": "Jila Samrat Rally",
+      "estimated_minutes": 30,
+      "reward_inr": 75000,
+      "start_landmark": "Jhanda Chowk",
+      "briefing": "Take the grand Hazaribagh District Victory Tour: Jhanda Chowk -> Sindur -> Katkamsandi -> Barkagaon -> Jheel.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Sindur Highway Chowk", "radius_cm": 3500, "prompt": "Check in at Sindur Highway Chowk"},
+        {"type": "ReachLocation", "landmark": "Katkamsandi Bazar", "radius_cm": 4200, "prompt": "Rally through Katkamsandi Bazar"},
+        {"type": "ReachLocation", "landmark": "Barkagaon Chowk", "radius_cm": 4200, "prompt": "Sweep south to Barkagaon Chowk"},
+        {"type": "ReachLocation", "landmark": "Hazaribagh Jheel", "radius_cm": 3200, "prompt": "Finish the Hazaribagh Jila Rally at Hazaribagh Jheel!"}
+      ]
+    }
+  ]
+}

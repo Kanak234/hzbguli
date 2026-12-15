@@ -383,7 +383,7 @@ void UHGStorySubsystem::CompleteCurrentMission()
 		CleanupStageActors();
 		if (AHGPlayerController* PC = Cast<AHGPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0)))
 		{
-			PC->ShowToastBanner(TEXT("ALL 5 CHAPTERS COMPLETE — HAZARIBAGH AZAAD!"));
+			PC->ShowToastBanner(TEXT("ALL 6 CHAPTERS COMPLETE — HAZARIBAGH AZAAD!"));
 		}
 	}
 }

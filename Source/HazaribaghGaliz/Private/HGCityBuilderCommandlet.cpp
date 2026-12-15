@@ -476,7 +476,7 @@ namespace HGCityBuilderImpl
 		return Mat;
 	}
 
-	static UMaterial* CreateSimpleColorMaterial(const FString& PackagePath, const FString& AssetName, const FLinearColor& Color, float Roughness, float EmitStrength = 0.0f, bool bTintableParam = false)
+	static UMaterial* CreateSimpleColorMaterial(const FString& PackagePath, const FString& AssetName, const FLinearColor& Color, float Roughness, float EmitStrength = 0.0f, bool bTintableParam = false, bool bUnlit = false, bool bTwoSided = false)
 	{
 		const FString PkgName = PackagePath / AssetName;
 		UPackage* Pkg = CreatePackage(*PkgName);
@@ -488,35 +488,47 @@ namespace HGCityBuilderImpl
 		}
 		Mat->GetExpressionCollection().Empty();
 
-		if (bTintableParam)
+		if (bUnlit)
 		{
-			UMaterialExpressionVectorParameter* ParamExpr = NewObject<UMaterialExpressionVectorParameter>(Mat);
-			ParamExpr->ParameterName = TEXT("BlockTint");
-			ParamExpr->DefaultValue = Color;
-			Mat->GetExpressionCollection().AddExpression(ParamExpr);
-			Mat->GetEditorOnlyData()->BaseColor.Expression = ParamExpr;
-		}
-		else
-		{
-			UMaterialExpressionConstant3Vector* ColExpr = NewObject<UMaterialExpressionConstant3Vector>(Mat);
-			ColExpr->Constant = Color;
-			Mat->GetExpressionCollection().AddExpression(ColExpr);
-			Mat->GetEditorOnlyData()->BaseColor.Expression = ColExpr;
-		}
-
-		UMaterialExpressionConstant* RoughExpr = NewObject<UMaterialExpressionConstant>(Mat);
-		RoughExpr->R = Roughness;
-		Mat->GetExpressionCollection().AddExpression(RoughExpr);
-		Mat->GetEditorOnlyData()->Roughness.Expression = RoughExpr;
-
-		if (EmitStrength > 0.0f)
-		{
+			Mat->SetShadingModel(MSM_Unlit);
 			UMaterialExpressionConstant3Vector* EmitExpr = NewObject<UMaterialExpressionConstant3Vector>(Mat);
-			EmitExpr->Constant = Color * EmitStrength;
+			EmitExpr->Constant = Color * FMath::Max(EmitStrength, 1.0f);
 			Mat->GetExpressionCollection().AddExpression(EmitExpr);
 			Mat->GetEditorOnlyData()->EmissiveColor.Expression = EmitExpr;
 		}
+		else
+		{
+			if (bTintableParam)
+			{
+				UMaterialExpressionVectorParameter* ParamExpr = NewObject<UMaterialExpressionVectorParameter>(Mat);
+				ParamExpr->ParameterName = TEXT("BlockTint");
+				ParamExpr->DefaultValue = Color;
+				Mat->GetExpressionCollection().AddExpression(ParamExpr);
+				Mat->GetEditorOnlyData()->BaseColor.Expression = ParamExpr;
+			}
+			else
+			{
+				UMaterialExpressionConstant3Vector* ColExpr = NewObject<UMaterialExpressionConstant3Vector>(Mat);
+				ColExpr->Constant = Color;
+				Mat->GetExpressionCollection().AddExpression(ColExpr);
+				Mat->GetEditorOnlyData()->BaseColor.Expression = ColExpr;
+			}
 
+			UMaterialExpressionConstant* RoughExpr = NewObject<UMaterialExpressionConstant>(Mat);
+			RoughExpr->R = Roughness;
+			Mat->GetExpressionCollection().AddExpression(RoughExpr);
+			Mat->GetEditorOnlyData()->Roughness.Expression = RoughExpr;
+
+			if (EmitStrength > 0.0f)
+			{
+				UMaterialExpressionConstant3Vector* EmitExpr = NewObject<UMaterialExpressionConstant3Vector>(Mat);
+				EmitExpr->Constant = Color * EmitStrength;
+				Mat->GetExpressionCollection().AddExpression(EmitExpr);
+				Mat->GetEditorOnlyData()->EmissiveColor.Expression = EmitExpr;
+			}
+		}
+
+		Mat->TwoSided = bTwoSided;
 		Mat->bUsedWithInstancedStaticMeshes = true;
 		Mat->PreEditChange(nullptr);
 		Mat->PostEditChange();
@@ -625,9 +637,12 @@ int32 UHGCityBuilderCommandlet::Main(const FString& Params)
 		}
 	}
 
-	// Bright white matte block material for blocky sky clouds + tintable character cube material
+	// Bright white matte block material for blocky sky clouds + tintable character cube + unlit night sky moon/stars
 	UMaterial* CloudMat = HGCityBuilderImpl::CreateSimpleColorMaterial(VoxelMatRoot, TEXT("MV_VoxelCloud"), FLinearColor(0.96f, 0.98f, 1.0f), 0.95f, 0.32f, false);
 	HGCityBuilderImpl::CreateSimpleColorMaterial(VoxelMatRoot, TEXT("MV_CharacterBlock"), FLinearColor(0.20f, 0.45f, 0.80f), 0.85f, 0.0f, true);
+	HGCityBuilderImpl::CreateSimpleColorMaterial(VoxelMatRoot, TEXT("MV_NightSkyDome"), FLinearColor(0.65f, 1.15f, 3.60f), 1.0f, 1.0f, false, true, true);
+	HGCityBuilderImpl::CreateSimpleColorMaterial(VoxelMatRoot, TEXT("MV_VoxelMoon"), FLinearColor(1.0f, 0.96f, 0.84f), 1.0f, 14.0f, false, true, false);
+	HGCityBuilderImpl::CreateSimpleColorMaterial(VoxelMatRoot, TEXT("MV_VoxelStar"), FLinearColor(0.84f, 0.90f, 1.0f), 1.0f, 7.5f, false, true, false);
 
 	// 3. Build 100x100x100 UU Voxel Unit Cube with upright per-face UVs & fast simple FKBoxElem collision
 	{
@@ -732,13 +747,23 @@ int32 UHGCityBuilderCommandlet::Main(const FString& Params)
 						BoxSize = FVector(760.0f, 210.0f, 160.0f);
 					}
 
+					// Remove Root bone from PhysicsAsset so Chassis is always Body 0 and simulated by Chaos Vehicle
+					PhysAsset->SkeletalBodySetups.RemoveAll([](const USkeletalBodySetup* BS)
+					{
+						return !BS || BS->BoneName.ToString().Equals(TEXT("Root"), ESearchCase::IgnoreCase);
+					});
+					PhysAsset->ConstraintSetup.Empty();
+					PhysAsset->CollisionDisableTable.Empty();
+					PhysAsset->UpdateBodySetupIndexMap();
+					PhysAsset->UpdateBoundsBodiesArray();
+
 					const int32 NumBodies = PhysAsset->SkeletalBodySetups.Num();
 					for (int32 a = 0; a < NumBodies; ++a)
 					{
 						if (USkeletalBodySetup* BS = PhysAsset->SkeletalBodySetups[a])
 						{
 							const FString BName = BS->BoneName.ToString();
-							if (BName.StartsWith(TEXT("Wheel_")) || BName.Equals(TEXT("Root"), ESearchCase::IgnoreCase))
+							if (BName.StartsWith(TEXT("Wheel_")))
 							{
 								BS->PhysicsType = PhysType_Kinematic;
 								BS->AggGeom.EmptyElements();
@@ -759,6 +784,8 @@ int32 UHGCityBuilderCommandlet::Main(const FString& Params)
 							PhysAsset->DisableCollision(a, b);
 						}
 					}
+					PhysAsset->UpdateBodySetupIndexMap();
+					PhysAsset->UpdateBoundsBodiesArray();
 					PhysAsset->PostEditChange();
 					HGCityBuilderImpl::SavePackageToDisk(PhysAsset->GetOutermost(), PhysAsset);
 				}

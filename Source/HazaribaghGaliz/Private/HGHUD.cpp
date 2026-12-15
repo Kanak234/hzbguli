@@ -265,8 +265,11 @@ void AHGHUD::DrawObjectiveAndTime(float ScreenW, float ScreenH)
 	FString EnvInfo = TEXT("09:30 | Clear Sun");
 	if (UHGEnvironmentSubsystem* Env = GetWorld()->GetSubsystem<UHGEnvironmentSubsystem>())
 	{
+		const float H = Env->GetTimeOfDay();
+		const bool bIsNight = (H >= 19.0f || H < 6.0f);
 		const TCHAR* WStr = (Env->GetWeather() == EHGWeatherType::Rain) ? TEXT("Monsoon Rain")
-			: (Env->GetWeather() == EHGWeatherType::Fog ? TEXT("Winter Fog") : TEXT("Clear Sun"));
+			: (Env->GetWeather() == EHGWeatherType::Fog ? TEXT("Winter Fog")
+				: (bIsNight ? TEXT("Clear Night") : TEXT("Clear Sun")));
 		EnvInfo = FString::Printf(TEXT("%s | %s | Markets: %s"), *Env->GetFormattedTime(), WStr,
 			Env->AreMarketsOpen() ? TEXT("OPEN") : TEXT("CLOSED"));
 	}

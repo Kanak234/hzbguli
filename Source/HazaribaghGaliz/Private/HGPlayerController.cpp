@@ -108,7 +108,7 @@ void AHGPlayerController::AdvanceVoxelVisualTestStep()
 		if (P) TargetLoc = P->GetActorLocation();
 		CamRot = FRotator(-6.0f, 21.3f, 0.0f);
 		TestHour = 9.75f;
-		SettleDelay = 3.2f;
+		SettleDelay = 4.0f;
 	}
 	else if (VoxelTestStepIndex == 1)
 	{
@@ -191,7 +191,12 @@ void AHGPlayerController::CaptureNextVoxelShot()
 	UWorld* World = GetWorld();
 	AHGCityLoader* Loader = World ? Cast<AHGCityLoader>(UGameplayStatics::GetActorOfClass(World, AHGCityLoader::StaticClass())) : nullptr;
 
-	if (VoxelTestStepIndex == 0 && World)
+	static int32 BestMovingAi = 0;
+	static int32 WorstNonUpright = 0;
+	static int32 LastTotalVeh = 0;
+	static TArray<FString> WorstBadVehNotes;
+
+	if ((VoxelTestStepIndex == 0 || VoxelTestStepIndex == 1) && World)
 	{
 		int32 TotalVeh = 0, NonUprightVeh = 0, MovingAiVeh = 0;
 		TArray<FString> BadVehNotes;
@@ -212,32 +217,52 @@ void AHGPlayerController::CaptureNextVoxelShot()
 			}
 			if (AHGVehicleBase* V = Cast<AHGVehicleBase>(A))
 			{
-				if (V->bIsTrafficAI && V->GetSpeedKmh() > 2.5f)
+				const float FwdKmh = V->GetSpeedKmh();
+				const float VelKmh = V->GetVelocity().Size2D() * 0.036f;
+				if (V->bIsTrafficAI && FMath::Max(FwdKmh, VelKmh) > 2.0f)
 				{
 					MovingAiVeh++;
 				}
 			}
 		}
-		int32 MaleNpcs = 0, FemaleNpcs = 0;
-		TArray<AActor*> Npcs;
-		UGameplayStatics::GetAllActorsOfClass(World, AHGPedestrianNPC::StaticClass(), Npcs);
-		for (AActor* A : Npcs)
+		if (VoxelTestStepIndex == 0)
 		{
-			if (AHGPedestrianNPC* Ped = Cast<AHGPedestrianNPC>(A))
-			{
-				if (Ped->IsFemaleCharacter()) FemaleNpcs++;
-				else MaleNpcs++;
-			}
+			BestMovingAi = MovingAiVeh;
+			WorstNonUpright = NonUprightVeh;
+			LastTotalVeh = TotalVeh;
+			WorstBadVehNotes = BadVehNotes;
 		}
-		const bool bBlockyPlayer = CachedPlayerChar.IsValid() && CachedPlayerChar->IsUsingBlockyHumanoidRig();
-		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"player_blocky_humanoid\": %s,"), bBlockyPlayer ? TEXT("true") : TEXT("false")));
-		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"total_vehicles\": %d,"), TotalVeh));
-		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"moving_ai_vehicles\": %d,"), MovingAiVeh));
-		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"non_upright_vehicles\": %d,"), NonUprightVeh));
-		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"non_upright_details\": [%s],"), *FString::Join(BadVehNotes, TEXT(", "))));
-		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"total_npcs\": %d,"), Npcs.Num()));
-		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"male_npcs\": %d,"), MaleNpcs));
-		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"female_npcs\": %d,"), FemaleNpcs));
+		else
+		{
+			BestMovingAi = FMath::Max(BestMovingAi, MovingAiVeh);
+			if (NonUprightVeh > WorstNonUpright)
+			{
+				WorstNonUpright = NonUprightVeh;
+				WorstBadVehNotes = BadVehNotes;
+			}
+			LastTotalVeh = FMath::Max(LastTotalVeh, TotalVeh);
+
+			int32 MaleNpcs = 0, FemaleNpcs = 0;
+			TArray<AActor*> Npcs;
+			UGameplayStatics::GetAllActorsOfClass(World, AHGPedestrianNPC::StaticClass(), Npcs);
+			for (AActor* A : Npcs)
+			{
+				if (AHGPedestrianNPC* Ped = Cast<AHGPedestrianNPC>(A))
+				{
+					if (Ped->IsFemaleCharacter()) FemaleNpcs++;
+					else MaleNpcs++;
+				}
+			}
+			const bool bBlockyPlayer = CachedPlayerChar.IsValid() && CachedPlayerChar->IsUsingBlockyHumanoidRig();
+			VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"player_blocky_humanoid\": %s,"), bBlockyPlayer ? TEXT("true") : TEXT("false")));
+			VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"total_vehicles\": %d,"), LastTotalVeh));
+			VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"moving_ai_vehicles\": %d,"), BestMovingAi));
+			VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"non_upright_vehicles\": %d,"), WorstNonUpright));
+			VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"non_upright_details\": [%s],"), *FString::Join(WorstBadVehNotes, TEXT(", "))));
+			VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"total_npcs\": %d,"), Npcs.Num()));
+			VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"male_npcs\": %d,"), MaleNpcs));
+			VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"female_npcs\": %d,"), FemaleNpcs));
+		}
 	}
 	if (VoxelTestStepIndex == 5 && Loader)
 	{
@@ -528,7 +553,6 @@ void AHGPlayerController::StartFreeRoamSimulator()
 	HideAllMenus();
 	if (OverlayWidget) OverlayWidget->SetVisibility(ESlateVisibility::Visible);
 	ApplyMenuInputMode(false);
-	ShowToastBanner(TEXT("Simulator Free Roam — Press [J] for Auto-Taxi/Delivery/Race | [F8] Demo Panel"));
 }
 
 void AHGPlayerController::StartStoryMode(int32 MissionIndex)
@@ -645,12 +669,12 @@ void AHGPlayerController::OpenCreditsMenu()
 void AHGPlayerController::ShowToastBanner(const FString& Message)
 {
 	ToastMessage = Message;
-	ToastExpireWorldTime = GetWorld() ? GetWorld()->GetTimeSeconds() + 4.5f : 4.5f;
+	ToastExpireWorldTime = GetWorld() ? GetWorld()->GetTimeSeconds() + 5.0f : 5.0f;
 }
 
 FString AHGPlayerController::GetActiveToastBanner() const
 {
-	if (GetWorld() && GetWorld()->GetTimeSeconds() <= ToastExpireWorldTime)
+	if (ToastExpireWorldTime > 0.0f && GetWorld() && GetWorld()->GetTimeSeconds() <= ToastExpireWorldTime)
 	{
 		return ToastMessage;
 	}

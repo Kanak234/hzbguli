@@ -206,6 +206,9 @@ void AHGCityLoader::LoadVoxelAssets()
 	}
 
 	CloudMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Voxel/Materials/MV_VoxelCloud.MV_VoxelCloud"));
+	NightSkyDomeMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Voxel/Materials/MV_NightSkyDome.MV_NightSkyDome"));
+	MoonMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Voxel/Materials/MV_VoxelMoon.MV_VoxelMoon"));
+	StarMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Voxel/Materials/MV_VoxelStar.MV_VoxelStar"));
 }
 
 void AHGCityLoader::GenerateCityLayoutFromOsm()
@@ -1002,6 +1005,47 @@ void AHGCityLoader::BuildStaticMacroAndCloudHISMs()
 		CloudTransforms.Emplace(FRotator::ZeroRotator, FVector(CX - 1600.0f, CY - 700.0f, CZ + 250.0f), FVector(28.0f, 24.0f, 5.0f));
 	}
 	SkyCloudHISM->AddInstances(CloudTransforms, false);
+
+	// Midnight dark-blue sky dome + glowing Voxel Moon & Star Field (visible strictly 19:30 - 05:00)
+	NightSkyDomeHISM = MakeHISM(NightSkyDomeMaterial ? NightSkyDomeMaterial : CloudMaterial, false, 0.0f);
+	NightSkyDomeHISM->AddInstance(FTransform(FRotator::ZeroRotator, FVector(0.0f, 0.0f, 44000.0f), FVector(52000.0f, 52000.0f, 920.0f)), false);
+	NightSkyDomeHISM->SetVisibility(false);
+
+	NightMoonHISM = MakeHISM(MoonMaterial ? MoonMaterial : CloudMaterial, false, 0.0f);
+	// Place crisp stepped voxel full moon visible above Jhanda Chowk / Road 44 skyline (Yaw ~21 deg, Pitch ~13 deg)
+	const FVector MoonCenter(-35974.0f + 160000.0f, 16832.0f + 62000.0f, 42000.0f);
+	const FRotator MoonFace(0.0f, 21.3f, 0.0f);
+	NightMoonHISM->AddInstance(FTransform(MoonFace, MoonCenter, FVector(28.0f, 95.0f, 95.0f)), false);
+	NightMoonHISM->AddInstance(FTransform(MoonFace, MoonCenter, FVector(26.0f, 118.0f, 68.0f)), false);
+	NightMoonHISM->AddInstance(FTransform(MoonFace, MoonCenter, FVector(26.0f, 68.0f, 118.0f)), false);
+	NightMoonHISM->SetVisibility(false);
+
+	NightStarHISM = MakeHISM(StarMaterial ? StarMaterial : CloudMaterial, false, 0.0f);
+	TArray<FTransform> StarTransforms;
+	StarTransforms.Reserve(340);
+	for (int32 s = 0; s < 300; ++s)
+	{
+		const uint32 H1 = HGVoxelCityHelper::Hash2D(s * 53, s * 29, 919);
+		const float AngleRad = FMath::DegreesToRadians(static_cast<float>(H1 % 3600) * 0.1f);
+		const float DistUU = 140000.0f + static_cast<float>((H1 >> 12) % 650000);
+		const float SZ = 36000.0f + static_cast<float>((H1 >> 20) % 42000);
+		const float StarScale = 12.0f + static_cast<float>((H1 >> 6) % 10);
+		StarTransforms.Emplace(FRotator::ZeroRotator, FVector(FMath::Cos(AngleRad) * DistUU, FMath::Sin(AngleRad) * DistUU, SZ), FVector(StarScale));
+	}
+	// Guarantee crisp twinkling stars framing the Jhanda Chowk & Jheel night sky view corridor
+	for (int32 s = 0; s < 36; ++s)
+	{
+		const uint32 H2 = HGVoxelCityHelper::Hash2D(s * 97, s * 41, 1337);
+		const float YawRad = FMath::DegreesToRadians(6.0f + static_cast<float>(H2 % 340) * 0.1f);
+		const float DistUU = 145000.0f + static_cast<float>((H2 >> 10) % 90000);
+		const float SZ = 24000.0f + static_cast<float>((H2 >> 16) % 34000);
+		const float StarScale = 10.0f + static_cast<float>((H2 >> 4) % 8);
+		StarTransforms.Emplace(FRotator::ZeroRotator,
+			FVector(-35974.0f + FMath::Cos(YawRad) * DistUU, 16832.0f + FMath::Sin(YawRad) * DistUU, SZ),
+			FVector(StarScale));
+	}
+	NightStarHISM->AddInstances(StarTransforms, false);
+	NightStarHISM->SetVisibility(false);
 }
 
 void AHGCityLoader::ForceStreamAroundLocation(const FVector& WorldLoc, int32 OverrideRegionRadius)
@@ -1020,13 +1064,20 @@ void AHGCityLoader::UpdateNightStreetlampLights(const FVector& FocusLoc)
 	if (StreetlampLightPool.Num() == 0) return;
 
 	float NightFactor = 0.0f;
+	bool bShowMoonAndStars = false;
 	if (const UHGEnvironmentSubsystem* Env = GetWorld() ? GetWorld()->GetSubsystem<UHGEnvironmentSubsystem>() : nullptr)
 	{
 		const float H = Env->GetTimeOfDay();
 		if (H >= 18.25f || H <= 5.5f) NightFactor = 1.0f;
 		else if (H > 17.0f && H < 18.25f) NightFactor = (H - 17.0f) / 1.25f;
 		else if (H > 5.5f && H < 6.5f) NightFactor = 1.0f - (H - 5.5f);
+		bShowMoonAndStars = (H >= 19.5f || H < 5.0f);
 	}
+
+	if (NightSkyDomeHISM) NightSkyDomeHISM->SetVisibility(bShowMoonAndStars);
+	if (NightMoonHISM) NightMoonHISM->SetVisibility(bShowMoonAndStars);
+	if (NightStarHISM) NightStarHISM->SetVisibility(bShowMoonAndStars);
+	if (SkyCloudHISM) SkyCloudHISM->SetVisibility(!bShowMoonAndStars);
 
 	if (NightFactor <= 0.05f)
 	{

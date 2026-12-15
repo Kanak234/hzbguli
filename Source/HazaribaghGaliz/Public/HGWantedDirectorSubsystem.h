@@ -117,6 +117,7 @@ private:
 	float TimeSinceLastSightSec = 0.0f;
 	float CooldownDurationSec = 18.0f;
 	float UnitSpawnCheckTimer = 0.0f;
+	float DecisionResetDelaySec = 0.0f;
 
 	FString LastDecisionSummary = TEXT("City calm. No active alerts.");
 

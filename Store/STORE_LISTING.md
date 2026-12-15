@@ -19,7 +19,7 @@ Roam a faithful recreation of Hazaribagh city built from real OpenStreetMap road
   - **Wanted Level AI Director (1–5 Stars)**: Tactical police escalation powered by witness reporting, Last-Known Position (LKP) search cones, A* road interception, dynamic roadblocks, and line-of-sight cooldown.
   - **Async Hinglish LLM NPCs**: Local Ollama integration (`localhost:11434`) for natural Hinglish street banter, with instant offline fallback dialogue.
 - **Chaos Vehicles with Indian-Road Handling**: Drive the nimble *Bhaukal Auto-Rickshaw*, *Gali 150 Bike*, *Damodar Cruiser SUV*, *Hazaribagh Police Cruiser*, and *Jheel Express Bus*.
-- **Free-Roam Activities & 5-Chapter Story Mode**: Earn INR through Auto-Taxi fares, Bara Bazar deliveries, and street races—or dive into a 28-mission, 5-chapter original campaign.
+- **Free-Roam Activities & 6-Chapter Story Mode**: Earn INR through Auto-Taxi fares, Bara Bazar deliveries, and street races—or dive into a 36-mission, 6-chapter original campaign.
 - **Original Audio & Radio**: Tune into 3 original fictional Hazaribagh radio stations (*91.4 Jheel FM*, *104.2 Gali Beats*, *88.8 Canary Rock*).
 
 ## Credits & Attribution

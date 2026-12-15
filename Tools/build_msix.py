@@ -48,14 +48,14 @@ def write_manifest(exe_rel_path: str):
   IgnorableNamespaces="uap rescap">
 
   <Identity
-    Name="TeamWantedLevelAI.HazaribaghGaliz"
-    Publisher="CN=Kanak Prabhakar"
+    Name="KanakPrabhakar.HazaribaghGaliz"
+    Publisher="CN=D47E0796-ADF8-4726-BE39-DCBB2D6B664D"
     Version="1.0.0.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
     <DisplayName>Hazaribagh Galiz</DisplayName>
-    <PublisherDisplayName>Kanak Prabhakar (Team Wanted Level AI)</PublisherDisplayName>
+    <PublisherDisplayName>KanakPrabhakar</PublisherDisplayName>
     <Logo>Assets\\StoreLogo.png</Logo>
   </Properties>
 
@@ -110,9 +110,9 @@ def main():
         shutil.rmtree(APPX_STAGE)
     os.makedirs(ASSETS_DIR, exist_ok=True)
 
-    # Copy packaged build into AppxContent/
-    print(f"Staging {BUILD_WIN} -> {APPX_STAGE}...")
-    shutil.copytree(BUILD_WIN, APPX_STAGE, dirs_exist_ok=True)
+    # Copy packaged build into AppxContent/, strictly excluding *.pdb debug symbols
+    print(f"Staging {BUILD_WIN} -> {APPX_STAGE} (excluding *.pdb)...")
+    shutil.copytree(BUILD_WIN, APPX_STAGE, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.pdb"))
 
     # Generate Store visual assets
     resize_png_dotnet(LOGO_PNG, os.path.join(ASSETS_DIR, "StoreLogo.png"), 50, 50)

@@ -22,8 +22,8 @@
 3. **Story Mode (6 Chapters, 36 Missions, ~15.52 Hours)**:
    - Full story bible in [STORY.md](file:///F:/Projects/HazaribaghGaliz/Docs/STORY.md) and 36-mission district campaign (`M01`–`M36`, `931` min) in [missions.json](file:///F:/Projects/HazaribaghGaliz/Data/missions.json) + [HGStorySubsystem.cpp](file:///F:/Projects/HazaribaghGaliz/Source/HazaribaghGaliz/Private/HGStorySubsystem.cpp).
 4. **Shipping Package & Store Bundle**:
-   - Packaged Windows Shipping build in `F:\Projects\HazaribaghGaliz\Build\Windows\HazaribaghGaliz.exe` (`IoStore` `193.47 MiB`).
-   - Built Microsoft Store MSIX (`HazaribaghGaliz_1.0.0.0_x64.msix`, `375.0 MB`) and Store listing text + 6 voxel screenshots in `F:\Projects\HazaribaghGaliz\Store\`.
+   - Packaged Windows Shipping build in `F:\Projects\HazaribaghGaliz\Build\Windows\HazaribaghGaliz.exe` (`IoStore` `193.50 MiB`).
+   - Built Microsoft Store MSIX (`HazaribaghGaliz_1.0.0.0_x64.msix`, `56` files, `0` `.pdb` files verified via `makeappx unpack`) with Partner Center `AppxManifest.xml` identity (`KanakPrabhakar.HazaribaghGaliz`) and `Store/Screenshots/` in `F:\Projects\HazaribaghGaliz\Store\`.
 
 ---
 
