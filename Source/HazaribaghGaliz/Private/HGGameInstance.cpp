@@ -149,6 +149,10 @@ void UHGGameInstance::ApplyAndSaveSettings(const FHGUserSettingsData& NewSetting
 	{
 		const int32 Q = FMath::Clamp(UserSettings.GraphicsPreset, 0, 3);
 		GUS->SetOverallScalabilityLevel(Q);
+		if (GUS->ScalabilityQuality.ResolutionQuality < 50.0f)
+		{
+			GUS->ScalabilityQuality.ResolutionQuality = 100.0f;
+		}
 		GUS->SetVSyncEnabled(UserSettings.bVSync);
 		GUS->SetFrameRateLimit(60.0f);
 		GUS->ApplySettings(false);

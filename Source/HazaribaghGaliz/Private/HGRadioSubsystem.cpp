@@ -119,6 +119,7 @@ USoundWave* UHGRadioSubsystem::LoadSoundWaveFromWavFile(const FString& RelativeP
 	}
 
 	USoundWave* SoundWave = NewObject<USoundWave>(this);
+	SoundWave->LoadingBehavior = ESoundWaveLoadingBehavior::ForceInline;
 	SoundWave->SetSampleRate(SampleRate);
 	SoundWave->NumChannels = NumChannels;
 	SoundWave->Duration = static_cast<float>(PcmBytes) / (SampleRate * NumChannels * 2.0f);
@@ -126,6 +127,9 @@ USoundWave* UHGRadioSubsystem::LoadSoundWaveFromWavFile(const FString& RelativeP
 	SoundWave->RawPCMData = static_cast<uint8*>(FMemory::Malloc(PcmBytes));
 	FMemory::Memcpy(SoundWave->RawPCMData, RawWav.GetData() + DataOffset, PcmBytes);
 	SoundWave->SoundGroup = SOUNDGROUP_Default;
+	// Resolve LoadingBehavior and FSoundWaveProxy on GameThread so AudioMixer workers never assert IsInGameThread()
+	SoundWave->SetFlags(RF_NeedPostLoad);
+	SoundWave->ConditionalPostLoad();
 
 	CachedWaves.Add(RelativePath, SoundWave);
 	return SoundWave;
