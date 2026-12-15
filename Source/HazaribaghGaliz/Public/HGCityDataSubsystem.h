@@ -43,7 +43,10 @@ public:
 	const TArray<FHGRoadEdge>& GetRoadEdges() const { return RoadEdges; }
 	const TArray<FHGLandmark>& GetLandmarks() const { return Landmarks; }
 	const TArray<FHGWaterPolygon>& GetWaterPolygons() const { return WaterPolygons; }
+	const TArray<FHGWaterPolygon>& GetForestPolygons() const { return ForestPolygons; }
 	const TArray<TArray<FVector2D>>& GetMinimapRoads() const { return MinimapRoads; }
+	const TArray<FBox2D>& GetMinimapRoadBounds() const { return MinimapRoadBounds; }
+	const TArray<TArray<FVector2D>>& GetMinimapRivers() const { return MinimapRivers; }
 
 	bool IsCityDataLoaded() const { return bDataLoaded; }
 
@@ -56,7 +59,11 @@ private:
 	TArray<FHGRoadNode> RoadNodes;
 	TArray<FHGRoadEdge> RoadEdges;
 	TMap<int64, int32> OsmIdToNodeIndex;
+	TMap<FIntPoint, TArray<int32>> RoadNodeGrid;
 	TArray<FHGLandmark> Landmarks;
 	TArray<FHGWaterPolygon> WaterPolygons;
+	TArray<FHGWaterPolygon> ForestPolygons;
 	TArray<TArray<FVector2D>> MinimapRoads;
+	TArray<FBox2D> MinimapRoadBounds;
+	TArray<TArray<FVector2D>> MinimapRivers;
 };

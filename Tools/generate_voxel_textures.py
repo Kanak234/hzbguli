@@ -14,14 +14,16 @@ OUT_DIR = r"F:\Projects\HazaribaghGaliz\Data\VoxelTextures"
 
 
 def write_png_16x16(path: str, pixels):
-    """Write a 16x16 RGB/RGBA list of (R, G, B) tuples to PNG."""
+    """Write a 16x16 RGB or RGBA list of tuples to PNG."""
     w, h = 16, 16
     raw = bytearray()
     for y in range(h):
         raw.append(0)  # Filter type 0 (None)
         for x in range(w):
-            r, g, b = pixels[y * w + x]
-            raw.extend((max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b)), 255))
+            px = pixels[y * w + x]
+            r, g, b = px[0], px[1], px[2]
+            a = px[3] if len(px) > 3 else 255
+            raw.extend((max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b)), max(0, min(255, a))))
 
     def chunk(tag: bytes, data: bytes) -> bytes:
         crc = zlib.crc32(tag + data) & 0xFFFFFFFF
@@ -52,13 +54,13 @@ def make_grass():
     out = []
     for y in range(16):
         for x in range(16):
-            n = rng.randint(-14, 14)
+            n = rng.randint(-9, 9)
             if (x * 7 + y * 13) % 19 == 0:
-                out.append(clamp_rgb(104 + n, 178 + n, 64 + n))
+                out.append(clamp_rgb(76 + n, 114 + n, 54 + n))
             elif (x * 11 + y * 5) % 23 == 0:
-                out.append(clamp_rgb(66 + n, 134 + n, 42 + n))
+                out.append(clamp_rgb(52 + n, 86 + n, 38 + n))
             else:
-                out.append(clamp_rgb(84 + n, 158 + n, 52 + n))
+                out.append(clamp_rgb(64 + n, 100 + n, 46 + n))
     return out
 
 
@@ -235,11 +237,26 @@ def make_leaves():
         for x in range(16):
             v = rng.random()
             if v < 0.25:
-                out.append((42, 102, 34))
+                out.append((34, 72, 28))
             elif v < 0.72:
-                out.append((62, 138, 46))
+                out.append((46, 94, 36))
             else:
-                out.append((86, 166, 62))
+                out.append((62, 114, 46))
+    return out
+
+
+def make_macro_window_mask():
+    """RGBA window patch (transparent border, opaque dark-slate framed glass panes in center 8x8)."""
+    out = []
+    for y in range(16):
+        for x in range(16):
+            if 4 <= x <= 11 and 4 <= y <= 11:
+                if x in (4, 11) or y in (4, 11) or x == 8 or y == 8:
+                    out.append((46, 52, 60, 255))     # Crisp dark window frame
+                else:
+                    out.append((96, 132, 162, 255))    # Cool daylight glass pane
+            else:
+                out.append((0, 0, 0, 0))               # Transparent -> shows building wall color
     return out
 
 
@@ -309,6 +326,7 @@ def main():
         "T_Voxel_StreetlightLamp": make_lamp(),
         "T_Voxel_AwningStriped": make_awning(),
         "T_Voxel_Signboard": make_signboard(),
+        "T_Voxel_MacroWindowMask": make_macro_window_mask(),
     }
     for name, px in textures.items():
         path = os.path.join(OUT_DIR, f"{name}.png")

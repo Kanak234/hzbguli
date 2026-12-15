@@ -72,6 +72,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|NPC")
 	EHGPedRoutineState GetRoutineState() const { return RoutineState; }
 
+	UFUNCTION(BlueprintPure, Category = "Hazaribagh|NPC")
+	bool IsFemaleCharacter() const { return bIsFemale; }
+
 	// Story / Activity tag for mission tracking
 	UPROPERTY(BlueprintReadWrite, Category = "Hazaribagh|NPC")
 	bool bIsMissionTarget = false;
@@ -81,6 +84,14 @@ protected:
 	void ApplyFactionOutfitColor();
 	void TintVoxelLimb(UStaticMeshComponent* Comp, const FLinearColor& Color);
 	void PickNextStrollTarget();
+
+	UFUNCTION()
+	void OnNpcCapsuleHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+		FVector NormalImpulse, const FHitResult& Hit);
+
+	UFUNCTION()
+	void OnNpcBeginOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+		int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult);
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "AI")
 	TObjectPtr<UStateTreeAIComponent> StateTreeComp;
@@ -117,6 +128,38 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
 	TObjectPtr<UStaticMeshComponent> RightLegMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FaceEyeWhiteL;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FaceEyeWhiteR;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FacePupilL;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FacePupilR;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FaceBrowL;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FaceBrowR;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FaceNoseMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FaceMouthMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FaceMustacheMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FaceBindiMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> HairBackBraidMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> DupattaSashMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> LeftShoeMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> RightShoeMesh;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hazaribagh|NPC")
+	bool bIsFemale = false;
 
 	float WalkAnimPhase = 0.0f;
 

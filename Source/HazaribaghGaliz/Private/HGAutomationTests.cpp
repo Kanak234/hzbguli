@@ -12,6 +12,7 @@
 #include "HGTrafficSubsystem.h"
 #include "HGVehicleBase.h"
 #include "HGWantedDirectorSubsystem.h"
+#include "Components/BoxComponent.h"
 #include "Engine/World.h"
 #include "Tests/AutomationCommon.h"
 
@@ -82,20 +83,53 @@ bool FHazaribaghSimulatorAndStoryTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("Wanted stars cleared to 0"), Wanted->GetWantedStars(), 0);
 	TestEqual(TEXT("Wanted state is Clear"), static_cast<uint8>(Wanted->GetWantedState()), static_cast<uint8>(EHGWantedState::Clear));
 
-	// 4. Verify Chaos Vehicle spawning & SkeletalMesh loading for all 5 vehicle types
+	// 4. Verify Chaos Vehicle spawning, SkeletalMesh & 1.5s live drive physics on flat floor for all 5 types
+	AActor* FloorActor = TestWorld->SpawnActor<AActor>(AActor::StaticClass(), FVector::ZeroVector, FRotator::ZeroRotator);
+	UBoxComponent* TestFloor = NewObject<UBoxComponent>(FloorActor);
+	TestFloor->SetBoxExtent(FVector(100000.0f, 100000.0f, 2000.0f));
+	TestFloor->SetWorldLocation(FVector(0.0f, 0.0f, -2000.0f));
+	TestFloor->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+	FloorActor->SetRootComponent(TestFloor);
+	TestFloor->RegisterComponent();
+
 	const EHGVehicleKind Kinds[] = { EHGVehicleKind::AutoRickshaw, EHGVehicleKind::Bike, EHGVehicleKind::SUV, EHGVehicleKind::PoliceCruiser, EHGVehicleKind::Bus };
-	for (EHGVehicleKind K : Kinds)
+	TArray<AHGVehicleBase*> TestVehs;
+	for (int32 idx = 0; idx < UE_ARRAY_COUNT(Kinds); ++idx)
 	{
-		AHGVehicleBase* V = TestWorld->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), JhandaLoc + FVector(0, 0, 120), FRotator::ZeroRotator);
+		AHGVehicleBase* V = TestWorld->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), FVector(0.0f, idx * 800.0f, 5.0f), FRotator::ZeroRotator);
 		TestNotNull(TEXT("Vehicle spawned"), V);
 		if (V)
 		{
-			V->ConfigureVehicleKind(K);
-			TestEqual(TEXT("Vehicle kind matched"), static_cast<uint8>(V->GetVehicleKind()), static_cast<uint8>(K));
+			V->ConfigureVehicleKind(Kinds[idx]);
+			V->bIsTrafficAI = true;
+			TestEqual(TEXT("Vehicle kind matched"), static_cast<uint8>(V->GetVehicleKind()), static_cast<uint8>(Kinds[idx]));
 			TestNotNull(TEXT("Vehicle SkeletalMesh loaded"), V->GetMesh()->GetSkeletalMeshAsset());
+			TestVehs.Add(V);
+		}
+	}
+	for (int32 f = 0; f < 90; ++f)
+	{
+		for (AHGVehicleBase* V : TestVehs)
+		{
+			if (V) V->SetDriveInputs(0.6f, 0.0f, 0.0f, false);
+		}
+		TestWorld->Tick(LEVELTICK_All, 0.01667f);
+	}
+	for (AHGVehicleBase* V : TestVehs)
+	{
+		if (V)
+		{
+			const FVector Loc = V->GetActorLocation();
+			const FRotator Rot = V->GetActorRotation();
+			const float UpZ = V->GetActorUpVector().Z;
+			UE_LOG(LogTemp, Display, TEXT("AutoTest Vehicle %-26s -> UpZ=%.3f Z=%.1f Roll=%.1f Pitch=%.1f Speed=%.1f km/h"),
+				*V->GetVehicleDisplayName(), UpZ, Loc.Z, Rot.Roll, Rot.Pitch, V->GetSpeedKmh());
+			TestTrue(FString::Printf(TEXT("%s stayed upright (UpZ=%.2f, Z=%.1f)"), *V->GetVehicleDisplayName(), UpZ, Loc.Z),
+				UpZ >= 0.88f && Loc.Z >= -25.0f && Loc.Z <= 120.0f);
 			V->Destroy();
 		}
 	}
+	FloorActor->Destroy();
 
 	// 4b. Verify Ollama offline fallback and live async hook
 	if (UGameInstance* GI = GEngine->GetWorldContextFromWorldChecked(TestWorld).OwningGameInstance)
@@ -119,11 +153,11 @@ bool FHazaribaghSimulatorAndStoryTest::RunTest(const FString& Parameters)
 		Act->CancelActiveActivity();
 	}
 
-	// 5. Verify 28 Story Missions (10-12h playtime check + launch every mission M01-M28)
+	// 5. Verify 36 District Story Missions (6 chapters, 15+h campaign, launch every mission M01-M36)
 	UHGStorySubsystem* Story = TestWorld->GetSubsystem<UHGStorySubsystem>();
 	TestNotNull(TEXT("StorySubsystem exists"), Story);
-	TestEqual(TEXT("5 story chapters loaded"), Story->GetChapters().Num(), 5);
-	TestEqual(TEXT("28 story missions loaded"), Story->GetMissions().Num(), 28);
+	TestTrue(TEXT("At least 6 story chapters loaded"), Story->GetChapters().Num() >= 6);
+	TestTrue(TEXT("At least 36 story missions loaded"), Story->GetMissions().Num() >= 36);
 	int32 TotalMinutes = 0;
 	for (int32 i = 0; i < Story->GetMissions().Num(); ++i)
 	{
@@ -135,7 +169,7 @@ bool FHazaribaghSimulatorAndStoryTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("Active mission index matches"), Story->GetCurrentMissionIndex(), i);
 		Story->StopActiveMission();
 	}
-	TestTrue(TEXT("Total story duration in 10-12h window (600-720 min)"), TotalMinutes >= 600 && TotalMinutes <= 720);
+	TestTrue(TEXT("Total district campaign duration >= 840 min"), TotalMinutes >= 840);
 
 	GEngine->DestroyWorldContext(TestWorld);
 	TestWorld->DestroyWorld(false);

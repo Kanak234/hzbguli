@@ -1,5 +1,5 @@
 {
-  "total_estimated_minutes": 692,
+  "total_estimated_minutes": 920,
   "chapters": [
     {
       "chapter": 1,
@@ -25,6 +25,11 @@
       "chapter": 5,
       "title": "Hazaribagh Azaad",
       "subtitle": "City Finale & Liberation"
+    },
+    {
+      "chapter": 6,
+      "title": "Hazaribagh Jila — Highway Ka Baadshah",
+      "subtitle": "District Operations: Sindur, Katkamsandi, Barkagaon, Ichak & Jungle Routes"
     }
   ],
   "missions": [
@@ -407,6 +412,119 @@
       "stages": [
         {"type": "ReachLocation", "landmark": "Hazaribagh Jheel", "radius_cm": 2500, "prompt": "Cruise down to Hazaribagh Jheel at sunrise"},
         {"type": "ReachLocation", "landmark": "Jhanda Chowk", "radius_cm": 1800, "prompt": "Return to Jhanda Chowk to celebrate with Bhola Chacha & Guddu"}
+      ]
+    },
+    {
+      "id": "M29",
+      "chapter": 6,
+      "title": "Sindur Highway Express",
+      "estimated_minutes": 28,
+      "reward_inr": 22000,
+      "start_landmark": "Jhanda Chowk",
+      "briefing": "Remnant smugglers set up a toll blockade north along the Sindur & Vinoba Bhave University NH corridor. Break their ambush.",
+      "stages": [
+        {"type": "EnterVehicle", "vehicle": "SUV", "landmark": "Jhanda Chowk", "radius_cm": 3500, "prompt": "Mount a Damodar Cruiser SUV for the NH-33 highway run [Press F]"},
+        {"type": "ReachLocation", "landmark": "Vinoba Bhave University", "radius_cm": 3200, "prompt": "Speed north past VBU campus toward Sindur"},
+        {"type": "NeutralizeTargets", "count": 6, "faction": "Syndicate", "landmark": "Sindur Highway Chowk", "radius_cm": 4500, "prompt": "Clear the 6 highway toll hijackers at Sindur Chowk"}
+      ]
+    },
+    {
+      "id": "M30",
+      "chapter": 6,
+      "title": "Chharwa Dam Patrolling",
+      "estimated_minutes": 28,
+      "reward_inr": 24000,
+      "start_landmark": "Sindur Highway Chowk",
+      "briefing": "Cartel boats are unloading contraband along the Chharwa Dam reservoir embankment in the forest outskirts.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Chharwa Dam", "radius_cm": 3500, "prompt": "Take the western jungle road to Chharwa Dam"},
+        {"type": "NeutralizeTargets", "count": 7, "faction": "Cartel", "landmark": "Chharwa Dam", "radius_cm": 4200, "prompt": "Neutralize the 7 lakeside Cartel lookouts at Chharwa Dam"},
+        {"type": "ReachLocation", "landmark": "Hazaribagh Town Station", "radius_cm": 3000, "prompt": "Deliver the seized cargo manifest to Hazaribagh Town Station"}
+      ]
+    },
+    {
+      "id": "M31",
+      "chapter": 6,
+      "title": "Katkamsandi Jungle Trail",
+      "estimated_minutes": 30,
+      "reward_inr": 28000,
+      "start_landmark": "Chharwa Dam",
+      "briefing": "A stolen supply truck disappeared along the Katkamsandi forest highway crossing the northwestern rivers.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Katkamsandi Bazar", "radius_cm": 4200, "prompt": "Drive 21 km NW across rivers & woods to Katkamsandi Bazar"},
+        {"type": "NeutralizeTargets", "count": 8, "faction": "Syndicate", "landmark": "Katkamsandi Bazar", "radius_cm": 4800, "prompt": "Flush out the 8 Katkamsandi warehouse guards"},
+        {"type": "EvadeWanted", "target_stars": 3, "landmark": "Jhanda Chowk", "radius_cm": 3000, "prompt": "Shake off highway patrol and return safely to Jhanda Chowk"}
+      ]
+    },
+    {
+      "id": "M32",
+      "chapter": 6,
+      "title": "Barkagaon Koyla Run",
+      "estimated_minutes": 32,
+      "reward_inr": 32000,
+      "start_landmark": "Hazaribagh Town Station",
+      "briefing": "Heavy Koyla Syndicate operators seized the Barkagaon southern mining road and river crossing.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Barkagaon Chowk", "radius_cm": 4500, "prompt": "Drive south across the Damodar valley road to Barkagaon Chowk"},
+        {"type": "NeutralizeTargets", "count": 9, "faction": "Syndicate", "landmark": "Barkagaon Chowk", "radius_cm": 5000, "prompt": "Defeat all 9 Barkagaon coal-corridor enforcers"},
+        {"type": "ReachLocation", "landmark": "Boddom Bazar Garage", "radius_cm": 2800, "prompt": "Haul the recovered mining bonds back to Boddom Bazar Garage"}
+      ]
+    },
+    {
+      "id": "M33",
+      "chapter": 6,
+      "title": "Ichak & Padma Express",
+      "estimated_minutes": 28,
+      "reward_inr": 30000,
+      "start_landmark": "Sindur Highway Chowk",
+      "briefing": "Escort vital village medical supplies north through Ichak Bazar to the historic Padma Gate highway outpost.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Ichak Bazar", "radius_cm": 3800, "prompt": "Drop first medical crate at Ichak Bazar"},
+        {"type": "ReachLocation", "landmark": "Padma Gate", "radius_cm": 4200, "prompt": "Continue north on NH-33 to Padma Gate"},
+        {"type": "NeutralizeTargets", "count": 7, "faction": "Cartel", "landmark": "Padma Gate", "radius_cm": 4200, "prompt": "Fend off the 7 Padma highway ambushers"}
+      ]
+    },
+    {
+      "id": "M34",
+      "chapter": 6,
+      "title": "Churchu & Daru Woods",
+      "estimated_minutes": 30,
+      "reward_inr": 35000,
+      "start_landmark": "Matwari Crossing",
+      "briefing": "Armored timber & wildlife poachers have dug into the eastern Daru and Churchu reserve forests.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Daru More", "radius_cm": 4000, "prompt": "Drive east out of town to Daru More crossroads"},
+        {"type": "ReachLocation", "landmark": "Churchu Forest", "radius_cm": 4200, "prompt": "Cut south into the Churchu reserve forest"},
+        {"type": "NeutralizeTargets", "count": 8, "faction": "Cartel", "landmark": "Churchu Forest", "radius_cm": 4800, "prompt": "Clear the 8 forest poachers"}
+      ]
+    },
+    {
+      "id": "M35",
+      "chapter": 6,
+      "title": "Mandu Frontier Lockdown",
+      "estimated_minutes": 32,
+      "reward_inr": 40000,
+      "start_landmark": "Churchu Forest",
+      "briefing": "A district-wide 4-Star dragnet closes around Mandu Crossing on the southern highway border.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Mandu Crossing", "radius_cm": 4200, "prompt": "Race south to Mandu Crossing before roadblocks lock"},
+        {"type": "NeutralizeTargets", "count": 10, "faction": "Syndicate", "landmark": "Mandu Crossing", "radius_cm": 4800, "prompt": "Break the 10-man highway frontier blockade"},
+        {"type": "EvadeWanted", "target_stars": 4, "landmark": "Hazaribagh Jheel", "radius_cm": 3200, "prompt": "Evade 4-Star pursuit back to Hazaribagh Jheel"}
+      ]
+    },
+    {
+      "id": "M36",
+      "chapter": 6,
+      "title": "Jila Samrat Rally",
+      "estimated_minutes": 30,
+      "reward_inr": 75000,
+      "start_landmark": "Jhanda Chowk",
+      "briefing": "Take the grand Hazaribagh District Victory Tour: Jhanda Chowk -> Sindur -> Katkamsandi -> Barkagaon -> Jheel.",
+      "stages": [
+        {"type": "ReachLocation", "landmark": "Sindur Highway Chowk", "radius_cm": 3500, "prompt": "Check in at Sindur Highway Chowk"},
+        {"type": "ReachLocation", "landmark": "Katkamsandi Bazar", "radius_cm": 4200, "prompt": "Rally through Katkamsandi Bazar"},
+        {"type": "ReachLocation", "landmark": "Barkagaon Chowk", "radius_cm": 4200, "prompt": "Sweep south to Barkagaon Chowk"},
+        {"type": "ReachLocation", "landmark": "Hazaribagh Jheel", "radius_cm": 3200, "prompt": "Finish the Hazaribagh Jila Rally at Hazaribagh Jheel!"}
       ]
     }
   ]

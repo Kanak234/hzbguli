@@ -135,23 +135,23 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 	{
 		if (UDirectionalLightComponent* LightComp = Cast<UDirectionalLightComponent>(SunLightActor->GetLightComponent()))
 		{
-			float Intensity = 6500.0f; // Crisp silver-blue moonlight calibrated so night streets are bright and readable without looking like noon
-			FLinearColor Color(0.56f, 0.72f, 1.0f);
+			float Intensity = 720.0f; // Gentle overhead indigo moonlight so streetlights, windows & headlights dominate night scenes
+			FLinearColor Color(0.36f, 0.52f, 0.94f);
 
 			if (bIsDaytime)
 			{
 				LightComp->SetAtmosphereSunLight(true);
 				SunLightActor->SetActorRotation(FRotator(-SunPitch, -45.0f, 0.0f));
 				const float DayCurve = FMath::Sin(((TimeOfDayHours - 6.0f) / 12.5f) * PI);
-				Intensity = FMath::Lerp(19000.0f, 36000.0f, DayCurve);
-				// Warm golden sunrise/sunset transitioning to crisp midday sun
-				Color = FMath::Lerp(FLinearColor(1.0f, 0.74f, 0.48f), FLinearColor(1.0f, 0.96f, 0.88f), DayCurve);
+				Intensity = FMath::Lerp(8500.0f, 12500.0f, DayCurve);
+				// Rich warm golden sunrise/sunset transitioning to crisp daylight sun without crushing shadow walls
+				Color = FMath::Lerp(FLinearColor(1.0f, 0.68f, 0.40f), FLinearColor(1.0f, 0.96f, 0.88f), DayCurve);
 			}
 			else
 			{
-				// Disable SkyAtmosphere daytime sun scatter at night so the sky turns deep indigo night-blue while downward moonlight illuminates streets
+				// High overhead moonlight so walls aren't blasted with harsh sideways shadows at night
 				LightComp->SetAtmosphereSunLight(false);
-				SunLightActor->SetActorRotation(FRotator(-48.0f, 135.0f, 0.0f));
+				SunLightActor->SetActorRotation(FRotator(-74.0f, 135.0f, 0.0f));
 			}
 
 			if (CurrentWeather == EHGWeatherType::Rain)
@@ -174,13 +174,13 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 	{
 		if (UExponentialHeightFogComponent* FogComp = HeightFogActor->GetComponent())
 		{
-			float Density = 0.004f;
+			float Density = 0.00018f;
 			FLinearColor FogColor(0.68f, 0.78f, 0.92f);
 
 			if (!bIsDaytime)
 			{
-				FogColor = FLinearColor(0.16f, 0.24f, 0.42f);
-				Density = 0.006f;
+				FogColor = FLinearColor(0.08f, 0.14f, 0.30f);
+				Density = 0.0012f;
 			}
 			if (CurrentWeather == EHGWeatherType::Rain)
 			{
@@ -218,16 +218,16 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 	{
 		if (USkyLightComponent* SC = SkyLightActor->GetLightComponent())
 		{
-			// Raise ambient sky fill at night so roads, buildings, and characters stay crisp instead of pitch black
-			SC->SetIntensity(FMath::Lerp(1.80f, 4.40f, NightGlow));
+			// Balanced sky fill during daytime without milky aerial fog haze; deep indigo at night
+			SC->SetIntensity(FMath::Lerp(4.20f, 1.85f, NightGlow));
 		}
 	}
 
 	if (PostProcessVol.IsValid())
 	{
-		// Adapt EV100 smoothly from bright daylight (8-12) down to atmospheric readable night (6.2-10.5)
-		PostProcessVol->Settings.AutoExposureMinBrightness = FMath::Lerp(8.0f, 6.2f, NightGlow);
-		PostProcessVol->Settings.AutoExposureMaxBrightness = FMath::Lerp(12.0f, 10.5f, NightGlow);
+		// Adapt EV100 smoothly from balanced daylight (6.8-9.4) to atmospheric crisp night (5.6-9.8)
+		PostProcessVol->Settings.AutoExposureMinBrightness = FMath::Lerp(6.8f, 5.6f, NightGlow);
+		PostProcessVol->Settings.AutoExposureMaxBrightness = FMath::Lerp(9.4f, 9.8f, NightGlow);
 	}
 
 	if (!VoxelWorldMPC)

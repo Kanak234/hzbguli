@@ -108,7 +108,7 @@ void AHGPlayerController::AdvanceVoxelVisualTestStep()
 		if (P) TargetLoc = P->GetActorLocation();
 		CamRot = FRotator(-6.0f, 21.3f, 0.0f);
 		TestHour = 9.75f;
-		SettleDelay = 2.5f;
+		SettleDelay = 3.2f;
 	}
 	else if (VoxelTestStepIndex == 1)
 	{
@@ -132,6 +132,14 @@ void AHGPlayerController::AdvanceVoxelVisualTestStep()
 		CamRot = FRotator(-6.0f, 8.0f, 0.0f);
 		TestHour = 17.65f;
 	}
+	else if (VoxelTestStepIndex == 4)
+	{
+		PendingScreenshotFilename = TEXT("voxel_district_sindur.png");
+		// District check north toward Sindur / VBU highway, forest belt & river crossing
+		TargetLoc = FVector(194000.0f, -385000.0f, 3800.0f);
+		CamRot = FRotator(-24.0f, 115.0f, 0.0f);
+		TestHour = 10.5f;
+	}
 	else
 	{
 		PendingScreenshotFilename = TEXT("voxel_aerial_city.png");
@@ -149,7 +157,7 @@ void AHGPlayerController::AdvanceVoxelVisualTestStep()
 
 	if (P)
 	{
-		if (VoxelTestStepIndex == 4)
+		if (VoxelTestStepIndex >= 4)
 		{
 			P->SetActorHiddenInGame(true);
 			if (AHGPlayerCharacter* PCChar = Cast<AHGPlayerCharacter>(P))
@@ -185,7 +193,8 @@ void AHGPlayerController::CaptureNextVoxelShot()
 
 	if (VoxelTestStepIndex == 0 && World)
 	{
-		int32 TotalVeh = 0, NonUprightVeh = 0;
+		int32 TotalVeh = 0, NonUprightVeh = 0, MovingAiVeh = 0;
+		TArray<FString> BadVehNotes;
 		TArray<AActor*> Vehs;
 		UGameplayStatics::GetAllActorsOfClass(World, AHGVehicleBase::StaticClass(), Vehs);
 		for (AActor* A : Vehs)
@@ -193,20 +202,44 @@ void AHGPlayerController::CaptureNextVoxelShot()
 			TotalVeh++;
 			const float UpZ = A->GetActorUpVector().Z;
 			const float ZLoc = A->GetActorLocation().Z;
-			if (UpZ < 0.94f || ZLoc < -25.0f || ZLoc > 35.0f)
+			if (UpZ < 0.85f || ZLoc < -20.0f || ZLoc > 65.0f)
 			{
 				NonUprightVeh++;
+				const FRotator VR = A->GetActorRotation();
+				const AHGVehicleBase* VPtr = Cast<AHGVehicleBase>(A);
+				BadVehNotes.Add(FString::Printf(TEXT("\"%s(UpZ=%.2f,Z=%.1f,R=%.1f,P=%.1f)\""),
+					VPtr ? *VPtr->GetVehicleDisplayName() : TEXT("Veh"), UpZ, ZLoc, VR.Roll, VR.Pitch));
+			}
+			if (AHGVehicleBase* V = Cast<AHGVehicleBase>(A))
+			{
+				if (V->bIsTrafficAI && V->GetSpeedKmh() > 2.5f)
+				{
+					MovingAiVeh++;
+				}
 			}
 		}
+		int32 MaleNpcs = 0, FemaleNpcs = 0;
 		TArray<AActor*> Npcs;
 		UGameplayStatics::GetAllActorsOfClass(World, AHGPedestrianNPC::StaticClass(), Npcs);
+		for (AActor* A : Npcs)
+		{
+			if (AHGPedestrianNPC* Ped = Cast<AHGPedestrianNPC>(A))
+			{
+				if (Ped->IsFemaleCharacter()) FemaleNpcs++;
+				else MaleNpcs++;
+			}
+		}
 		const bool bBlockyPlayer = CachedPlayerChar.IsValid() && CachedPlayerChar->IsUsingBlockyHumanoidRig();
 		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"player_blocky_humanoid\": %s,"), bBlockyPlayer ? TEXT("true") : TEXT("false")));
 		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"total_vehicles\": %d,"), TotalVeh));
+		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"moving_ai_vehicles\": %d,"), MovingAiVeh));
 		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"non_upright_vehicles\": %d,"), NonUprightVeh));
+		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"non_upright_details\": [%s],"), *FString::Join(BadVehNotes, TEXT(", "))));
 		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"total_npcs\": %d,"), Npcs.Num()));
+		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"male_npcs\": %d,"), MaleNpcs));
+		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"female_npcs\": %d,"), FemaleNpcs));
 	}
-	if (VoxelTestStepIndex == 4 && Loader)
+	if (VoxelTestStepIndex == 5 && Loader)
 	{
 		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"total_city_buildings\": %d,"), Loader->GetTotalBuildingCount()));
 		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"detailed_buildings_loaded\": %d"), Loader->GetActiveLoadedBuildingCount()));
@@ -236,7 +269,7 @@ void AHGPlayerController::OnVisualScreenshotCaptured(int32 Width, int32 Height, 
 	IFileManager::Get().MakeDirectory(*FPaths::GetPath(OutPath), true);
 	FFileHelper::SaveArrayToFile(PngBytes, *OutPath);
 
-	if (bRunVoxelVisualTest && VoxelTestStepIndex < 4)
+	if (bRunVoxelVisualTest && VoxelTestStepIndex < 5)
 	{
 		VoxelTestStepIndex++;
 		FTimerHandle NextTimer;

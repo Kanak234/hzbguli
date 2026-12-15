@@ -20,6 +20,7 @@ struct FHGTrafficAgent
 	float DesiredSpeedKmh = 35.0f;
 	bool bIsFixedRouteBus = false;
 	int32 BusStopCursor = 0;
+	float StuckTimerSec = 0.0f;
 };
 
 /**
@@ -41,6 +42,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|AI|Traffic")
 	int32 GetActiveTrafficCount() const { return Agents.Num(); }
+
+	// Registers an already-spawned starter or mission AI vehicle into active lane-following traffic
+	void AdoptTrafficVehicle(AHGVehicleBase* Veh, int32 StartNodeIdx, int32 NextNodeIdx, bool bAsFixedBus = false);
 
 private:
 	void MaintainTrafficPool();

@@ -5,6 +5,7 @@
 #include "HGCityDataSubsystem.h"
 #include "HGEnvironmentSubsystem.h"
 #include "HGPlayerCharacter.h"
+#include "HGVehicleBase.h"
 #include "HGWantedDirectorSubsystem.h"
 #include "Components/StateTreeAIComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -24,10 +25,23 @@ AHGPedestrianNPC::AHGPedestrianNPC()
 	AIControllerClass = AAIController::StaticClass();
 
 	GetCapsuleComponent()->InitCapsuleSize(34.0f, 88.0f);
-	GetCharacterMovement()->MaxWalkSpeed = 195.0f;
-	GetCharacterMovement()->bOrientRotationToMovement = true;
+	GetCapsuleComponent()->SetNotifyRigidBodyCollision(true);
+	// Block player walking bumps solidly, but overlap Chaos Vehicle hulls so AI cars & bikes never launch 70 deg off pedestrian capsules
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Vehicle, ECR_Overlap);
+	GetCapsuleComponent()->SetGenerateOverlapEvents(true);
+	GetCapsuleComponent()->OnComponentHit.AddDynamic(this, &AHGPedestrianNPC::OnNpcCapsuleHit);
+	GetCapsuleComponent()->OnComponentBeginOverlap.AddDynamic(this, &AHGPedestrianNPC::OnNpcBeginOverlap);
 
-	// StateTree AI Component for hierarchical daily/panic/combat state management
+	// Firm stance so walking into NPCs never slides/shoves them effortlessly across the street
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	Move->MaxWalkSpeed = 195.0f;
+	Move->bOrientRotationToMovement = true;
+	Move->bEnablePhysicsInteraction = false;
+	Move->PushForceFactor = 0.0f;
+	Move->InitialPushForceFactor = 0.0f;
+	Move->TouchForceFactor = 0.0f;
+	Move->Mass = 95.0f;
+
 	StateTreeComp = CreateDefaultSubobject<UStateTreeAIComponent>(TEXT("StateTreeComp"));
 	StateTreeComp->SetStartLogicAutomatically(false);
 
@@ -74,6 +88,23 @@ void AHGPedestrianNPC::BuildVisualBodyParts()
 	RightLegPivot->SetupAttachment(RootComponent);
 	RightLegPivot->SetRelativeLocation(FVector(0.0f, 10.0f, -24.0f));
 	RightLegMesh = MakeBlock(TEXT("VoxelNpcRightLeg"), RightLegPivot, FVector(0.0f, 0.0f, -30.0f), FVector(0.20f, 0.18f, 0.60f));
+
+	// Crisp voxel face features + gender-distinct silhouette accessories + footwear
+	FaceEyeWhiteL = MakeBlock(TEXT("NpcEyeWhiteL"), RootComponent, FVector(14.2f, -5.6f, 48.0f), FVector(0.02f, 0.056f, 0.034f));
+	FaceEyeWhiteR = MakeBlock(TEXT("NpcEyeWhiteR"), RootComponent, FVector(14.2f,  5.6f, 48.0f), FVector(0.02f, 0.056f, 0.034f));
+	FacePupilL    = MakeBlock(TEXT("NpcPupilL"),    RootComponent, FVector(14.6f, -5.2f, 48.0f), FVector(0.02f, 0.030f, 0.030f));
+	FacePupilR    = MakeBlock(TEXT("NpcPupilR"),    RootComponent, FVector(14.6f,  5.2f, 48.0f), FVector(0.02f, 0.030f, 0.030f));
+	FaceBrowL     = MakeBlock(TEXT("NpcBrowL"),     RootComponent, FVector(14.5f, -5.6f, 51.6f), FVector(0.02f, 0.062f, 0.016f));
+	FaceBrowR     = MakeBlock(TEXT("NpcBrowR"),     RootComponent, FVector(14.5f,  5.6f, 51.6f), FVector(0.02f, 0.062f, 0.016f));
+	FaceNoseMesh  = MakeBlock(TEXT("NpcNose"),      RootComponent, FVector(15.0f,  0.0f, 44.2f), FVector(0.03f, 0.032f, 0.040f));
+	FaceMouthMesh = MakeBlock(TEXT("NpcMouth"),     RootComponent, FVector(14.4f,  0.0f, 39.2f), FVector(0.02f, 0.080f, 0.018f));
+	FaceMustacheMesh = MakeBlock(TEXT("NpcMustache"), RootComponent, FVector(14.8f, 0.0f, 41.2f), FVector(0.024f, 0.11f, 0.020f));
+	FaceBindiMesh    = MakeBlock(TEXT("NpcBindi"),    RootComponent, FVector(14.6f, 0.0f, 52.8f), FVector(0.022f, 0.024f, 0.024f));
+
+	HairBackBraidMesh = MakeBlock(TEXT("NpcHairBackBraid"), RootComponent, FVector(-15.5f, 0.0f, 34.0f), FVector(0.10f, 0.24f, 0.40f));
+	DupattaSashMesh   = MakeBlock(TEXT("NpcDupattaSash"),   RootComponent, FVector(12.2f, -4.0f, 4.0f),  FVector(0.04f, 0.14f, 0.56f));
+	LeftShoeMesh      = MakeBlock(TEXT("NpcLeftShoe"),      LeftLegPivot,  FVector(2.8f, 0.0f, -57.0f), FVector(0.25f, 0.19f, 0.10f));
+	RightShoeMesh     = MakeBlock(TEXT("NpcRightShoe"),     RightLegPivot, FVector(2.8f, 0.0f, -57.0f), FVector(0.25f, 0.19f, 0.10f));
 }
 
 void AHGPedestrianNPC::TintVoxelLimb(UStaticMeshComponent* Comp, const FLinearColor& Color)
@@ -125,19 +156,35 @@ void AHGPedestrianNPC::InitializeNPC(EHGFaction InFaction, const FString& InNpcI
 
 void AHGPedestrianNPC::ApplyFactionOutfitColor()
 {
-	// Varied traditional & everyday Hazaribagh clothing colors:
-	// Police khaki, Syndicate dark crimson, Cartel violet, Shopkeeper saffron, Civilian kurta/saree/uniform
+	// Detect female vs male silhouette from named NPCs cleanly, and alternate ~50/50 for city civilians
+	const FString LowerName = DisplayName.ToLower();
+	const uint32 Hash = GetTypeHash(NpcId) ^ GetTypeHash(DisplayName);
+	if (LowerName.Contains(TEXT("naina")) || LowerName.Contains(TEXT("sunita")) || LowerName.Contains(TEXT("meena")) ||
+		LowerName.Contains(TEXT("radha")) || LowerName.Contains(TEXT("priya")) || LowerName.Contains(TEXT("kavita")) ||
+		LowerName.Contains(TEXT("anjali")) || LowerName.Contains(TEXT("seema")) || LowerName.Contains(TEXT("pooja")))
+	{
+		bIsFemale = true;
+	}
+	else if (Faction == EHGFaction::Civilian)
+	{
+		bIsFemale = ((Hash % 2) == 1);
+	}
+	else
+	{
+		bIsFemale = false;
+	}
+
 	FLinearColor ShirtCol(0.24f, 0.56f, 0.72f);
 	FLinearColor PantsCol(0.14f, 0.16f, 0.22f);
-	FLinearColor CapCol(0.08f, 0.07f, 0.06f);
+	FLinearColor CapCol(0.07f, 0.06f, 0.05f);
 	FLinearColor SkinCol(0.74f, 0.52f, 0.36f);
+	FLinearColor SashCol(0.95f, 0.80f, 0.25f);
 
-	const uint32 Hash = GetTypeHash(NpcId) ^ GetTypeHash(DisplayName);
 	if (Faction == EHGFaction::Police)
 	{
-		ShirtCol = FLinearColor(0.56f, 0.45f, 0.24f); // Jharkhand Police Khaki
+		ShirtCol = FLinearColor(0.56f, 0.45f, 0.24f);
 		PantsCol = FLinearColor(0.46f, 0.37f, 0.20f);
-		CapCol   = FLinearColor(0.10f, 0.14f, 0.24f); // Peak cap
+		CapCol   = FLinearColor(0.10f, 0.14f, 0.24f);
 	}
 	else if (Faction == EHGFaction::Syndicate)
 	{
@@ -152,36 +199,108 @@ void AHGPedestrianNPC::ApplyFactionOutfitColor()
 	}
 	else if (Faction == EHGFaction::Shopkeeper)
 	{
-		ShirtCol = FLinearColor(0.84f, 0.54f, 0.14f); // Mustard kurta
-		PantsCol = FLinearColor(0.88f, 0.84f, 0.72f); // Cream pajama/dhoti
+		ShirtCol = FLinearColor(0.84f, 0.54f, 0.14f);
+		PantsCol = FLinearColor(0.88f, 0.84f, 0.72f);
+	}
+	else if (bIsFemale)
+	{
+		// Distinct female Indian attire (Saree / Salwar-Kurta + contrasting Dupatta drape)
+		switch (Hash % 5)
+		{
+		case 0: ShirtCol = FLinearColor(0.86f, 0.18f, 0.46f); PantsCol = FLinearColor(0.78f, 0.14f, 0.38f); SashCol = FLinearColor(0.98f, 0.82f, 0.28f); break;
+		case 1: ShirtCol = FLinearColor(0.10f, 0.62f, 0.64f); PantsCol = FLinearColor(0.08f, 0.50f, 0.52f); SashCol = FLinearColor(0.96f, 0.62f, 0.18f); break;
+		case 2: ShirtCol = FLinearColor(0.88f, 0.36f, 0.14f); PantsCol = FLinearColor(0.72f, 0.16f, 0.14f); SashCol = FLinearColor(0.96f, 0.90f, 0.62f); break;
+		case 3: ShirtCol = FLinearColor(0.20f, 0.58f, 0.34f); PantsCol = FLinearColor(0.14f, 0.46f, 0.26f); SashCol = FLinearColor(0.94f, 0.34f, 0.48f); break;
+		default: ShirtCol = FLinearColor(0.46f, 0.24f, 0.68f); PantsCol = FLinearColor(0.38f, 0.18f, 0.56f); SashCol = FLinearColor(0.96f, 0.84f, 0.40f); break;
+		}
+		if ((Hash % 3) == 1) SkinCol = FLinearColor(0.66f, 0.45f, 0.31f);
 	}
 	else
 	{
-		switch (Hash % 6)
+		// Distinct male attire (kurta / collar shirt / trousers / school uniform)
+		switch (Hash % 4)
 		{
-		case 0: // Crisp white/cream kurta + blue denim
-			ShirtCol = FLinearColor(0.92f, 0.88f, 0.76f); PantsCol = FLinearColor(0.16f, 0.26f, 0.44f); break;
-		case 1: // Vibrant Magenta/Rose Saree drape
-			ShirtCol = FLinearColor(0.84f, 0.20f, 0.46f); PantsCol = FLinearColor(0.76f, 0.16f, 0.38f); break;
-		case 2: // School uniform (crisp white shirt + navy trousers/skirt)
-			ShirtCol = FLinearColor(0.94f, 0.96f, 0.98f); PantsCol = FLinearColor(0.08f, 0.14f, 0.32f); break;
-		case 3: // Saffron kurta + dark pants
-			ShirtCol = FLinearColor(0.92f, 0.46f, 0.12f); PantsCol = FLinearColor(0.16f, 0.16f, 0.18f); break;
-		case 4: // Turquoise saree / check shirt
-			ShirtCol = FLinearColor(0.12f, 0.64f, 0.66f); PantsCol = FLinearColor(0.10f, 0.52f, 0.54f); break;
-		default: // Mint-green shirt + charcoal pants
-			ShirtCol = FLinearColor(0.32f, 0.72f, 0.42f); PantsCol = FLinearColor(0.18f, 0.18f, 0.22f); break;
+		case 0: ShirtCol = FLinearColor(0.92f, 0.88f, 0.76f); PantsCol = FLinearColor(0.16f, 0.26f, 0.44f); break;
+		case 1: ShirtCol = FLinearColor(0.94f, 0.96f, 0.98f); PantsCol = FLinearColor(0.08f, 0.14f, 0.32f); break;
+		case 2: ShirtCol = FLinearColor(0.90f, 0.46f, 0.12f); PantsCol = FLinearColor(0.16f, 0.16f, 0.18f); break;
+		default: ShirtCol = FLinearColor(0.28f, 0.58f, 0.38f); PantsCol = FLinearColor(0.18f, 0.18f, 0.22f); break;
 		}
-		if ((Hash % 3) == 1) SkinCol = FLinearColor(0.62f, 0.42f, 0.28f);
+		if ((Hash % 3) == 1) SkinCol = FLinearColor(0.60f, 0.40f, 0.26f);
 	}
 
-	TintVoxelLimb(TorsoMesh,     ShirtCol);
-	TintVoxelLimb(LeftArmMesh,   ShirtCol);
-	TintVoxelLimb(RightArmMesh,  ShirtCol);
-	TintVoxelLimb(LeftLegMesh,   PantsCol);
-	TintVoxelLimb(RightLegMesh,  PantsCol);
-	TintVoxelLimb(HeadMesh,      SkinCol);
-	TintVoxelLimb(HairOrCapMesh, CapCol);
+	// Adjust torso silhouette proportions & gender-specific accessories
+	if (TorsoMesh)
+	{
+		TorsoMesh->SetRelativeScale3D(bIsFemale ? FVector(0.21f, 0.36f, 0.53f) : FVector(0.25f, 0.44f, 0.55f));
+	}
+	const bool bShowMustache = (!bIsFemale) && ((Faction == EHGFaction::Police) || (Hash % 3 != 0));
+	if (FaceMustacheMesh) FaceMustacheMesh->SetVisibility(bShowMustache);
+	if (FaceBindiMesh) FaceBindiMesh->SetVisibility(bIsFemale);
+	if (HairBackBraidMesh) HairBackBraidMesh->SetVisibility(bIsFemale);
+	if (DupattaSashMesh) DupattaSashMesh->SetVisibility(bIsFemale);
+
+	TintVoxelLimb(TorsoMesh,         ShirtCol);
+	TintVoxelLimb(LeftArmMesh,       ShirtCol);
+	TintVoxelLimb(RightArmMesh,      ShirtCol);
+	TintVoxelLimb(LeftLegMesh,       PantsCol);
+	TintVoxelLimb(RightLegMesh,      PantsCol);
+	TintVoxelLimb(HeadMesh,          SkinCol);
+	TintVoxelLimb(HairOrCapMesh,     CapCol);
+	TintVoxelLimb(HairBackBraidMesh, CapCol);
+	TintVoxelLimb(DupattaSashMesh,   SashCol);
+	TintVoxelLimb(FaceEyeWhiteL,     FLinearColor(0.95f, 0.96f, 0.98f));
+	TintVoxelLimb(FaceEyeWhiteR,     FLinearColor(0.95f, 0.96f, 0.98f));
+	TintVoxelLimb(FacePupilL,        FLinearColor(0.05f, 0.05f, 0.06f));
+	TintVoxelLimb(FacePupilR,        FLinearColor(0.05f, 0.05f, 0.06f));
+	TintVoxelLimb(FaceBrowL,         FLinearColor(0.06f, 0.05f, 0.05f));
+	TintVoxelLimb(FaceBrowR,         FLinearColor(0.06f, 0.05f, 0.05f));
+	TintVoxelLimb(FaceNoseMesh,      SkinCol * 0.85f);
+	TintVoxelLimb(FaceMouthMesh,     bIsFemale ? FLinearColor(0.76f, 0.22f, 0.26f) : FLinearColor(0.48f, 0.22f, 0.18f));
+	TintVoxelLimb(FaceMustacheMesh,  FLinearColor(0.06f, 0.05f, 0.05f));
+	TintVoxelLimb(FaceBindiMesh,     FLinearColor(0.88f, 0.08f, 0.10f));
+	TintVoxelLimb(LeftShoeMesh,      FLinearColor(0.06f, 0.06f, 0.07f));
+	TintVoxelLimb(RightShoeMesh,     FLinearColor(0.06f, 0.06f, 0.07f));
+}
+
+void AHGPedestrianNPC::OnNpcCapsuleHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+	FVector NormalImpulse, const FHitResult& Hit)
+{
+	if (!OtherActor || OtherActor == this || RoutineState == EHGPedRoutineState::Stunned) return;
+
+	if (AHGPlayerCharacter* PlayerChar = Cast<AHGPlayerCharacter>(OtherActor))
+	{
+		// Stand firm against walking/running bumps so the player cannot effortlessly shove NPCs away
+		if (UCharacterMovementComponent* Move = GetCharacterMovement())
+		{
+			Move->Velocity = FVector::ZeroVector;
+		}
+		const FVector Deflect = (PlayerChar->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() * 110.0f;
+		PlayerChar->LaunchCharacter(FVector(Deflect.X, Deflect.Y, 20.0f), false, false);
+	}
+	else if (AHGVehicleBase* Veh = Cast<AHGVehicleBase>(OtherActor))
+	{
+		if (Veh->GetSpeedKmh() > 14.0f)
+		{
+			ApplyStunDamage(110.0f, Veh->HasPlayerDriver() ? Cast<AActor>(Veh->GetController()) : Veh);
+		}
+	}
+}
+
+void AHGPedestrianNPC::OnNpcBeginOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+	int32 OtherBodyIndex, bool bFromSweep, const FHitResult& SweepResult)
+{
+	if (!OtherActor || RoutineState == EHGPedRoutineState::Stunned) return;
+	if (AHGVehicleBase* Veh = Cast<AHGVehicleBase>(OtherActor))
+	{
+		if (Veh->GetSpeedKmh() > 14.0f)
+		{
+			ApplyStunDamage(110.0f, Veh->HasPlayerDriver() ? Cast<AActor>(Veh->GetController()) : Veh);
+		}
+		else if (Faction == EHGFaction::Civilian)
+		{
+			AlertDanger(Veh->GetActorLocation());
+		}
+	}
 }
 
 void AHGPedestrianNPC::Tick(float DeltaTime)

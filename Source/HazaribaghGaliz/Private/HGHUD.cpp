@@ -75,7 +75,31 @@ void AHGHUD::DrawOSMMinimap(float ScreenW, float ScreenH)
 		return P.X >= MapX + 2 && P.X <= MapX + MapSize - 2 && P.Y >= MapY + 2 && P.Y <= MapY + MapSize - 2;
 	};
 
-	// 1. Draw Hazaribagh Jheel water outlines
+	// 1. Draw Forests, Rivers, and Water outlines
+	for (const FHGWaterPolygon& Forest : City->GetForestPolygons())
+	{
+		for (int32 i = 0; i < Forest.Points.Num(); ++i)
+		{
+			const FVector2D P0 = WorldToMap(Forest.Points[i]);
+			const FVector2D P1 = WorldToMap(Forest.Points[(i + 1) % Forest.Points.Num()]);
+			if (InsideMap(P0) || InsideMap(P1))
+			{
+				DrawLine(P0.X, P0.Y, P1.X, P1.Y, FLinearColor(0.16f, 0.54f, 0.24f, 0.85f), 2.0f);
+			}
+		}
+	}
+	for (const TArray<FVector2D>& River : City->GetMinimapRivers())
+	{
+		for (int32 i = 0; i < River.Num() - 1; ++i)
+		{
+			const FVector2D P0 = WorldToMap(River[i]);
+			const FVector2D P1 = WorldToMap(River[i + 1]);
+			if (InsideMap(P0) || InsideMap(P1))
+			{
+				DrawLine(P0.X, P0.Y, P1.X, P1.Y, FLinearColor(0.20f, 0.72f, 0.98f, 0.92f), 2.6f);
+			}
+		}
+	}
 	for (const FHGWaterPolygon& Water : City->GetWaterPolygons())
 	{
 		for (int32 i = 0; i < Water.Points.Num(); ++i)
@@ -89,9 +113,15 @@ void AHGHUD::DrawOSMMinimap(float ScreenW, float ScreenH)
 		}
 	}
 
-	// 2. Draw OSM Road network segments within view
-	for (const TArray<FVector2D>& Road : City->GetMinimapRoads())
+	// 2. Draw OSM Road network segments within view (fast AABB culled for 9,399+ district roads)
+	const FBox2D ViewBox(FVector2D(PlayerLoc.X - WorldRadiusCm, PlayerLoc.Y - WorldRadiusCm),
+	                     FVector2D(PlayerLoc.X + WorldRadiusCm, PlayerLoc.Y + WorldRadiusCm));
+	const TArray<TArray<FVector2D>>& MRoads = City->GetMinimapRoads();
+	const TArray<FBox2D>& MBounds = City->GetMinimapRoadBounds();
+	for (int32 r = 0; r < MRoads.Num(); ++r)
 	{
+		if (MBounds.IsValidIndex(r) && !ViewBox.Intersect(MBounds[r])) continue;
+		const TArray<FVector2D>& Road = MRoads[r];
 		for (int32 i = 0; i < Road.Num() - 1; ++i)
 		{
 			const FVector2D P0 = WorldToMap(Road[i]);

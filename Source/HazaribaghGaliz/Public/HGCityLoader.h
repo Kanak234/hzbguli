@@ -14,9 +14,7 @@ class UPointLightComponent;
 class UStaticMesh;
 
 /**
- * Compact descriptor for one rasterized voxel building in Hazaribagh (OSM or procedural infill).
- * Why: Allows instant macro LOD rendering at city scale (3,000+ buildings) and fast
- *      on-demand 16x16 block facade generation (doors, shutters, windows, awnings, water tanks).
+ * Compact descriptor for one rasterized voxel building in Hazaribagh District.
  */
 struct FHGVoxelBuildingDef
 {
@@ -34,18 +32,40 @@ struct FHGVoxelBuildingDef
 };
 
 /**
- * Custom extra voxel prop (lamp post, tree, chai stall, flag tower block) placed at a specific 1m block coordinate.
+ * Custom extra voxel prop (lamp post, tree, chai stall, flag tower block) at 1m grid coord.
  */
 struct FHGVoxelPropCell
 {
 	int32 X = 0;
 	int32 Y = 0;
-	int32 Z = 1; // Block Z layer (1 = 0..100cm, 2 = 100..200cm, etc.)
+	int32 Z = 1;
 	uint8 BlockType = static_cast<uint8>(EHGVoxelBlock::Concrete);
 };
 
 /**
- * One streamed 64x64m region (4x4 grid of 16x16m voxel chunks) holding its own pooled HISM components.
+ * 2D centerline segment (road or river) indexed per 64m streaming sector for O(1) on-demand rasterization across 50 km.
+ */
+struct FHGSectorSegment2D
+{
+	FVector2D A = FVector2D::ZeroVector;
+	FVector2D B = FVector2D::ZeroVector;
+	float HalfWidthM = 3.0f;
+	bool bYellowDivider = false;
+	bool bWhiteDashes = false;
+	float CumDistStartM = 0.0f;
+};
+
+/**
+ * 2D closed polygon (forest reserve, lake, park) indexed per 64m streaming sector.
+ */
+struct FHGSectorPolygon2D
+{
+	TArray<FVector2D> PtsM;
+	FBox2D BoundsM = FBox2D(ForceInit);
+};
+
+/**
+ * One streamed 64x64m region (4x4 grid of 16x16m voxel chunks) holding pooled HISM components & streetlamp positions.
  */
 USTRUCT()
 struct FHGVoxelRegionSlot
@@ -56,17 +76,14 @@ struct FHGVoxelRegionSlot
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> BlockHISMs;
+
+	TArray<FVector> StreetlampBulbs;
 };
 
 /**
- * Runtime Voxel City Generator & Chunked HISM Streamer for Hazaribagh Galiz.
- * Why: Populates the entire flat voxel city from Data/hazaribagh_osm.json at runtime
- *      (3,000+ dense buildings, OSM roads, markings, footpaths, Hazaribagh Jheel lake,
- *      Bara Bazar market stalls, Jhanda Chowk plaza, Canary Voxel Park, blocky clouds,
- *      and Lumen/EV100-clamped sky lighting) without relying on saved level actors.
- * Flow: Spawned by AHGGameMode::BeginPlay -> generates 4.8km flat voxel layout once ->
- *       streams 16x16m detailed block chunks around the active camera & renders distant
- *       buildings + ground cleanly at 60+ FPS via Macro LOD HISMs.
+ * Runtime Voxel District Generator & On-Demand 50 km Sector Streamer for Hazaribagh Galiz.
+ * Covers +-25 km (Hazaribagh City, Sindur, Katkamsandi, Barkagaon, Ichak, Padma, Daru,
+ * Churchu, Mandu, Chharwa Dam, real OSM rivers, forests, and villages) with zero giant grid overhead.
  */
 UCLASS()
 class HAZARIBAGHGALIZ_API AHGCityLoader : public AActor
@@ -82,9 +99,6 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|VoxelCity")
 	void BuildRuntimeCityWorld();
 
-	/**
-	 * Immediately centers detailed chunk streaming around WorldLoc (used after teleports / visual test shots).
-	 */
 	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|VoxelCity")
 	void ForceStreamAroundLocation(const FVector& WorldLoc, int32 OverrideRegionRadius = -1);
 
@@ -94,7 +108,6 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|VoxelCity")
 	int32 GetActiveLoadedBuildingCount() const;
 
-	// Helper returning true if world position (X, Y) lies on water or inside a solid building footprint
 	bool IsWaterAt(float XCm, float YCm) const;
 	bool IsAsphaltAt(float XCm, float YCm) const;
 
@@ -108,23 +121,24 @@ protected:
 	void PopulateRegionHISMs(FHGVoxelRegionSlot& Slot, const FIntPoint& RegionCoord);
 	void RefreshMacroBuildingVisibility();
 
-	// Grid indexing helpers (grid covers X, Y in [-GridHalfM .. GridHalfM-1])
-	static constexpr int32 GridHalfM = 2400; // 4800m x 4800m flat world
+	// Core dense 4.8km city raster buffer + full 50km (+-25km) on-demand sector world limits
+	static constexpr int32 GridHalfM = 2400; // Central dense infill core (4.8km x 4.8km)
 	static constexpr int32 GridSizeM = GridHalfM * 2;
-	static constexpr int32 SectorChunks = 4; // 4x4 chunks = 64m x 64m streaming sector
+	static constexpr int32 WorldHalfM = 25000; // Full playable district (+-25km = 50km x 50km)
+	static constexpr int32 SectorChunks = 4;
 	static constexpr int32 SectorSizeM = HGVoxelInfo::ChunkSizeBlocks * SectorChunks; // 64m
 
 	FORCEINLINE bool InGrid(int32 X, int32 Y) const
 	{
 		return X >= -GridHalfM && X < GridHalfM && Y >= -GridHalfM && Y < GridHalfM;
 	}
+	FORCEINLINE bool InWorldBounds(int32 X, int32 Y) const
+	{
+		return X >= -WorldHalfM && X < WorldHalfM && Y >= -WorldHalfM && Y < WorldHalfM;
+	}
 	FORCEINLINE int32 GridIdx(int32 X, int32 Y) const
 	{
 		return (Y + GridHalfM) * GridSizeM + (X + GridHalfM);
-	}
-	FORCEINLINE int32 SectorKey(int32 SX, int32 SY) const
-	{
-		return (SY + 200) * 512 + (SX + 200);
 	}
 
 	bool bBuilt = false;
@@ -132,7 +146,6 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "Hazaribagh|VoxelCity")
 	TObjectPtr<USceneComponent> RootScene;
 
-	// Solid continuous ground collider at Z=0 so distant AI traffic never falls past unloaded detail chunks
 	UPROPERTY(VisibleAnywhere, Category = "Hazaribagh|VoxelCity")
 	TObjectPtr<UBoxComponent> FlatGroundCollider;
 
@@ -143,29 +156,36 @@ protected:
 	TArray<TObjectPtr<UMaterialInterface>> BlockMaterials;
 
 	UPROPERTY(Transient)
+	TArray<TObjectPtr<UMaterialInterface>> MacroBuildingMaterials;
+
+	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> CloudMaterial;
 
-	// Flat ground material per 1m cell (4800x4800 = 23 MB)
+	// Central 4.8km grid for core city queries & procedural galiyaan infill
 	TArray<uint8> GroundGrid;
-
-	// Occupancy grid: 0=free, 1=road/water/plaza buffer, 2=building footprint
 	TArray<uint8> OccGrid;
 
-	// All 3,000+ city buildings (OSM + dense procedural Hazaribagh infill)
+	// All buildings across central Hazaribagh + district towns & villages (7,000+)
 	TArray<FHGVoxelBuildingDef> Buildings;
 
-	// Spatial hash from 64m sector key -> intersecting building indices
-	TMap<int32, TArray<int32>> SectorToBuildings;
+	// Full 50km spatial sector maps keyed by FIntPoint(SX, SY)
+	TMap<FIntPoint, TArray<int32>> SectorToBuildings;
+	TMap<FIntPoint, TArray<FHGVoxelPropCell>> SectorToProps;
+	TMap<FIntPoint, TArray<FHGSectorSegment2D>> SectorToRoads;
+	TMap<FIntPoint, TArray<FHGSectorSegment2D>> SectorToRivers;
+	TMap<FIntPoint, TArray<FHGSectorPolygon2D>> SectorToWaterPolys;
+	TMap<FIntPoint, TArray<FHGSectorPolygon2D>> SectorToForestPolys;
 
-	// Spatial hash from 64m sector key -> custom props (trees, streetlamps, market stalls, towers)
-	TMap<int32, TArray<FHGVoxelPropCell>> SectorToProps;
+	// Stored road & river segments across all 25 km for clean continuous macro horizon ribbons
+	TArray<FHGSectorSegment2D> MacroRoadSegments;
+	TArray<FHGSectorSegment2D> MacroRiverSegments;
 
 	// Active streamed 64m sectors around camera
-	TMap<int32, FHGVoxelRegionSlot> ActiveRegions;
+	TMap<FIntPoint, FHGVoxelRegionSlot> ActiveRegions;
 	FIntPoint LastCenterSector = FIntPoint(INT32_MAX, INT32_MAX);
-	int32 ActiveRegionRadius = 2; // 5x5 sectors (20x20 of 16x16 chunks = 320m x 320m detailed block window)
+	int32 ActiveRegionRadius = 2; // 5x5 sectors = 320m x 320m ultra-crisp detailed blocks
 
-	// Macro LOD HISMs (cover distant buildings & ground chunks beyond detailed window for horizon & aerial shots)
+	// Macro LOD HISMs spanning the full 50 km district horizon
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> MacroBuildingHISMs;
 
@@ -175,12 +195,10 @@ protected:
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> MacroGroundHISMs;
 
-	// Blocky voxel clouds floating overhead in the blue sky
 	UPROPERTY(Transient)
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> SkyCloudHISM;
 
-	// Pooled warm amber streetlamp PointLights snapped to nearest streetlamps around camera at night
-	TArray<FVector> StreetlampLocations;
+	// Pooled warm amber streetlamp PointLights dynamically snapped to nearest active lamps at night
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<UPointLightComponent>> StreetlampLightPool;
 };

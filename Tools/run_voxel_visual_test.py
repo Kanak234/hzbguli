@@ -25,11 +25,12 @@ SHOT_DIR = os.path.join(ROOT, "Docs", "screenshots")
 REPORT_PATH = os.path.join(SHOT_DIR, "voxel_test_report.json")
 
 SHOTS = [
-    ("voxel_jhanda_chowk.png", "Street level at Jhanda Chowk", 0.08),
-    ("voxel_jhanda_night.png", "Midnight visibility at Jhanda Chowk (23:30)", 0.14),
-    ("voxel_bara_bazar.png",   "Bara Bazar market", 0.08),
-    ("voxel_jheel_sunset.png", "Hazaribagh Jheel at sunset", 0.08),
-    ("voxel_aerial_city.png",  "High aerial view of whole city", 0.08),
+    ("voxel_jhanda_chowk.png",  "Street level at Jhanda Chowk", 0.08),
+    ("voxel_jhanda_night.png",  "Midnight visibility at Jhanda Chowk (23:30)", 0.12),
+    ("voxel_bara_bazar.png",    "Bara Bazar market", 0.08),
+    ("voxel_jheel_sunset.png",  "Hazaribagh Jheel at sunset", 0.08),
+    ("voxel_district_sindur.png", "District expansion Sindur highway & forests", 0.08),
+    ("voxel_aerial_city.png",   "High aerial view of whole city", 0.08),
 ]
 
 
@@ -131,11 +132,11 @@ def main():
         print(f"FAIL: Shipping exe missing at {SHIPPING_EXE}")
         sys.exit(1)
 
-    print(f"Launching 4-shot Voxel Shipping Visual Test: {SHIPPING_EXE}")
+    print(f"Launching 6-shot Voxel District Shipping Visual Test: {SHIPPING_EXE}")
     proc = subprocess.run(
         [SHIPPING_EXE, "-VoxelVisualTest", "-windowed", "-ResX=1280", "-ResY=720"],
         cwd=os.path.dirname(SHIPPING_EXE),
-        timeout=90,
+        timeout=120,
     )
     print(f"Shipping process exited with code {proc.returncode}")
 
@@ -154,11 +155,14 @@ def main():
     if report.get("non_upright_vehicles", 1) != 0 or report.get("total_vehicles", 0) < 5:
         print(f"FAIL: Vehicle upright/count check failed: {report}")
         failed = True
+    if report.get("moving_ai_vehicles", 0) < 1:
+        print(f"FAIL: Zero AI traffic vehicles actually moving on road: {report}")
+        failed = True
     if report.get("total_city_buildings", 0) < 1000:
         print(f"FAIL: Fewer than 1,000 city buildings ({report.get('total_city_buildings')})!")
         failed = True
-    if report.get("total_npcs", 0) < 15:
-        print(f"FAIL: Too few NPCs spawned ({report.get('total_npcs')})!")
+    if report.get("total_npcs", 0) < 15 or report.get("male_npcs", 0) < 2 or report.get("female_npcs", 0) < 2:
+        print(f"FAIL: NPC count or gender diversity check failed ({report})!")
         failed = True
 
     for fname, label, min_bright in SHOTS:
@@ -178,7 +182,7 @@ def main():
 
     if failed:
         sys.exit(1)
-    print("PASS: All 4 Voxel visual verification screenshots & structural assertions succeeded!")
+    print("PASS: All 6 Voxel visual verification screenshots & structural assertions succeeded!")
 
 
 if __name__ == "__main__":

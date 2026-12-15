@@ -7,6 +7,7 @@
 #include "HGHUD.h"
 #include "HGPlayerCharacter.h"
 #include "HGPlayerController.h"
+#include "HGTrafficSubsystem.h"
 #include "HGVehicleBase.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -38,7 +39,7 @@ void AHGGameMode::BeginPlay()
 		return;
 	}
 
-	// Helper: line-trace from high above the city down so building roofs are cleanly detected
+	// Helper: 130cm cylinder/sphere sweep from high above so flat open-sky road asphalt (Z <= 6cm) is selected cleanly clear of curbs & buildings
 	auto TraceGroundAt = [&](float X, float Y, float FallbackZ) -> FVector
 	{
 		FHitResult Hit;
@@ -46,21 +47,25 @@ void AHGGameMode::BeginPlay()
 		if (APawn* P = UGameplayStatics::GetPlayerPawn(World, 0)) QParams.AddIgnoredActor(P);
 		const FVector Start(X, Y, 9000.0f);
 		const FVector End(X, Y, -500.0f);
-		if (World->LineTraceSingleByChannel(Hit, Start, End, ECC_WorldStatic, QParams))
+		if (World->SweepSingleByChannel(Hit, Start, End, FQuat::Identity, ECC_WorldStatic, FCollisionShape::MakeSphere(130.0f), QParams))
 		{
 			UE_LOG(LogHG, Log, TEXT("TraceGroundAt(%.0f, %.0f) HIT %s at Z=%.1f"), X, Y, *GetNameSafe(Hit.GetActor()), Hit.ImpactPoint.Z);
+			return Hit.ImpactPoint;
+		}
+		if (World->LineTraceSingleByChannel(Hit, Start, End, ECC_WorldStatic, QParams))
+		{
 			return Hit.ImpactPoint;
 		}
 		UE_LOG(LogHG, Warning, TEXT("TraceGroundAt(%.0f, %.0f) MISSED! Using FallbackZ=%.1f"), X, Y, FallbackZ);
 		return FVector(X, Y, FallbackZ);
 	};
 
-	// True only if the high trace lands on street/terrain height rather than a building roof
+	// True only if the sweep lands cleanly on flat street/terrain height rather than a building, curb, or pole
 	auto IsOpenSkyRoad = [&](float X, float Y, FVector& OutGround) -> bool
 	{
 		const float ApproxTerrainZ = City->GetTerrainZAt(X, Y);
 		OutGround = TraceGroundAt(X, Y, ApproxTerrainZ);
-		return OutGround.Z <= ApproxTerrainZ + 35.0f;
+		return OutGround.Z <= ApproxTerrainZ + 6.0f && OutGround.Z >= ApproxTerrainZ - 12.0f;
 	};
 
 	// 2. Place player at nearest open-sky OSM road node around Jhanda Chowk (never inside/on top of a building)
@@ -132,30 +137,51 @@ void AHGGameMode::BeginPlay()
 		}
 	}
 
-	// 3. Spawn starter vehicles DIRECTLY in view down Road 44 + 6 more on nearby open-sky OSM nodes
+	// 3. Spawn starter vehicles DIRECTLY in view down Road 44 + 6 more on nearby open-sky OSM nodes (>= 9m clear of each other)
 	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding;
 
+	UHGTrafficSubsystem* TrafficSub = World->GetSubsystem<UHGTrafficSubsystem>();
 	const FVector RoadFwd = FRotator(0.0f, SpawnYaw, 0.0f).Vector();
 	const FVector RoadSide(-RoadFwd.Y, RoadFwd.X, 0.0f);
+	TArray<FVector> SpawnedVehPositions;
+	auto IsFarFromVehicles = [&](const FVector& Pos, float MinSepCm) -> bool
+	{
+		const float MinSepSq = MinSepCm * MinSepCm;
+		for (const FVector& Ex : SpawnedVehPositions)
+		{
+			if (FVector::DistSquared2D(Pos, Ex) < MinSepSq) return false;
+		}
+		return true;
+	};
+
 	struct FCloseStarterVeh { float FwdDist; float SideOffset; EHGVehicleKind Kind; bool bTrafficAI; };
 	static const FCloseStarterVeh CloseStarter[] = {
-		{  850.0f, -150.0f, EHGVehicleKind::AutoRickshaw,  false }, // Parked right ahead-left on Road 44 (press [F] to drive!)
-		{ 1400.0f,  150.0f, EHGVehicleKind::Bike,          false }, // Gali 150 Bike across lane
-		{ 2250.0f, -150.0f, EHGVehicleKind::SUV,           true  }, // Moving Damodar SUV traffic ahead
-		{ 3400.0f,  150.0f, EHGVehicleKind::PoliceCruiser, true  }, // Police patrol cruiser down the street
+		{  850.0f, -155.0f, EHGVehicleKind::AutoRickshaw,  false }, // Parked starter Auto neatly on left lane [Press F]
+		{ 2050.0f,  155.0f, EHGVehicleKind::Bike,          false }, // Parked starter Gali 150 Bike neatly on right lane
+		{ 3500.0f, -135.0f, EHGVehicleKind::SUV,           true  }, // Actively driven Damodar SUV cruising down lane
+		{ 5200.0f,  135.0f, EHGVehicleKind::PoliceCruiser, true  }, // Actively driven Police cruiser ahead
 	};
 	for (const FCloseStarterVeh& S : CloseStarter)
 	{
 		const FVector TryPos = GroundHub + RoadFwd * S.FwdDist + RoadSide * S.SideOffset;
+		if (!IsFarFromVehicles(TryPos, 950.0f)) continue;
 		FVector RoadG;
 		if (IsOpenSkyRoad(TryPos.X, TryPos.Y, RoadG))
 		{
-			if (AHGVehicleBase* Veh = World->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), RoadG + FVector(0.0f, 0.0f, 3.0f), FRotator(0.0f, SpawnYaw, 0.0f), Params))
+			const FVector UprightPos(RoadG.X, RoadG.Y, RoadG.Z + 2.0f);
+			if (AHGVehicleBase* Veh = World->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), UprightPos, FRotator(0.0f, SpawnYaw, 0.0f), Params))
 			{
 				Veh->ConfigureVehicleKind(S.Kind);
+				Veh->ResetPhysicsUprightZeroVelocity(UprightPos, SpawnYaw);
 				Veh->bIsTrafficAI = S.bTrafficAI;
 				Veh->bIsPassengerAuto = (S.Kind == EHGVehicleKind::AutoRickshaw);
+				SpawnedVehPositions.Add(UprightPos);
+				if (S.bTrafficAI && TrafficSub)
+				{
+					const int32 SNode = City->FindNearestRoadNode(TryPos);
+					TrafficSub->AdoptTrafficVehicle(Veh, SNode, INDEX_NONE, false);
+				}
 			}
 		}
 	}
@@ -177,22 +203,14 @@ void AHGGameMode::BeginPlay()
 	for (const TPair<float, int32>& Cand : VehicleCandidates)
 	{
 		const int32 NodeIdx = Cand.Value;
-		bool bClear = true;
-		for (int32 ExistingIdx : NearbyNodes)
-		{
-			if (FVector::DistSquared2D(RoadNodes[NodeIdx].Location, RoadNodes[ExistingIdx].Location) < 1100.0f * 1100.0f)
-			{
-				bClear = false;
-				break;
-			}
-		}
-		if (!bClear) continue;
+		if (!IsFarFromVehicles(RoadNodes[NodeIdx].Location, 1100.0f)) continue;
 
 		FVector RoadGround;
 		if (IsOpenSkyRoad(RoadNodes[NodeIdx].Location.X, RoadNodes[NodeIdx].Location.Y, RoadGround))
 		{
 			NearbyNodes.Add(NodeIdx);
 			NearbyGrounds.Add(RoadGround);
+			SpawnedVehPositions.Add(RoadGround);
 			if (NearbyNodes.Num() >= 6) break;
 		}
 	}
@@ -212,10 +230,18 @@ void AHGGameMode::BeginPlay()
 		const int32 NextN = City->GetRoadEdges()[RN.OutgoingEdgeIndices[0]].ToNodeIdx;
 		const FRotator RoadYaw = (RoadNodes[NextN].Location - RN.Location).GetSafeNormal2D().Rotation();
 		const FVector RoadHit = NearbyGrounds[k];
-		if (AHGVehicleBase* Veh = World->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), RoadHit + FVector(0.0f, 0.0f, 3.0f), FRotator(0.0f, RoadYaw.Yaw, 0.0f), Params))
+		const FVector UprightPos(RoadHit.X, RoadHit.Y, RoadHit.Z + 2.0f);
+		if (AHGVehicleBase* Veh = World->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), UprightPos, FRotator(0.0f, RoadYaw.Yaw, 0.0f), Params))
 		{
-			Veh->ConfigureVehicleKind(VehKinds[k % 6]);
+			const EHGVehicleKind Kind = VehKinds[k % 6];
+			Veh->ConfigureVehicleKind(Kind);
+			Veh->ResetPhysicsUprightZeroVelocity(UprightPos, RoadYaw.Yaw);
 			Veh->bIsTrafficAI = true;
+			Veh->bIsPassengerAuto = (Kind == EHGVehicleKind::AutoRickshaw);
+			if (TrafficSub)
+			{
+				TrafficSub->AdoptTrafficVehicle(Veh, NearbyNodes[k], NextN, Kind == EHGVehicleKind::Bus);
+			}
 		}
 	}
 }

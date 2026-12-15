@@ -118,6 +118,30 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
 	TObjectPtr<UStaticMeshComponent> StunnerPropMesh;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FaceEyeWhiteL;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FaceEyeWhiteR;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FacePupilL;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FacePupilR;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FaceBrowL;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FaceBrowR;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FaceNoseMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VoxelFace")
+	TObjectPtr<UStaticMeshComponent> FaceMouthMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> LeftShoeMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> RightShoeMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VFX")
+	TObjectPtr<class UPointLightComponent> MuzzleFlashLight;
+	float MuzzleFlashTimer = 0.0f;
+
 	float WalkAnimPhase = 0.0f;
 
 	float Health = 100.0f;

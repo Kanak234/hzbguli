@@ -15,6 +15,7 @@
 #include "HGWantedDirectorSubsystem.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/StaticMesh.h"
@@ -96,6 +97,25 @@ void AHGPlayerCharacter::BuildCharacterMeshRig()
 	RightLegMesh = MakeBlock(TEXT("VoxelRightLeg"), RightLegPivot, FVector(0.0f, 0.0f, -31.0f), FVector(0.22f, 0.20f, 0.62f));
 
 	StunnerPropMesh = MakeBlock(TEXT("VoxelStunnerProp"), RightArmPivot, FVector(22.0f, 0.0f, -42.0f), FVector(0.46f, 0.10f, 0.12f));
+
+	// Readable blocky voxel face features & shoes (unscaled children on RootComponent/Pivots)
+	FaceEyeWhiteL = MakeBlock(TEXT("PlayerEyeWhiteL"), RootComponent, FVector(15.2f, -6.0f, 51.0f), FVector(0.02f, 0.06f, 0.036f));
+	FaceEyeWhiteR = MakeBlock(TEXT("PlayerEyeWhiteR"), RootComponent, FVector(15.2f,  6.0f, 51.0f), FVector(0.02f, 0.06f, 0.036f));
+	FacePupilL    = MakeBlock(TEXT("PlayerPupilL"),    RootComponent, FVector(15.6f, -5.6f, 51.0f), FVector(0.02f, 0.032f, 0.032f));
+	FacePupilR    = MakeBlock(TEXT("PlayerPupilR"),    RootComponent, FVector(15.6f,  5.6f, 51.0f), FVector(0.02f, 0.032f, 0.032f));
+	FaceBrowL     = MakeBlock(TEXT("PlayerBrowL"),     RootComponent, FVector(15.5f, -6.0f, 54.8f), FVector(0.02f, 0.066f, 0.018f));
+	FaceBrowR     = MakeBlock(TEXT("PlayerBrowR"),     RootComponent, FVector(15.5f,  6.0f, 54.8f), FVector(0.02f, 0.066f, 0.018f));
+	FaceNoseMesh  = MakeBlock(TEXT("PlayerNose"),      RootComponent, FVector(16.0f,  0.0f, 47.0f), FVector(0.03f, 0.035f, 0.042f));
+	FaceMouthMesh = MakeBlock(TEXT("PlayerMouth"),     RootComponent, FVector(15.4f,  0.0f, 41.8f), FVector(0.02f, 0.088f, 0.020f));
+	LeftShoeMesh  = MakeBlock(TEXT("PlayerLeftShoe"),  LeftLegPivot,  FVector(3.0f,   0.0f, -59.0f), FVector(0.28f, 0.21f, 0.10f));
+	RightShoeMesh = MakeBlock(TEXT("PlayerRightShoe"), RightLegPivot, FVector(3.0f,   0.0f, -59.0f), FVector(0.28f, 0.21f, 0.10f));
+
+	MuzzleFlashLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("BijliMuzzleFlash"));
+	MuzzleFlashLight->SetupAttachment(RightArmPivot);
+	MuzzleFlashLight->SetRelativeLocation(FVector(52.0f, 0.0f, -40.0f));
+	MuzzleFlashLight->SetLightColor(FLinearColor(0.25f, 0.85f, 1.0f));
+	MuzzleFlashLight->SetAttenuationRadius(1100.0f);
+	MuzzleFlashLight->SetIntensity(0.0f);
 }
 
 void AHGPlayerCharacter::TintVoxelLimb(UStaticMeshComponent* Comp, const FLinearColor& Color)
@@ -135,6 +155,16 @@ void AHGPlayerCharacter::BeginPlay()
 	TintVoxelLimb(RightArmMesh,    FLinearColor(0.18f, 0.40f, 0.72f));
 	TintVoxelLimb(LeftLegMesh,     FLinearColor(0.12f, 0.14f, 0.20f));
 	TintVoxelLimb(RightLegMesh,    FLinearColor(0.12f, 0.14f, 0.20f));
+	TintVoxelLimb(LeftShoeMesh,    FLinearColor(0.05f, 0.05f, 0.06f));
+	TintVoxelLimb(RightShoeMesh,   FLinearColor(0.05f, 0.05f, 0.06f));
+	TintVoxelLimb(FaceEyeWhiteL,   FLinearColor(0.95f, 0.96f, 0.98f));
+	TintVoxelLimb(FaceEyeWhiteR,   FLinearColor(0.95f, 0.96f, 0.98f));
+	TintVoxelLimb(FacePupilL,      FLinearColor(0.05f, 0.05f, 0.06f));
+	TintVoxelLimb(FacePupilR,      FLinearColor(0.05f, 0.05f, 0.06f));
+	TintVoxelLimb(FaceBrowL,       FLinearColor(0.06f, 0.05f, 0.05f));
+	TintVoxelLimb(FaceBrowR,       FLinearColor(0.06f, 0.05f, 0.05f));
+	TintVoxelLimb(FaceNoseMesh,    FLinearColor(0.68f, 0.46f, 0.31f));
+	TintVoxelLimb(FaceMouthMesh,   FLinearColor(0.48f, 0.22f, 0.18f));
 	TintVoxelLimb(StunnerPropMesh, FLinearColor(0.10f, 0.12f, 0.15f));
 
 	if (UHGGameInstance* GI = Cast<UHGGameInstance>(GetGameInstance()))
@@ -149,6 +179,11 @@ void AHGPlayerCharacter::Tick(float DeltaTime)
 	if (StunnerPropMesh)
 	{
 		StunnerPropMesh->SetVisibility(bUseBijliStunner && !CurrentVehicle.IsValid());
+	}
+	if (MuzzleFlashTimer > 0.0f)
+	{
+		MuzzleFlashTimer -= DeltaTime;
+		if (MuzzleFlashLight) MuzzleFlashLight->SetIntensity(MuzzleFlashTimer > 0.0f ? 2800.0f : 0.0f);
 	}
 
 	// Blocky walk/run swing animation for arms and legs around shoulder/hip pivots
@@ -238,6 +273,8 @@ void AHGPlayerCharacter::PerformPrimaryAttack()
 		const FVector Muzzle = GetActorLocation() + GetActorForwardVector() * 45.0f + FVector(0, 0, 22.0f);
 		const FVector VisualEnd = bHit ? Hit.ImpactPoint : End;
 		DrawDebugLine(World, Muzzle, VisualEnd, FColor(70, 210, 255), false, 0.14f, 0, 3.0f);
+		MuzzleFlashTimer = 0.14f;
+		if (MuzzleFlashLight) MuzzleFlashLight->SetIntensity(3200.0f);
 
 		if (UGameInstance* GI = GetGameInstance())
 		{

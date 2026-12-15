@@ -101,7 +101,7 @@ void UHGTrafficSubsystem::MaintainTrafficPool()
 	const int32 DesiredTraffic = FMath::Clamp(FMath::RoundToInt(28.0f * Scale), 8, 42);
 
 	FActorSpawnParameters Params;
-	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding;
 
 	int32 Attempts = 0;
 	while (Agents.Num() < DesiredTraffic && Attempts++ < 36)
@@ -122,27 +122,46 @@ void UHGTrafficSubsystem::MaintainTrafficPool()
 		if (!Nodes.IsValidIndex(StartNode) || Nodes[StartNode].OutgoingEdgeIndices.Num() == 0) continue;
 
 		const int32 FirstEdgeIdx = Nodes[StartNode].OutgoingEdgeIndices[FMath::Rand() % Nodes[StartNode].OutgoingEdgeIndices.Num()];
-		const int32 NextNode = City->GetRoadEdges()[FirstEdgeIdx].ToNodeIdx;
+		const FHGRoadEdge& FirstEdge = City->GetRoadEdges()[FirstEdgeIdx];
+		if (!bSpawnBus && FirstEdge.WidthCm < 500.0f && Attempts < 28) continue; // Prefer wider road lanes so chaos chassis never clips curbs
+
+		const int32 NextNode = FirstEdge.ToNodeIdx;
 		if (!Nodes.IsValidIndex(NextNode)) continue;
 
 		// Interpolate anywhere along the edge segment so vehicles spread naturally down straight roads rather than only intersections
 		const float EdgeT = bSpawnBus ? 0.0f : FMath::FRandRange(0.0f, 0.75f);
 		const FVector EdgePos = FMath::Lerp(Nodes[StartNode].Location, Nodes[NextNode].Location, EdgeT);
 		const FVector SegDir = (Nodes[NextNode].Location - Nodes[StartNode].Location).GetSafeNormal2D();
-		const FVector LaneOffset = FVector(-SegDir.Y, SegDir.X, 0.0f) * 140.0f;
+		const FVector LaneOffset = FVector(-SegDir.Y, SegDir.X, 0.0f) * 85.0f;
 
-		// Line-trace onto flat road surface and verify no building overhead before spawning upright
+		// Downward 140cm sweep to guarantee flat open asphalt clear of sidewalks, props, and buildings
 		FHitResult RoadHit;
 		FCollisionQueryParams QP;
 		const float RawX = EdgePos.X + LaneOffset.X;
 		const float RawY = EdgePos.Y + LaneOffset.Y;
-		FVector SpawnLoc(RawX, RawY, 3.0f);
-		if (World->LineTraceSingleByChannel(RoadHit, FVector(RawX, RawY, 5000.0f), FVector(RawX, RawY, -300.0f), ECC_WorldStatic, QP))
+		if (!World->SweepSingleByChannel(RoadHit, FVector(RawX, RawY, 5000.0f), FVector(RawX, RawY, -300.0f),
+			FQuat::Identity, ECC_WorldStatic, FCollisionShape::MakeSphere(140.0f), QP))
 		{
-			if (RoadHit.ImpactPoint.Z > 40.0f) continue; // Inside/on top of a building roof, skip spot
-			SpawnLoc.Z = RoadHit.ImpactPoint.Z + 3.0f;
+			continue;
 		}
+		if (RoadHit.ImpactPoint.Z > 6.0f || RoadHit.ImpactPoint.Z < -12.0f) continue;
+
+		const FVector SpawnLoc(RawX, RawY, RoadHit.ImpactPoint.Z + 2.0f);
 		if (!bSpawnBus && FVector::DistSquared2D(SpawnLoc, PlayerLoc) < 1600.0f * 1600.0f) continue;
+
+		// Reject spawn spots within 900 cm of ANY existing parked or driving vehicle
+		TArray<AActor*> ExistingVehicles;
+		UGameplayStatics::GetAllActorsOfClass(World, AHGVehicleBase::StaticClass(), ExistingVehicles);
+		bool bNearOtherVehicle = false;
+		for (AActor* ExActor : ExistingVehicles)
+		{
+			if (ExActor && FVector::DistSquared2D(SpawnLoc, ExActor->GetActorLocation()) < 900.0f * 900.0f)
+			{
+				bNearOtherVehicle = true;
+				break;
+			}
+		}
+		if (bNearOtherVehicle) continue;
 
 		const FRotator Facing(0.0f, SegDir.Rotation().Yaw, 0.0f);
 
@@ -163,6 +182,7 @@ void UHGTrafficSubsystem::MaintainTrafficPool()
 			}
 
 			Veh->ConfigureVehicleKind(Kind);
+			Veh->ResetPhysicsUprightZeroVelocity(SpawnLoc, Facing.Yaw);
 			Veh->bIsTrafficAI = true;
 			Veh->bIsPassengerAuto = (Kind == EHGVehicleKind::AutoRickshaw);
 
@@ -183,6 +203,13 @@ void UHGTrafficSubsystem::StepTrafficAgent(FHGTrafficAgent& Agent, float DeltaTi
 	const UHGEnvironmentSubsystem* Env = GetWorld()->GetSubsystem<UHGEnvironmentSubsystem>();
 	AHGVehicleBase* Veh = Agent.Vehicle.Get();
 	if (!City || !Veh || !City->GetRoadNodes().IsValidIndex(Agent.NextNodeIdx)) return;
+
+	// Hold AI traffic gently braked during Frame-0 city/shader startup hitches so large DeltaTime never spikes Chaos suspension
+	if (GetWorld()->GetTimeSeconds() < 1.25f)
+	{
+		Veh->SetDriveInputs(0.0f, 0.0f, 1.0f, true);
+		return;
+	}
 
 	if (Agent.StopTimerSec > 0.0f)
 	{
@@ -226,16 +253,78 @@ void UHGTrafficSubsystem::StepTrafficAgent(FHGTrafficAgent& Agent, float DeltaTi
 		return;
 	}
 
+	// Wide forward-cone radar against ALL vehicles (parked & moving) to prevent intersection ramming & pileups
+	TArray<AActor*> AllVehicles;
+	UGameplayStatics::GetAllActorsOfClass(GetWorld(), AHGVehicleBase::StaticClass(), AllVehicles);
+	for (AActor* VA : AllVehicles)
+	{
+		if (!VA || VA == Veh) continue;
+		const FVector ToOther = VA->GetActorLocation() - VehLoc;
+		const float DistSq = ToOther.SizeSquared2D();
+		if (DistSq > 100.0f && DistSq < 1550.0f * 1550.0f)
+		{
+			if (FVector::DotProduct(Fwd, ToOther.GetSafeNormal2D()) > 0.58f)
+			{
+				Veh->SetDriveInputs(0.0f, 0.0f, 1.0f, true);
+				return;
+			}
+		}
+	}
+
 	const float WeatherMult = Env ? Env->GetTrafficWeatherSpeedMultiplier() : 1.0f;
-	const float TargetKmh = Agent.DesiredSpeedKmh * WeatherMult;
+	float TargetKmh = FMath::Min(Agent.DesiredSpeedKmh * WeatherMult, 32.0f);
+	if (DistToNode < 950.0f)
+	{
+		TargetKmh = FMath::Min(TargetKmh, 20.0f); // Slow cleanly entering Jhanda Chowk / intersections
+	}
 	const float CurKmh = Veh->GetSpeedKmh();
-	const float Throttle = (CurKmh < TargetKmh) ? 0.62f : 0.1f;
+	if (CurKmh < 1.8f)
+	{
+		Agent.StuckTimerSec += DeltaTime;
+		if (Agent.StuckTimerSec > 3.5f)
+		{
+			Agent.StuckTimerSec = 0.0f;
+			PickNextEdgeForAgent(Agent);
+		}
+	}
+	else
+	{
+		Agent.StuckTimerSec = 0.0f;
+	}
+
+	const float Throttle = (CurKmh < TargetKmh) ? 0.52f : 0.06f;
 
 	const FVector ToLane = (LaneTarget - VehLoc).GetSafeNormal2D();
 	const float DotRight = FVector::DotProduct(Veh->GetActorRightVector().GetSafeNormal2D(), ToLane);
-	const float Steer = FMath::Clamp(DotRight * 2.1f, -1.0f, 1.0f);
+	const float SteerLimit = (CurKmh > 16.0f) ? 0.30f : 0.45f;
+	const float Steer = FMath::Clamp(DotRight * 1.15f, -SteerLimit, SteerLimit);
 
 	Veh->SetDriveInputs(Throttle, Steer, 0.0f, false);
+}
+
+void UHGTrafficSubsystem::AdoptTrafficVehicle(AHGVehicleBase* Veh, int32 StartNodeIdx, int32 NextNodeIdx, bool bAsFixedBus)
+{
+	UHGCityDataSubsystem* City = GetWorld() ? GetWorld()->GetSubsystem<UHGCityDataSubsystem>() : nullptr;
+	if (!Veh || !City) return;
+	const TArray<FHGRoadNode>& Nodes = City->GetRoadNodes();
+	if (!Nodes.IsValidIndex(StartNodeIdx)) return;
+
+	if (!Nodes.IsValidIndex(NextNodeIdx) && Nodes[StartNodeIdx].OutgoingEdgeIndices.Num() > 0)
+	{
+		const int32 EdgeIdx = Nodes[StartNodeIdx].OutgoingEdgeIndices[0];
+		NextNodeIdx = City->GetRoadEdges()[EdgeIdx].ToNodeIdx;
+	}
+	if (!Nodes.IsValidIndex(NextNodeIdx)) return;
+
+	Veh->bIsTrafficAI = true;
+	Veh->bIsFixedRouteBus = bAsFixedBus;
+	FHGTrafficAgent Agent;
+	Agent.Vehicle = Veh;
+	Agent.CurrentNodeIdx = StartNodeIdx;
+	Agent.NextNodeIdx = NextNodeIdx;
+	Agent.bIsFixedRouteBus = bAsFixedBus;
+	Agent.DesiredSpeedKmh = 38.0f;
+	Agents.Add(Agent);
 }
 
 void UHGTrafficSubsystem::PickNextEdgeForAgent(FHGTrafficAgent& Agent)

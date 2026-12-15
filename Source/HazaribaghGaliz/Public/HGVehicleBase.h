@@ -11,6 +11,7 @@
 class USpringArmComponent;
 class UCameraComponent;
 class UPointLightComponent;
+class USpotLightComponent;
 class UStaticMeshComponent;
 class AHGPlayerCharacter;
 
@@ -75,6 +76,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|Vehicle")
 	void ConfigureVehicleKind(EHGVehicleKind InKind);
 
+	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|Vehicle")
+	void ResetPhysicsUprightZeroVelocity(const FVector& WorldLoc, float YawDeg);
+
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Vehicle")
 	EHGVehicleKind GetVehicleKind() const { return VehicleKind; }
 
@@ -108,6 +112,8 @@ public:
 	bool bIsPassengerAuto = false;
 
 protected:
+	void UpdateDriverAndLightVisuals();
+
 	UFUNCTION()
 	void OnVehicleHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 		FVector NormalImpulse, const FHitResult& Hit);
@@ -124,6 +130,40 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Lights")
 	TObjectPtr<UPointLightComponent> PoliceBeaconBlue;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Lights")
+	TObjectPtr<USpotLightComponent> HeadlightSpot;
+
+	// Interior cabin seats, steering wheel/handlebars & seated blocky voxel driver rig
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Seats")
+	TObjectPtr<UStaticMeshComponent> DriverSeatMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Seats")
+	TObjectPtr<UStaticMeshComponent> PassengerSeatMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Seats")
+	TObjectPtr<UStaticMeshComponent> SteeringControlMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Driver")
+	TObjectPtr<USceneComponent> DriverRoot;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Driver")
+	TObjectPtr<UStaticMeshComponent> DriverTorsoMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Driver")
+	TObjectPtr<UStaticMeshComponent> DriverHeadMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Driver")
+	TObjectPtr<UStaticMeshComponent> DriverCapMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Driver")
+	TObjectPtr<UStaticMeshComponent> DriverArmsMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Lights")
+	TObjectPtr<UStaticMeshComponent> HeadlightBarMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Lights")
+	TObjectPtr<UStaticMeshComponent> TaillightBarMesh;
+
 	// Fallback visible body primitive if SkeletalMesh is unavailable in early headless tests
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual")
 	TObjectPtr<UStaticMeshComponent> FallbackBodyMesh;
@@ -136,4 +176,7 @@ protected:
 	float SirenFlashTimer = 0.0f;
 	float LastHornTime = -10.0f;
 	float LastCrashCrimeTime = -10.0f;
+	float FlipAccumSec = 0.0f;
+	int32 CachedDriverVisState = -1;
+	int32 CachedNightLightState = -1;
 };

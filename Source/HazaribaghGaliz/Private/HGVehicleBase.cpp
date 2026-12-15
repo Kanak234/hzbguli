@@ -2,6 +2,8 @@
 
 #include "HGVehicleBase.h"
 #include "HazaribaghGaliz.h"
+#include "HGCityDataSubsystem.h"
+#include "HGEnvironmentSubsystem.h"
 #include "HGPlayerCharacter.h"
 #include "HGPlayerController.h"
 #include "HGRadioSubsystem.h"
@@ -12,9 +14,13 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "PhysicsEngine/PhysicsAsset.h"
+#include "PhysicsEngine/SkeletalBodySetup.h"
 #include "Sound/SoundWave.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -23,16 +29,16 @@ UHGVehicleWheel::UHGVehicleWheel()
 	AxleType = EAxleType::Rear;
 	WheelRadius = 35.0f;
 	WheelWidth = 20.0f;
-	FrictionForceMultiplier = 3.2f;
-	CorneringStiffness = 1100.0f;
+	FrictionForceMultiplier = 1.25f;
+	CorneringStiffness = 520.0f;
 	MaxSteerAngle = 0.0f;
 	bAffectedByEngine = true;
 	bAffectedBySteering = false;
 	bAffectedByBrake = true;
 	bAffectedByHandbrake = true;
-	SuspensionMaxRaise = 12.0f;
-	SuspensionMaxDrop = 14.0f;
-	SuspensionDampingRatio = 0.55f;
+	SuspensionMaxRaise = 10.0f;
+	SuspensionMaxDrop = 10.0f;
+	SuspensionDampingRatio = 0.72f;
 	SpringRate = 280.0f;
 	SpringPreload = 50.0f;
 }
@@ -40,53 +46,55 @@ UHGVehicleWheel::UHGVehicleWheel()
 UHGVehicleSteerWheel::UHGVehicleSteerWheel()
 {
 	AxleType = EAxleType::Front;
-	MaxSteerAngle = 44.0f;
+	MaxSteerAngle = 32.0f;
 	bAffectedBySteering = true;
 	bAffectedByHandbrake = false;
 }
 
 UHGWheel_AutoR::UHGWheel_AutoR()
 {
-	WheelRadius = 28.0f; WheelWidth = 18.0f;
-	SpringRate = 240.0f; SpringPreload = 45.0f; SuspensionMaxRaise = 8.0f; SuspensionMaxDrop = 8.0f;
-	SuspensionDampingRatio = 0.72f;
+	WheelRadius = 28.0f; WheelWidth = 20.0f;
+	FrictionForceMultiplier = 1.05f; CorneringStiffness = 420.0f;
+	SpringRate = 360.0f; SpringPreload = 55.0f; SuspensionMaxRaise = 8.0f; SuspensionMaxDrop = 8.0f;
+	SuspensionDampingRatio = 0.82f;
 }
 UHGWheel_AutoF::UHGWheel_AutoF()
 {
-	AxleType = EAxleType::Front; MaxSteerAngle = 46.0f; bAffectedBySteering = true; bAffectedByHandbrake = false;
+	AxleType = EAxleType::Front; MaxSteerAngle = 28.0f; bAffectedBySteering = true; bAffectedByHandbrake = false;
 }
 
 UHGWheel_BikeR::UHGWheel_BikeR()
 {
-	WheelRadius = 30.0f; WheelWidth = 14.0f;
-	SpringRate = 180.0f; SpringPreload = 35.0f; SuspensionMaxRaise = 6.0f; SuspensionMaxDrop = 6.0f;
-	SuspensionDampingRatio = 0.78f;
+	WheelRadius = 30.0f; WheelWidth = 24.0f;
+	FrictionForceMultiplier = 0.92f; CorneringStiffness = 340.0f;
+	SpringRate = 540.0f; SpringPreload = 80.0f; SuspensionMaxRaise = 6.0f; SuspensionMaxDrop = 6.0f;
+	SuspensionDampingRatio = 0.88f;
 }
 UHGWheel_BikeF::UHGWheel_BikeF()
 {
-	AxleType = EAxleType::Front; MaxSteerAngle = 38.0f; bAffectedBySteering = true; bAffectedByHandbrake = false;
+	AxleType = EAxleType::Front; MaxSteerAngle = 20.0f; bAffectedBySteering = true; bAffectedByHandbrake = false;
 }
 
 UHGWheel_SUVR::UHGWheel_SUVR()
 {
 	WheelRadius = 38.0f; WheelWidth = 26.0f;
 	SpringRate = 520.0f; SpringPreload = 90.0f; SuspensionMaxRaise = 10.0f; SuspensionMaxDrop = 10.0f;
-	SuspensionDampingRatio = 0.70f;
+	SuspensionDampingRatio = 0.74f;
 }
 UHGWheel_SUVF::UHGWheel_SUVF()
 {
-	AxleType = EAxleType::Front; MaxSteerAngle = 42.0f; bAffectedBySteering = true; bAffectedByHandbrake = false;
+	AxleType = EAxleType::Front; MaxSteerAngle = 32.0f; bAffectedBySteering = true; bAffectedByHandbrake = false;
 }
 
 UHGWheel_BusR::UHGWheel_BusR()
 {
 	WheelRadius = 52.0f; WheelWidth = 34.0f;
 	SpringRate = 1400.0f; SpringPreload = 220.0f; SuspensionMaxRaise = 12.0f; SuspensionMaxDrop = 12.0f;
-	SuspensionDampingRatio = 0.75f;
+	SuspensionDampingRatio = 0.78f;
 }
 UHGWheel_BusF::UHGWheel_BusF()
 {
-	AxleType = EAxleType::Front; MaxSteerAngle = 35.0f; bAffectedBySteering = true; bAffectedByHandbrake = false;
+	AxleType = EAxleType::Front; MaxSteerAngle = 28.0f; bAffectedBySteering = true; bAffectedByHandbrake = false;
 }
 
 AHGVehicleBase::AHGVehicleBase()
@@ -111,6 +119,9 @@ AHGVehicleBase::AHGVehicleBase()
 	// Seed default Chaos torque, steering, and wheel setups in constructor before initial physics registration
 	if (UChaosWheeledVehicleMovementComponent* MoveComp = Cast<UChaosWheeledVehicleMovementComponent>(GetVehicleMovementComponent()))
 	{
+		// CRITICAL: Allow AI Traffic & Police Chaos vehicles to drive cleanly without a PlayerController possessing them!
+		MoveComp->SetRequiresControllerForInputs(false);
+		MoveComp->bReverseAsBrake = true;
 		MoveComp->Mass = 1200.0f;
 		MoveComp->EngineSetup.MaxTorque = 550.0f;
 		MoveComp->EngineSetup.MaxRPM = 6000.0f;
@@ -169,22 +180,142 @@ AHGVehicleBase::AHGVehicleBase()
 	FallbackBodyMesh->SetupAttachment(RootComponent);
 	FallbackBodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	if (CubeMesh.Succeeded())
+	UStaticMesh* CubeAsset = CubeMesh.Succeeded() ? CubeMesh.Object : nullptr;
+	if (CubeAsset)
 	{
-		FallbackBodyMesh->SetStaticMesh(CubeMesh.Object);
+		FallbackBodyMesh->SetStaticMesh(CubeAsset);
 	}
 	FallbackBodyMesh->SetVisibility(false);
+
+	// Forward headlight beam projector for dusk & night driving visibility
+	HeadlightSpot = CreateDefaultSubobject<USpotLightComponent>(TEXT("HeadlightSpot"));
+	HeadlightSpot->SetupAttachment(RootComponent);
+	HeadlightSpot->SetRelativeLocation(FVector(155.0f, 0.0f, 75.0f));
+	HeadlightSpot->SetRelativeRotation(FRotator(-8.0f, 0.0f, 0.0f));
+	HeadlightSpot->SetLightColor(FLinearColor(1.0f, 0.94f, 0.80f));
+	HeadlightSpot->SetIntensity(0.0f);
+	HeadlightSpot->SetAttenuationRadius(3400.0f);
+	HeadlightSpot->SetOuterConeAngle(36.0f);
+	HeadlightSpot->SetInnerConeAngle(18.0f);
+	HeadlightSpot->SetCastShadows(false);
+
+	auto MakeVehBlock = [this, CubeAsset](const TCHAR* Name, USceneComponent* Parent, const FVector& RelLoc, const FVector& Scale) -> UStaticMeshComponent*
+	{
+		UStaticMeshComponent* Comp = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		Comp->SetupAttachment(Parent);
+		Comp->BodyInstance.bAutoWeld = false;
+		Comp->SetSimulatePhysics(false);
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Comp->SetRelativeLocation(RelLoc);
+		Comp->SetRelativeScale3D(Scale);
+		if (CubeAsset) Comp->SetStaticMesh(CubeAsset);
+		return Comp;
+	};
+
+	// Visible vehicle seats, steering control, headlight/taillight bars & seated voxel driver
+	DriverSeatMesh      = MakeVehBlock(TEXT("VehDriverSeat"),      RootComponent, FVector(28.0f, 0.0f, 54.0f),  FVector(0.46f, 0.44f, 0.22f));
+	PassengerSeatMesh   = MakeVehBlock(TEXT("VehPassengerSeat"),   RootComponent, FVector(-52.0f, 0.0f, 54.0f), FVector(0.44f, 0.96f, 0.22f));
+	SteeringControlMesh = MakeVehBlock(TEXT("VehSteeringControl"), RootComponent, FVector(58.0f, 0.0f, 80.0f),  FVector(0.08f, 0.42f, 0.14f));
+	HeadlightBarMesh    = MakeVehBlock(TEXT("VehHeadlightBar"),    RootComponent, FVector(122.0f, 0.0f, 64.0f), FVector(0.06f, 0.72f, 0.10f));
+	TaillightBarMesh    = MakeVehBlock(TEXT("VehTaillightBar"),    RootComponent, FVector(-122.0f, 0.0f, 64.0f), FVector(0.06f, 0.76f, 0.10f));
+
+	DriverRoot = CreateDefaultSubobject<USceneComponent>(TEXT("VehDriverRoot"));
+	DriverRoot->SetupAttachment(RootComponent);
+	DriverRoot->SetRelativeLocation(FVector(28.0f, 0.0f, 70.0f));
+
+	DriverTorsoMesh = MakeVehBlock(TEXT("VehDriverTorso"), DriverRoot, FVector(0.0f, 0.0f, 20.0f),  FVector(0.24f, 0.42f, 0.48f));
+	DriverHeadMesh  = MakeVehBlock(TEXT("VehDriverHead"),  DriverRoot, FVector(0.0f, 0.0f, 56.0f),  FVector(0.28f, 0.28f, 0.28f));
+	DriverCapMesh   = MakeVehBlock(TEXT("VehDriverCap"),   DriverRoot, FVector(-1.0f, 0.0f, 72.0f), FVector(0.30f, 0.30f, 0.08f));
+	DriverArmsMesh  = MakeVehBlock(TEXT("VehDriverArms"),  DriverRoot, FVector(22.0f, 0.0f, 30.0f), FVector(0.36f, 0.48f, 0.14f));
 }
 
 void AHGVehicleBase::BeginPlay()
 {
 	Super::BeginPlay();
 	ConfigureVehicleKind(VehicleKind);
+	UpdateDriverAndLightVisuals();
+}
+
+void AHGVehicleBase::UpdateDriverAndLightVisuals()
+{
+	const int32 DriverState = HasPlayerDriver() ? 2 : ((bIsTrafficAI || bIsPoliceAI || bIsFixedRouteBus) ? 1 : 0);
+	float NightFactor = 0.0f;
+	if (const UHGEnvironmentSubsystem* Env = GetWorld() ? GetWorld()->GetSubsystem<UHGEnvironmentSubsystem>() : nullptr)
+	{
+		const float H = Env->GetTimeOfDay();
+		if (H >= 18.0f || H <= 6.0f) NightFactor = 1.0f;
+		else if (H > 17.0f) NightFactor = (H - 17.0f);
+	}
+	const int32 LightState = (DriverState > 0 && NightFactor > 0.1f) ? 1 : 0;
+	if (DriverState == CachedDriverVisState && LightState == CachedNightLightState)
+	{
+		return;
+	}
+	CachedDriverVisState = DriverState;
+	CachedNightLightState = LightState;
+
+	if (DriverRoot)
+	{
+		DriverRoot->SetVisibility(DriverState > 0, true);
+	}
+
+	auto TintMesh = [](UStaticMeshComponent* Comp, const FLinearColor& Col)
+	{
+		if (!Comp) return;
+		if (UMaterialInterface* BaseMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Voxel/Materials/MV_CharacterBlock.MV_CharacterBlock")))
+		{
+			if (UMaterialInstanceDynamic* Dyn = Comp->CreateAndSetMaterialInstanceDynamicFromMaterial(0, BaseMat))
+			{
+				Dyn->SetVectorParameterValue(TEXT("BlockTint"), Col);
+			}
+		}
+	};
+
+	TintMesh(DriverSeatMesh, FLinearColor(0.14f, 0.12f, 0.11f));
+	TintMesh(PassengerSeatMesh, FLinearColor(0.18f, 0.14f, 0.12f));
+	TintMesh(SteeringControlMesh, FLinearColor(0.08f, 0.08f, 0.09f));
+
+	if (DriverState > 0)
+	{
+		FLinearColor ShirtCol(0.18f, 0.42f, 0.48f);
+		FLinearColor CapCol(0.08f, 0.07f, 0.06f);
+		const FLinearColor SkinCol(0.75f, 0.54f, 0.38f);
+		if (DriverState == 2)
+		{
+			ShirtCol = FLinearColor(0.14f, 0.34f, 0.64f);
+			CapCol   = FLinearColor(0.07f, 0.06f, 0.05f);
+		}
+		else if (VehicleKind == EHGVehicleKind::PoliceCruiser || bIsPoliceAI)
+		{
+			ShirtCol = FLinearColor(0.56f, 0.45f, 0.24f);
+			CapCol   = FLinearColor(0.10f, 0.14f, 0.24f);
+		}
+		else if (VehicleKind == EHGVehicleKind::AutoRickshaw)
+		{
+			ShirtCol = FLinearColor(0.32f, 0.46f, 0.22f);
+		}
+		else if (VehicleKind == EHGVehicleKind::Bus)
+		{
+			ShirtCol = FLinearColor(0.86f, 0.86f, 0.90f);
+		}
+		TintMesh(DriverTorsoMesh, ShirtCol);
+		TintMesh(DriverArmsMesh, ShirtCol);
+		TintMesh(DriverHeadMesh, SkinCol);
+		TintMesh(DriverCapMesh, CapCol);
+	}
+
+	if (HeadlightSpot)
+	{
+		HeadlightSpot->SetIntensity(LightState ? 11000.0f : 0.0f);
+	}
+	TintMesh(HeadlightBarMesh, LightState ? FLinearColor(1.0f, 0.96f, 0.72f) : FLinearColor(0.72f, 0.74f, 0.78f));
+	TintMesh(TaillightBarMesh, LightState ? FLinearColor(1.0f, 0.12f, 0.10f) : FLinearColor(0.45f, 0.08f, 0.08f));
 }
 
 void AHGVehicleBase::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	UpdateDriverAndLightVisuals();
 
 	// Alternate red/blue police roof strobes when siren is active
 	if (bSirenActive)
@@ -195,28 +326,73 @@ void AHGVehicleBase::Tick(float DeltaTime)
 		PoliceBeaconBlue->SetIntensity(bRedPhase ? 0.0f : 18000.0f);
 	}
 
-	// Safety upright self-righting guard: keep vehicles flat & upright on the road
-	if (GetActorUpVector().Z < 0.94f)
+	// 2-second auto-righting recovery onto nearest road lane if flipped or knocked airborne
+	const FRotator CurRot = GetActorRotation();
+	FVector Loc = GetActorLocation();
+	const float UpZ = GetActorUpVector().Z;
+	const bool bOutOfBoundsZ = (Loc.Z > 120.0f || Loc.Z < -25.0f);
+
+	if (UpZ < 0.85f || bOutOfBoundsZ)
 	{
-		FHitResult Hit;
-		FCollisionQueryParams QP;
-		QP.AddIgnoredActor(this);
-		FVector Loc = GetActorLocation();
-		if (GetWorld() && GetWorld()->LineTraceSingleByChannel(Hit, FVector(Loc.X, Loc.Y, 300.0f), FVector(Loc.X, Loc.Y, -200.0f), ECC_WorldStatic, QP))
+		FlipAccumSec += DeltaTime;
+		const float TriggerTime = bOutOfBoundsZ ? 0.65f : 2.0f;
+		if (FlipAccumSec >= TriggerTime)
 		{
-			Loc.Z = Hit.ImpactPoint.Z + 3.0f;
-		}
-		else
-		{
-			Loc.Z = 3.0f;
-		}
-		SetActorLocationAndRotation(Loc, FRotator(0.0f, GetActorRotation().Yaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
-		if (USkeletalMeshComponent* Skel = GetMesh())
-		{
-			Skel->SetPhysicsLinearVelocity(FVector::ZeroVector);
-			Skel->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+			FlipAccumSec = 0.0f;
+			FVector SafeLoc(Loc.X, Loc.Y, 4.0f);
+			float SafeYaw = CurRot.Yaw;
+			if (UWorld* World = GetWorld())
+			{
+				if (const UHGCityDataSubsystem* City = World->GetSubsystem<UHGCityDataSubsystem>())
+				{
+					const int32 NearestNode = City->FindNearestRoadNode(Loc);
+					const TArray<FHGRoadNode>& Nodes = City->GetRoadNodes();
+					if (Nodes.IsValidIndex(NearestNode))
+					{
+						SafeLoc = Nodes[NearestNode].Location;
+						if (Nodes[NearestNode].OutgoingEdgeIndices.Num() > 0)
+						{
+							const int32 NextN = City->GetRoadEdges()[Nodes[NearestNode].OutgoingEdgeIndices[0]].ToNodeIdx;
+							if (Nodes.IsValidIndex(NextN))
+							{
+								const FVector SegDir = (Nodes[NextN].Location - SafeLoc).GetSafeNormal2D();
+								SafeYaw = SegDir.Rotation().Yaw;
+								SafeLoc += FVector(-SegDir.Y, SegDir.X, 0.0f) * 85.0f;
+							}
+						}
+					}
+				}
+				FHitResult GroundHit;
+				FCollisionQueryParams QP;
+				QP.AddIgnoredActor(this);
+				if (World->LineTraceSingleByChannel(GroundHit, FVector(SafeLoc.X, SafeLoc.Y, 600.0f), FVector(SafeLoc.X, SafeLoc.Y, -300.0f), ECC_WorldStatic, QP))
+				{
+					SafeLoc.Z = GroundHit.ImpactPoint.Z + 2.0f;
+				}
+				else
+				{
+					SafeLoc.Z = 2.0f;
+				}
+			}
+			ResetPhysicsUprightZeroVelocity(SafeLoc, SafeYaw);
 		}
 	}
+	else
+	{
+		FlipAccumSec = 0.0f;
+	}
+}
+
+void AHGVehicleBase::ResetPhysicsUprightZeroVelocity(const FVector& WorldLoc, float YawDeg)
+{
+	SetActorLocationAndRotation(WorldLoc, FRotator(0.0f, YawDeg, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	if (USkeletalMeshComponent* Skel = GetMesh())
+	{
+		Skel->SetPhysicsLinearVelocity(FVector::ZeroVector);
+		Skel->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+	}
+	SetDriveInputs(0.0f, 0.0f, 1.0f, true);
+	FlipAccumSec = 0.0f;
 }
 
 void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
@@ -237,10 +413,10 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 	{
 	case EHGVehicleKind::AutoRickshaw:
 		AssetPath = TEXT("/Game/Vehicles/SK_AutoRickshaw/SK_AutoRickshaw/SkeletalMeshes/SK_AutoRickshaw.SK_AutoRickshaw");
-		ChassisMass = 620.0f;
-		MaxTorque = 420.0f;
+		ChassisMass = 1100.0f;
+		MaxTorque = 480.0f;
 		MaxRPM = 5600.0f;
-		MaxSteer = 48.0f; // Tight galiyaan turning radius
+		MaxSteer = 42.0f; // Tight galiyaan turning radius without rollover
 		WheelRad = 26.0f;
 		WheelOffsetF = FVector(105.0f, 18.0f, 26.0f);
 		WheelOffsetR = FVector(-95.0f, 65.0f, 26.0f);
@@ -250,10 +426,10 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 
 	case EHGVehicleKind::Bike:
 		AssetPath = TEXT("/Game/Vehicles/SK_Bike/SK_Bike/SkeletalMeshes/SK_Bike.SK_Bike");
-		ChassisMass = 260.0f;
-		MaxTorque = 360.0f;
+		ChassisMass = 750.0f;
+		MaxTorque = 450.0f;
 		MaxRPM = 8200.0f;
-		MaxSteer = 38.0f;
+		MaxSteer = 36.0f;
 		WheelRad = 30.0f;
 		WheelOffsetF = FVector(78.0f, 14.0f, 30.0f);
 		WheelOffsetR = FVector(-78.0f, 14.0f, 30.0f);
@@ -263,10 +439,10 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 
 	case EHGVehicleKind::SUV:
 		AssetPath = TEXT("/Game/Vehicles/SK_DamodarSUV/SK_DamodarSUV/SkeletalMeshes/SK_DamodarSUV.SK_DamodarSUV");
-		ChassisMass = 1750.0f;
-		MaxTorque = 780.0f;
+		ChassisMass = 2200.0f;
+		MaxTorque = 840.0f;
 		MaxRPM = 6400.0f;
-		MaxSteer = 40.0f;
+		MaxSteer = 38.0f;
 		WheelRad = 38.0f;
 		WheelOffsetF = FVector(142.0f, 82.0f, 38.0f);
 		WheelOffsetR = FVector(-142.0f, 82.0f, 38.0f);
@@ -276,10 +452,10 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 
 	case EHGVehicleKind::PoliceCruiser:
 		AssetPath = TEXT("/Game/Vehicles/SK_PoliceCruiser/SK_PoliceCruiser/SkeletalMeshes/SK_PoliceCruiser.SK_PoliceCruiser");
-		ChassisMass = 1800.0f;
-		MaxTorque = 920.0f; // Interceptor pursuit tuning
+		ChassisMass = 2300.0f;
+		MaxTorque = 960.0f; // Interceptor pursuit tuning
 		MaxRPM = 6800.0f;
-		MaxSteer = 42.0f;
+		MaxSteer = 38.0f;
 		WheelRad = 38.0f;
 		WheelOffsetF = FVector(142.0f, 82.0f, 38.0f);
 		WheelOffsetR = FVector(-142.0f, 82.0f, 38.0f);
@@ -289,10 +465,10 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 
 	case EHGVehicleKind::Bus:
 		AssetPath = TEXT("/Game/Vehicles/SK_JheelBus/SK_JheelBus/SkeletalMeshes/SK_JheelBus.SK_JheelBus");
-		ChassisMass = 6400.0f;
-		MaxTorque = 1650.0f;
+		ChassisMass = 7500.0f;
+		MaxTorque = 1850.0f;
 		MaxRPM = 3600.0f;
-		MaxSteer = 34.0f;
+		MaxSteer = 32.0f;
 		WheelRad = 52.0f;
 		WheelOffsetF = FVector(285.0f, 108.0f, 52.0f);
 		WheelOffsetR = FVector(-285.0f, 108.0f, 52.0f);
@@ -302,13 +478,53 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 		break;
 	}
 
+	// Position interior seats, steering control, driver seat pose, and headlight/taillight bars per vehicle archetype
+	auto SetupSeatAndLights = [this](const FVector& SeatLoc, const FVector& PassLoc, bool bHasPass, const FVector& SteerLoc,
+		const FVector& DriverLoc, const FVector& HeadLoc, const FVector& TailLoc, float BarWidthScale)
+	{
+		if (DriverSeatMesh) DriverSeatMesh->SetRelativeLocation(SeatLoc);
+		if (PassengerSeatMesh)
+		{
+			PassengerSeatMesh->SetVisibility(bHasPass);
+			PassengerSeatMesh->SetRelativeLocation(PassLoc);
+		}
+		if (SteeringControlMesh) SteeringControlMesh->SetRelativeLocation(SteerLoc);
+		if (DriverRoot) DriverRoot->SetRelativeLocation(DriverLoc);
+		if (HeadlightBarMesh)
+		{
+			HeadlightBarMesh->SetRelativeLocation(HeadLoc);
+			HeadlightBarMesh->SetRelativeScale3D(FVector(0.06f, BarWidthScale, 0.10f));
+		}
+		if (TaillightBarMesh)
+		{
+			TaillightBarMesh->SetRelativeLocation(TailLoc);
+			TaillightBarMesh->SetRelativeScale3D(FVector(0.06f, BarWidthScale, 0.10f));
+		}
+		if (HeadlightSpot) HeadlightSpot->SetRelativeLocation(HeadLoc + FVector(12.0f, 0.0f, 8.0f));
+	};
+
+	switch (VehicleKind)
+	{
+	case EHGVehicleKind::AutoRickshaw:
+		SetupSeatAndLights(FVector(36, 0, 56), FVector(-54, 0, 56), true, FVector(64, 0, 82), FVector(34, 0, 68), FVector(118, 0, 58), FVector(-118, 0, 58), 0.62f);
+		break;
+	case EHGVehicleKind::Bike:
+		SetupSeatAndLights(FVector(-16, 0, 74), FVector(-52, 0, 74), false, FVector(38, 0, 96), FVector(-12, 0, 82), FVector(92, 0, 80), FVector(-94, 0, 76), 0.22f);
+		break;
+	case EHGVehicleKind::Bus:
+		SetupSeatAndLights(FVector(310, 64, 102), FVector(80, 0, 102), true, FVector(342, 64, 128), FVector(310, 64, 114), FVector(388, 0, 92), FVector(-388, 0, 92), 1.35f);
+		break;
+	default: // SUV & PoliceCruiser (Indian right-hand drive +Y driver side)
+		SetupSeatAndLights(FVector(16, 32, 62), FVector(-64, 0, 62), true, FVector(46, 32, 86), FVector(16, 32, 74), FVector(168, 0, 66), FVector(-168, 0, 66), 0.92f);
+		break;
+	}
+
 	if (USkeletalMesh* LoadedSkel = LoadObject<USkeletalMesh>(nullptr, *AssetPath))
 	{
 		GetMesh()->SetSkeletalMesh(LoadedSkel);
-		// Lower Center of Mass & increase angular damping so blocky vehicles corner briskly without rolling/flipping
-		GetMesh()->SetCenterOfMass(FVector(0.0f, 0.0f, -35.0f));
-		GetMesh()->SetAngularDamping(2.8f);
-		GetMesh()->SetLinearDamping(0.15f);
+		GetMesh()->SetCenterOfMass(FVector::ZeroVector); // Prevent double-stacking with Chaos CenterOfMassOverride
+		GetMesh()->SetAngularDamping(5.2f);
+		GetMesh()->SetLinearDamping(0.28f);
 		FallbackBodyMesh->SetVisibility(false);
 	}
 	else
@@ -318,9 +534,15 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 		FallbackBodyMesh->SetVisibility(true);
 	}
 
-	// Configure Chaos Wheeled Vehicle Movement component with exact per-kind wheel radii & spring rates
+	// Configure Chaos Wheeled Vehicle Movement component with exact per-kind wheel radii & anti-roll tuning
 	if (UChaosWheeledVehicleMovementComponent* MoveComp = Cast<UChaosWheeledVehicleMovementComponent>(GetVehicleMovementComponent()))
 	{
+		MoveComp->SetRequiresControllerForInputs(false);
+		MoveComp->bReverseAsBrake = true;
+		MoveComp->SetSleeping(false);
+		MoveComp->bEnableCenterOfMassOverride = true;
+		MoveComp->CenterOfMassOverride = FVector(0.0f, 0.0f, 10.0f);
+		MoveComp->InertiaTensorScale = FVector(3.8f, 3.8f, 1.0f);
 		MoveComp->Mass = ChassisMass;
 		MoveComp->EngineSetup.MaxTorque = MaxTorque;
 		MoveComp->EngineSetup.MaxRPM = MaxRPM;
@@ -371,6 +593,12 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 		}
 		MoveComp->RecreatePhysicsState();
 	}
+
+	if (USkeletalMeshComponent* Skel = GetMesh())
+	{
+		Skel->SetPhysicsLinearVelocity(FVector::ZeroVector);
+		Skel->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+	}
 }
 
 FString AHGVehicleBase::GetVehicleDisplayName() const
@@ -406,6 +634,8 @@ bool AHGVehicleBase::TryEnterVehicle(AHGPlayerCharacter* Driver)
 	bIsTrafficAI = false;
 
 	CurrentDriver = Driver;
+	CachedDriverVisState = -1;
+	UpdateDriverAndLightVisuals();
 	Driver->OnEnteredVehicle(this);
 
 	if (AHGPlayerController* PC = Cast<AHGPlayerController>(Driver->GetController()))
@@ -435,6 +665,8 @@ void AHGVehicleBase::ExitVehicle()
 	AHGPlayerCharacter* Driver = CurrentDriver.Get();
 	CurrentDriver.Reset();
 	SetDriveInputs(0.0f, 0.0f, 1.0f, true);
+	CachedDriverVisState = -1;
+	UpdateDriverAndLightVisuals();
 
 	if (UGameInstance* GI = GetGameInstance())
 	{
@@ -444,8 +676,21 @@ void AHGVehicleBase::ExitVehicle()
 		}
 	}
 
-	const FVector ExitOffset = GetActorRightVector() * -190.0f + FVector(0.0f, 0.0f, 60.0f);
-	Driver->OnExitedVehicle(GetActorLocation() + ExitOffset);
+	const float ExitSideDist = (VehicleKind == EHGVehicleKind::Bus) ? 235.0f : 185.0f;
+	FVector ExitLoc = GetActorLocation() + GetActorRightVector() * ExitSideDist;
+	FHitResult GroundHit;
+	FCollisionQueryParams QP;
+	QP.AddIgnoredActor(this);
+	QP.AddIgnoredActor(Driver);
+	if (GetWorld() && GetWorld()->LineTraceSingleByChannel(GroundHit, ExitLoc + FVector(0, 0, 300.0f), ExitLoc - FVector(0, 0, 400.0f), ECC_WorldStatic, QP))
+	{
+		ExitLoc.Z = GroundHit.ImpactPoint.Z + 96.0f;
+	}
+	else
+	{
+		ExitLoc.Z = GetActorLocation().Z + 96.0f;
+	}
+	Driver->OnExitedVehicle(ExitLoc);
 
 	if (AHGPlayerController* PC = Cast<AHGPlayerController>(GetController()))
 	{
@@ -457,6 +702,11 @@ void AHGVehicleBase::SetDriveInputs(float Throttle, float Steering, float Brake,
 {
 	if (UChaosVehicleMovementComponent* MoveComp = GetVehicleMovementComponent())
 	{
+		MoveComp->SetRequiresControllerForInputs(false);
+		if (FMath::Abs(Throttle) > 0.02f)
+		{
+			MoveComp->SetSleeping(false);
+		}
 		MoveComp->SetThrottleInput(FMath::Clamp(Throttle, -1.0f, 1.0f));
 		MoveComp->SetSteeringInput(FMath::Clamp(Steering, -1.0f, 1.0f));
 		MoveComp->SetBrakeInput(FMath::Clamp(Brake, 0.0f, 1.0f));

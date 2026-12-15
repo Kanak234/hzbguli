@@ -104,10 +104,46 @@ void UHGCityDataSubsystem::LoadCityJson()
 		}
 	}
 
-	// 3. Parse road polylines for fast vector minimap rendering
+	// 2b. Parse OSM forests & rivers for minimap & district geography
+	if (const TArray<TSharedPtr<FJsonValue>>* ForestsArr = nullptr; Root->TryGetArrayField(TEXT("forests"), ForestsArr))
+	{
+		for (const TSharedPtr<FJsonValue>& Val : *ForestsArr)
+		{
+			const TSharedPtr<FJsonObject>& Obj = Val->AsObject();
+			if (!Obj.IsValid()) continue;
+			FHGWaterPolygon Poly;
+			Poly.Name = Obj->GetStringField(TEXT("name"));
+			const TArray<TSharedPtr<FJsonValue>>& Pts = Obj->GetArrayField(TEXT("polygon"));
+			for (const TSharedPtr<FJsonValue>& PtVal : Pts)
+			{
+				const TArray<TSharedPtr<FJsonValue>>& XY = PtVal->AsArray();
+				if (XY.Num() >= 2) Poly.Points.Add(FVector2D(XY[0]->AsNumber(), XY[1]->AsNumber()));
+			}
+			if (Poly.Points.Num() >= 3) ForestPolygons.Add(MoveTemp(Poly));
+		}
+	}
+	if (const TArray<TSharedPtr<FJsonValue>>* RiversArr = nullptr; Root->TryGetArrayField(TEXT("rivers"), RiversArr))
+	{
+		for (const TSharedPtr<FJsonValue>& Val : *RiversArr)
+		{
+			const TSharedPtr<FJsonObject>& Obj = Val->AsObject();
+			if (!Obj.IsValid()) continue;
+			const TArray<TSharedPtr<FJsonValue>>& Pts = Obj->GetArrayField(TEXT("points"));
+			TArray<FVector2D> Poly2D;
+			for (const TSharedPtr<FJsonValue>& PtVal : Pts)
+			{
+				const TArray<TSharedPtr<FJsonValue>>& XY = PtVal->AsArray();
+				if (XY.Num() >= 2) Poly2D.Add(FVector2D(XY[0]->AsNumber(), XY[1]->AsNumber()));
+			}
+			if (Poly2D.Num() >= 2) MinimapRivers.Add(MoveTemp(Poly2D));
+		}
+	}
+
+	// 3. Parse road polylines for fast culled vector minimap rendering
 	if (const TArray<TSharedPtr<FJsonValue>>* RoadsArr = nullptr; Root->TryGetArrayField(TEXT("roads"), RoadsArr))
 	{
 		MinimapRoads.Reserve(RoadsArr->Num());
+		MinimapRoadBounds.Reserve(RoadsArr->Num());
 		for (const TSharedPtr<FJsonValue>& Val : *RoadsArr)
 		{
 			const TSharedPtr<FJsonObject>& Obj = Val->AsObject();
@@ -115,17 +151,21 @@ void UHGCityDataSubsystem::LoadCityJson()
 			const TArray<TSharedPtr<FJsonValue>>& Pts = Obj->GetArrayField(TEXT("points"));
 			TArray<FVector2D> Poly2D;
 			Poly2D.Reserve(Pts.Num());
+			FBox2D Bounds(ForceInit);
 			for (const TSharedPtr<FJsonValue>& PtVal : Pts)
 			{
 				const TArray<TSharedPtr<FJsonValue>>& XYZ = PtVal->AsArray();
 				if (XYZ.Num() >= 2)
 				{
-					Poly2D.Add(FVector2D(XYZ[0]->AsNumber(), XYZ[1]->AsNumber()));
+					const FVector2D Pt(XYZ[0]->AsNumber(), XYZ[1]->AsNumber());
+					Poly2D.Add(Pt);
+					Bounds += Pt;
 				}
 			}
 			if (Poly2D.Num() >= 2)
 			{
 				MinimapRoads.Add(MoveTemp(Poly2D));
+				MinimapRoadBounds.Add(Bounds);
 			}
 		}
 	}
@@ -177,6 +217,16 @@ void UHGCityDataSubsystem::LoadCityJson()
 		}
 	}
 
+	// Build 512m spatial grid index for O(1) nearest-node lookups across 193k+ district nodes
+	constexpr double CellSizeCm = 51200.0;
+	for (int32 i = 0; i < RoadNodes.Num(); ++i)
+	{
+		if (RoadNodes[i].OutgoingEdgeIndices.Num() == 0) continue;
+		const int32 CX = FMath::FloorToInt(RoadNodes[i].Location.X / CellSizeCm);
+		const int32 CY = FMath::FloorToInt(RoadNodes[i].Location.Y / CellSizeCm);
+		RoadNodeGrid.FindOrAdd(FIntPoint(CX, CY)).Add(i);
+	}
+
 	bDataLoaded = true;
 	UE_LOG(LogHG, Log, TEXT("CityData loaded from %s: %d nodes, %d edges, %d landmarks, %d water polygons."),
 		*LoadedPath, RoadNodes.Num(), RoadEdges.Num(), Landmarks.Num(), WaterPolygons.Num());
@@ -220,8 +270,37 @@ FString UHGCityDataSubsystem::GetNearestDistrictName(const FVector& WorldLocatio
 
 int32 UHGCityDataSubsystem::FindNearestRoadNode(const FVector& WorldLocation) const
 {
+	constexpr double CellSizeCm = 51200.0;
+	const int32 CX = FMath::FloorToInt(WorldLocation.X / CellSizeCm);
+	const int32 CY = FMath::FloorToInt(WorldLocation.Y / CellSizeCm);
+
 	int32 BestIdx = INDEX_NONE;
 	double BestDistSq = TNumericLimits<double>::Max();
+
+	for (int32 Ring = 1; Ring <= 6 && BestIdx == INDEX_NONE; Ring += 2)
+	{
+		for (int32 dy = -Ring; dy <= Ring; ++dy)
+		{
+			for (int32 dx = -Ring; dx <= Ring; ++dx)
+			{
+				if (const TArray<int32>* Bucket = RoadNodeGrid.Find(FIntPoint(CX + dx, CY + dy)))
+				{
+					for (int32 Idx : *Bucket)
+					{
+						const double D = FVector::DistSquared2D(WorldLocation, RoadNodes[Idx].Location);
+						if (D < BestDistSq)
+						{
+							BestDistSq = D;
+							BestIdx = Idx;
+						}
+					}
+				}
+			}
+		}
+	}
+
+	if (BestIdx != INDEX_NONE) return BestIdx;
+
 	for (int32 i = 0; i < RoadNodes.Num(); ++i)
 	{
 		if (RoadNodes[i].OutgoingEdgeIndices.Num() == 0) continue;
@@ -255,18 +334,18 @@ bool UHGCityDataSubsystem::FindRoadPathAStar(int32 StartNodeIdx, int32 GoalNodeI
 		bool operator<(const FOpenEntry& Other) const { return FScore < Other.FScore; }
 	};
 
-	const int32 N = RoadNodes.Num();
-	TArray<float> GScore;
-	GScore.Init(TNumericLimits<float>::Max(), N);
-	TArray<int32> CameFrom;
-	CameFrom.Init(INDEX_NONE, N);
-	TArray<uint8> Closed;
-	Closed.Init(0, N);
+	TMap<int32, float> GScore;
+	TMap<int32, int32> CameFrom;
+	TSet<int32> Closed;
+	GScore.Reserve(2048);
+	CameFrom.Reserve(2048);
+	Closed.Reserve(2048);
 
 	const FVector GoalLoc = RoadNodes[GoalNodeIdx].Location;
-	GScore[StartNodeIdx] = 0.0f;
+	GScore.Add(StartNodeIdx, 0.0f);
 
 	TArray<FOpenEntry> Heap;
+	Heap.Reserve(2048);
 	Heap.HeapPush({StartNodeIdx, static_cast<float>(FVector::Dist2D(RoadNodes[StartNodeIdx].Location, GoalLoc))});
 
 	int32 Expansions = 0;
@@ -283,26 +362,29 @@ bool UHGCityDataSubsystem::FindRoadPathAStar(int32 StartNodeIdx, int32 GoalNodeI
 			while (Trace != INDEX_NONE)
 			{
 				OutNodePath.Add(Trace);
-				Trace = CameFrom[Trace];
+				const int32* Prev = CameFrom.Find(Trace);
+				Trace = Prev ? *Prev : INDEX_NONE;
 			}
 			Algo::Reverse(OutNodePath);
 			return true;
 		}
 
-		if (Closed[Current.NodeIdx]) continue;
-		Closed[Current.NodeIdx] = 1;
+		if (Closed.Contains(Current.NodeIdx)) continue;
+		Closed.Add(Current.NodeIdx);
 
+		const float CurrentG = GScore.FindRef(Current.NodeIdx);
 		for (int32 EdgeIdx : RoadNodes[Current.NodeIdx].OutgoingEdgeIndices)
 		{
 			const FHGRoadEdge& Edge = RoadEdges[EdgeIdx];
 			const int32 Neighbor = Edge.ToNodeIdx;
-			if (Closed[Neighbor]) continue;
+			if (Closed.Contains(Neighbor)) continue;
 
-			const float TentativeG = GScore[Current.NodeIdx] + Edge.LengthCm;
-			if (TentativeG < GScore[Neighbor])
+			const float TentativeG = CurrentG + Edge.LengthCm;
+			const float* ExistingG = GScore.Find(Neighbor);
+			if (!ExistingG || TentativeG < *ExistingG)
 			{
-				CameFrom[Neighbor] = Current.NodeIdx;
-				GScore[Neighbor] = TentativeG;
+				CameFrom.Add(Neighbor, Current.NodeIdx);
+				GScore.Add(Neighbor, TentativeG);
 				const float H = static_cast<float>(FVector::Dist2D(RoadNodes[Neighbor].Location, GoalLoc));
 				Heap.HeapPush({Neighbor, TentativeG + H});
 			}

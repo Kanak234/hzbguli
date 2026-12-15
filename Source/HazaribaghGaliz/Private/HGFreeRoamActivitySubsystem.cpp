@@ -57,13 +57,13 @@ void UHGFreeRoamActivitySubsystem::Tick(float DeltaTime)
 				const FHGLandmark& Drop = Lms[FMath::Rand() % Lms.Num()];
 				TargetWaypoint = Drop.Location;
 				TargetName = Drop.Name;
-				RemainingTimerSec = 150.0f;
+				RemainingTimerSec = 360.0f;
 				CurrentPrompt = FString::Printf(TEXT("Passenger boarded! Drop off at %s (%.0fs)"), *TargetName, RemainingTimerSec);
 			}
 		}
 		else
 		{
-			CompleteActivity(550, TEXT("Auto Fare Complete! +Rs 550"));
+			CompleteActivity(1200, TEXT("District Auto Fare Complete! +Rs 1200"));
 		}
 	}
 	else if (ActiveJob == EHGFreeRoamJobType::Delivery)
@@ -72,13 +72,14 @@ void UHGFreeRoamActivitySubsystem::Tick(float DeltaTime)
 		{
 			StageIndex = 1;
 			bool bFound = false;
-			TargetWaypoint = City->GetLandmarkLocation(TEXT("Hazaribagh Jheel"), bFound);
-			RemainingTimerSec = 120.0f;
-			CurrentPrompt = TEXT("Parcel picked up! Deliver to Hazaribagh Jheel stalls");
+			TargetWaypoint = City->GetLandmarkLocation(TEXT("Sindur Highway Chowk"), bFound);
+			if (!bFound) TargetWaypoint = City->GetLandmarkLocation(TEXT("Hazaribagh Jheel"), bFound);
+			RemainingTimerSec = 300.0f;
+			CurrentPrompt = TEXT("Cargo loaded! Deliver to Sindur Highway Chowk");
 		}
 		else
 		{
-			CompleteActivity(700, TEXT("Bara Bazar Delivery Complete! +Rs 700"));
+			CompleteActivity(1500, TEXT("Bara Bazar-Sindur Delivery Complete! +Rs 1500"));
 		}
 	}
 	else if (ActiveJob == EHGFreeRoamJobType::Race)
@@ -137,6 +138,8 @@ void UHGFreeRoamActivitySubsystem::StartStreetRace()
 	RaceCheckpoints = {
 		TEXT("Jhanda Chowk"),
 		TEXT("Hazaribagh Jheel"),
+		TEXT("Sindur Highway Chowk"),
+		TEXT("Ichak Bazar"),
 		TEXT("Canary Hill"),
 		TEXT("Hazaribagh Bus Stand")
 	};
@@ -147,8 +150,8 @@ void UHGFreeRoamActivitySubsystem::StartStreetRace()
 	ActiveJob = EHGFreeRoamJobType::Race;
 	StageIndex = 0;
 	TargetName = RaceCheckpoints[0];
-	RemainingTimerSec = 240.0f;
-	CurrentPrompt = TEXT("Hazaribagh Street Race (1/4): Sprint to Jhanda Chowk!");
+	RemainingTimerSec = 600.0f;
+	CurrentPrompt = TEXT("Hazaribagh Jila Rally (1/6): Sprint to Jhanda Chowk!");
 }
 
 void UHGFreeRoamActivitySubsystem::CancelActiveActivity()

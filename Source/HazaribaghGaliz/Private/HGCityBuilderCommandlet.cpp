@@ -18,12 +18,20 @@
 #include "IImageWrapperModule.h"
 #include "LidarPointCloud.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialExpressionAbs.h"
+#include "Materials/MaterialExpressionAdd.h"
+#include "Materials/MaterialExpressionAppendVector.h"
 #include "Materials/MaterialExpressionCollectionParameter.h"
+#include "Materials/MaterialExpressionComponentMask.h"
 #include "Materials/MaterialExpressionConstant.h"
 #include "Materials/MaterialExpressionConstant3Vector.h"
+#include "Materials/MaterialExpressionFrac.h"
+#include "Materials/MaterialExpressionLinearInterpolate.h"
 #include "Materials/MaterialExpressionMultiply.h"
 #include "Materials/MaterialExpressionTextureSample.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
+#include "Materials/MaterialExpressionVertexNormalWS.h"
+#include "Materials/MaterialExpressionWorldPosition.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "MeshAttributes.h"
 #include "MeshDescription.h"
@@ -133,7 +141,7 @@ namespace HGCityBuilderImpl
 	 * Decodes a 16x16 PNG on disk and saves it as an uncompressed nearest-neighbor UTexture2D
 	 * (no mipmaps, no DXT compression blur) so voxel surfaces look crisp pixel-by-pixel.
 	 */
-	static UTexture2D* CreatePixelTextureFromPng(const FString& PackagePath, const FString& AssetName, const FString& PngFilePath)
+	static UTexture2D* CreatePixelTextureFromPng(const FString& PackagePath, const FString& AssetName, const FString& PngFilePath, bool bWrapUV = false)
 	{
 		TArray<uint8> PngBytes;
 		if (!FFileHelper::LoadFileToArray(PngBytes, *PngFilePath))
@@ -173,8 +181,8 @@ namespace HGCityBuilderImpl
 		Tex->CompressionNone = true;
 		Tex->CompressionSettings = TC_Default;
 		Tex->NeverStream = true;
-		Tex->AddressX = TA_Clamp;
-		Tex->AddressY = TA_Clamp;
+		Tex->AddressX = bWrapUV ? TA_Wrap : TA_Clamp;
+		Tex->AddressY = bWrapUV ? TA_Wrap : TA_Clamp;
 		Tex->UpdateResource();
 		Tex->PostEditChange();
 
@@ -216,7 +224,7 @@ namespace HGCityBuilderImpl
 	 */
 	static UMaterial* CreateVoxelBlockMaterial(const FString& PackagePath, const FString& AssetName, UTexture2D* Tex,
 		float Roughness, UMaterialParameterCollection* MPC, const FGuid& NightGlowGuid,
-		const FLinearColor& NightEmitTint, float NightEmitStrength)
+		const FLinearColor& NightEmitTint, float NightEmitStrength, float DayAmbientLift = 0.0f)
 	{
 		const FString PkgName = PackagePath / AssetName;
 		UPackage* Pkg = CreatePackage(*PkgName);
@@ -239,14 +247,19 @@ namespace HGCityBuilderImpl
 		Mat->GetExpressionCollection().AddExpression(RoughExpr);
 		Mat->GetEditorOnlyData()->Roughness.Expression = RoughExpr;
 
-		if (NightEmitStrength > 0.0f && MPC)
+		UMaterialExpressionCollectionParameter* NightExpr = nullptr;
+		if (MPC && (NightEmitStrength > 0.0f || DayAmbientLift > 0.0f))
 		{
-			UMaterialExpressionCollectionParameter* NightExpr = NewObject<UMaterialExpressionCollectionParameter>(Mat);
+			NightExpr = NewObject<UMaterialExpressionCollectionParameter>(Mat);
 			NightExpr->Collection = MPC;
 			NightExpr->ParameterName = TEXT("NightGlow");
 			NightExpr->ParameterId = NightGlowGuid;
 			Mat->GetExpressionCollection().AddExpression(NightExpr);
+		}
 
+		UMaterialExpression* NightEmitExpr = nullptr;
+		if (NightEmitStrength > 0.0f && NightExpr)
+		{
 			UMaterialExpressionConstant3Vector* TintExpr = NewObject<UMaterialExpressionConstant3Vector>(Mat);
 			TintExpr->Constant = NightEmitTint * NightEmitStrength;
 			Mat->GetExpressionCollection().AddExpression(TintExpr);
@@ -255,11 +268,207 @@ namespace HGCityBuilderImpl
 			MulNight->A.Expression = TintExpr;
 			MulNight->B.Expression = NightExpr;
 			Mat->GetExpressionCollection().AddExpression(MulNight);
+			NightEmitExpr = MulNight;
+		}
 
-			Mat->GetEditorOnlyData()->EmissiveColor.Expression = MulNight;
+		UMaterialExpression* AmbientExpr = nullptr;
+		if (DayAmbientLift > 0.0f && NightExpr)
+		{
+			// Subtle sky-bounce indirect fill so shaded building walls always show crisp colour & texture
+			UMaterialExpressionLinearInterpolate* AmbientScaleLerp = NewObject<UMaterialExpressionLinearInterpolate>(Mat);
+			AmbientScaleLerp->ConstA = DayAmbientLift;
+			AmbientScaleLerp->ConstB = 0.025f;
+			AmbientScaleLerp->Alpha.Expression = NightExpr;
+			Mat->GetExpressionCollection().AddExpression(AmbientScaleLerp);
+
+			UMaterialExpressionMultiply* MulAmbient = NewObject<UMaterialExpressionMultiply>(Mat);
+			MulAmbient->A.Expression = TexExpr;
+			MulAmbient->B.Expression = AmbientScaleLerp;
+			Mat->GetExpressionCollection().AddExpression(MulAmbient);
+			AmbientExpr = MulAmbient;
+		}
+
+		if (NightEmitExpr && AmbientExpr)
+		{
+			UMaterialExpressionAdd* SumEmit = NewObject<UMaterialExpressionAdd>(Mat);
+			SumEmit->A.Expression = AmbientExpr;
+			SumEmit->B.Expression = NightEmitExpr;
+			Mat->GetExpressionCollection().AddExpression(SumEmit);
+			Mat->GetEditorOnlyData()->EmissiveColor.Expression = SumEmit;
+		}
+		else if (NightEmitExpr)
+		{
+			Mat->GetEditorOnlyData()->EmissiveColor.Expression = NightEmitExpr;
+		}
+		else if (AmbientExpr)
+		{
+			Mat->GetEditorOnlyData()->EmissiveColor.Expression = AmbientExpr;
 		}
 
 		// Essential for HISM rendering in packaged Shipping builds
+		Mat->bUsedWithInstancedStaticMeshes = true;
+		Mat->PreEditChange(nullptr);
+		Mat->PostEditChange();
+		SavePackageToDisk(Pkg, Mat);
+		return Mat;
+	}
+
+	/**
+	 * Creates a Far-LOD architectural wall material keeping the building's true brick/plaster texture
+	 * while projecting a repeating 2.5m x 3.0m pixel window grid on vertical walls (and glowing at night).
+	 */
+	static UMaterial* CreateVoxelMacroWallMaterial(const FString& PackagePath, const FString& AssetName,
+		UTexture2D* WallTex, UTexture2D* WindowMaskTex, float Roughness,
+		UMaterialParameterCollection* MPC, const FGuid& NightGlowGuid)
+	{
+		const FString PkgName = PackagePath / AssetName;
+		UPackage* Pkg = CreatePackage(*PkgName);
+		Pkg->FullyLoad();
+		UMaterial* Mat = FindObject<UMaterial>(Pkg, *AssetName);
+		if (!Mat)
+		{
+			Mat = NewObject<UMaterial>(Pkg, *AssetName, RF_Public | RF_Standalone);
+		}
+		Mat->GetExpressionCollection().Empty();
+
+		UMaterialExpressionTextureSample* WallExpr = NewObject<UMaterialExpressionTextureSample>(Mat);
+		WallExpr->Texture = WallTex;
+		WallExpr->SamplerType = SAMPLERTYPE_Color;
+		Mat->GetExpressionCollection().AddExpression(WallExpr);
+
+		UMaterialExpressionWorldPosition* WP = NewObject<UMaterialExpressionWorldPosition>(Mat);
+		Mat->GetExpressionCollection().AddExpression(WP);
+
+		UMaterialExpressionComponentMask* MaskX = NewObject<UMaterialExpressionComponentMask>(Mat);
+		MaskX->R = 1; MaskX->G = 0; MaskX->B = 0; MaskX->A = 0;
+		MaskX->Input.Expression = WP;
+		Mat->GetExpressionCollection().AddExpression(MaskX);
+
+		UMaterialExpressionComponentMask* MaskY = NewObject<UMaterialExpressionComponentMask>(Mat);
+		MaskY->R = 0; MaskY->G = 1; MaskY->B = 0; MaskY->A = 0;
+		MaskY->Input.Expression = WP;
+		Mat->GetExpressionCollection().AddExpression(MaskY);
+
+		UMaterialExpressionAdd* SumXY = NewObject<UMaterialExpressionAdd>(Mat);
+		SumXY->A.Expression = MaskX;
+		SumXY->B.Expression = MaskY;
+		Mat->GetExpressionCollection().AddExpression(SumXY);
+
+		UMaterialExpressionConstant* ScaleU = NewObject<UMaterialExpressionConstant>(Mat);
+		ScaleU->R = 0.004f; // 1 tile per 2.5m horizontal wall span
+		Mat->GetExpressionCollection().AddExpression(ScaleU);
+
+		UMaterialExpressionMultiply* WinU = NewObject<UMaterialExpressionMultiply>(Mat);
+		WinU->A.Expression = SumXY;
+		WinU->B.Expression = ScaleU;
+		Mat->GetExpressionCollection().AddExpression(WinU);
+
+		UMaterialExpressionComponentMask* MaskZ = NewObject<UMaterialExpressionComponentMask>(Mat);
+		MaskZ->R = 0; MaskZ->G = 0; MaskZ->B = 1; MaskZ->A = 0;
+		MaskZ->Input.Expression = WP;
+		Mat->GetExpressionCollection().AddExpression(MaskZ);
+
+		UMaterialExpressionConstant* ScaleV = NewObject<UMaterialExpressionConstant>(Mat);
+		ScaleV->R = -0.0033333f; // 1 floor per 3.0m vertical height
+		Mat->GetExpressionCollection().AddExpression(ScaleV);
+
+		UMaterialExpressionMultiply* WinV = NewObject<UMaterialExpressionMultiply>(Mat);
+		WinV->A.Expression = MaskZ;
+		WinV->B.Expression = ScaleV;
+		Mat->GetExpressionCollection().AddExpression(WinV);
+
+		UMaterialExpressionAppendVector* AppendUV = NewObject<UMaterialExpressionAppendVector>(Mat);
+		AppendUV->A.Expression = WinU;
+		AppendUV->B.Expression = WinV;
+		Mat->GetExpressionCollection().AddExpression(AppendUV);
+
+		UMaterialExpressionFrac* FracUV = NewObject<UMaterialExpressionFrac>(Mat);
+		FracUV->Input.Expression = AppendUV;
+		Mat->GetExpressionCollection().AddExpression(FracUV);
+
+		UMaterialExpressionTextureSample* MaskExpr = NewObject<UMaterialExpressionTextureSample>(Mat);
+		MaskExpr->Texture = WindowMaskTex;
+		MaskExpr->SamplerType = SAMPLERTYPE_Color;
+		MaskExpr->Coordinates.Expression = FracUV;
+		Mat->GetExpressionCollection().AddExpression(MaskExpr);
+
+		// Suppress windows on flat roof tops (vertical faces only: |Normal.Z| ~ 0)
+		UMaterialExpressionVertexNormalWS* VNorm = NewObject<UMaterialExpressionVertexNormalWS>(Mat);
+		Mat->GetExpressionCollection().AddExpression(VNorm);
+
+		UMaterialExpressionComponentMask* NormZ = NewObject<UMaterialExpressionComponentMask>(Mat);
+		NormZ->R = 0; NormZ->G = 0; NormZ->B = 1; NormZ->A = 0;
+		NormZ->Input.Expression = VNorm;
+		Mat->GetExpressionCollection().AddExpression(NormZ);
+
+		UMaterialExpressionAbs* AbsNormZ = NewObject<UMaterialExpressionAbs>(Mat);
+		AbsNormZ->Input.Expression = NormZ;
+		Mat->GetExpressionCollection().AddExpression(AbsNormZ);
+
+		UMaterialExpressionLinearInterpolate* VerticalWallMask = NewObject<UMaterialExpressionLinearInterpolate>(Mat);
+		VerticalWallMask->ConstA = 1.0f;
+		VerticalWallMask->ConstB = 0.0f;
+		VerticalWallMask->Alpha.Expression = AbsNormZ;
+		Mat->GetExpressionCollection().AddExpression(VerticalWallMask);
+
+		UMaterialExpressionMultiply* FinalWinAlpha = NewObject<UMaterialExpressionMultiply>(Mat);
+		FinalWinAlpha->A.Expression = MaskExpr;
+		FinalWinAlpha->A.OutputIndex = 4; // Texture Alpha channel
+		FinalWinAlpha->B.Expression = VerticalWallMask;
+		Mat->GetExpressionCollection().AddExpression(FinalWinAlpha);
+
+		UMaterialExpressionLinearInterpolate* BaseLerp = NewObject<UMaterialExpressionLinearInterpolate>(Mat);
+		BaseLerp->A.Expression = WallExpr;
+		BaseLerp->B.Expression = MaskExpr;
+		BaseLerp->Alpha.Expression = FinalWinAlpha;
+		Mat->GetExpressionCollection().AddExpression(BaseLerp);
+		Mat->GetEditorOnlyData()->BaseColor.Expression = BaseLerp;
+
+		UMaterialExpressionConstant* RoughExpr = NewObject<UMaterialExpressionConstant>(Mat);
+		RoughExpr->R = Roughness;
+		Mat->GetExpressionCollection().AddExpression(RoughExpr);
+		Mat->GetEditorOnlyData()->Roughness.Expression = RoughExpr;
+
+		if (MPC)
+		{
+			UMaterialExpressionCollectionParameter* NightExpr = NewObject<UMaterialExpressionCollectionParameter>(Mat);
+			NightExpr->Collection = MPC;
+			NightExpr->ParameterName = TEXT("NightGlow");
+			NightExpr->ParameterId = NightGlowGuid;
+			Mat->GetExpressionCollection().AddExpression(NightExpr);
+
+			UMaterialExpressionLinearInterpolate* AmbientScaleLerp = NewObject<UMaterialExpressionLinearInterpolate>(Mat);
+			AmbientScaleLerp->ConstA = 1.65f;
+			AmbientScaleLerp->ConstB = 0.03f;
+			AmbientScaleLerp->Alpha.Expression = NightExpr;
+			Mat->GetExpressionCollection().AddExpression(AmbientScaleLerp);
+
+			UMaterialExpressionMultiply* MulAmbient = NewObject<UMaterialExpressionMultiply>(Mat);
+			MulAmbient->A.Expression = BaseLerp;
+			MulAmbient->B.Expression = AmbientScaleLerp;
+			Mat->GetExpressionCollection().AddExpression(MulAmbient);
+
+			UMaterialExpressionConstant3Vector* WinGlowTint = NewObject<UMaterialExpressionConstant3Vector>(Mat);
+			WinGlowTint->Constant = FLinearColor(1.0f, 0.78f, 0.34f) * 6.5f;
+			Mat->GetExpressionCollection().AddExpression(WinGlowTint);
+
+			UMaterialExpressionMultiply* WinGlowNight = NewObject<UMaterialExpressionMultiply>(Mat);
+			WinGlowNight->A.Expression = WinGlowTint;
+			WinGlowNight->B.Expression = NightExpr;
+			Mat->GetExpressionCollection().AddExpression(WinGlowNight);
+
+			UMaterialExpressionMultiply* WinGlowMasked = NewObject<UMaterialExpressionMultiply>(Mat);
+			WinGlowMasked->A.Expression = WinGlowNight;
+			WinGlowMasked->B.Expression = FinalWinAlpha;
+			Mat->GetExpressionCollection().AddExpression(WinGlowMasked);
+
+			UMaterialExpressionAdd* SumEmit = NewObject<UMaterialExpressionAdd>(Mat);
+			SumEmit->A.Expression = MulAmbient;
+			SumEmit->B.Expression = WinGlowMasked;
+			Mat->GetExpressionCollection().AddExpression(SumEmit);
+			Mat->GetEditorOnlyData()->EmissiveColor.Expression = SumEmit;
+		}
+
 		Mat->bUsedWithInstancedStaticMeshes = true;
 		Mat->PreEditChange(nullptr);
 		Mat->PostEditChange();
@@ -331,6 +540,9 @@ int32 UHGCityBuilderCommandlet::Main(const FString& Params)
 	FGuid NightGlowGuid;
 	UMaterialParameterCollection* MPC = HGCityBuilderImpl::CreateOrUpdateVoxelMPC(VoxelMeshRoot, NightGlowGuid);
 
+	UTexture2D* MacroWindowMaskTex = HGCityBuilderImpl::CreatePixelTextureFromPng(
+		VoxelTexRoot, TEXT("T_Voxel_MacroWindowMask"), SrcTexDir / TEXT("T_Voxel_MacroWindowMask.png"), true);
+
 	// 2. Import all 24 original 16x16 pixel-art textures & generate HISM-compatible PBR materials
 	for (int32 i = 0; i < HGVoxelInfo::BlockCount; ++i)
 	{
@@ -340,35 +552,51 @@ int32 UHGCityBuilderCommandlet::Main(const FString& Params)
 		UTexture2D* Tex = HGCityBuilderImpl::CreatePixelTextureFromPng(VoxelTexRoot, FString::Printf(TEXT("T_Voxel_%s"), *Suffix), PngPath);
 		if (!Tex) continue;
 
-		float Roughness = 0.88f;
+		float Roughness = 0.86f;
 		FLinearColor NightTint = FLinearColor::Black;
 		float NightStrength = 0.0f;
+		float DayAmbientLift = 0.55f;
 
-		if (Block == EHGVoxelBlock::Water)
+		if (Block == EHGVoxelBlock::Asphalt)
 		{
-			Roughness = 0.14f;
+			Roughness = 0.44f; // Subtle realistic sheen under streetlights & sunlit glints
+		}
+		else if (Block == EHGVoxelBlock::Water)
+		{
+			Roughness = 0.10f;
+			DayAmbientLift = 0.20f;
 		}
 		else if (Block == EHGVoxelBlock::GlassWindow)
 		{
-			Roughness = 0.25f;
-			NightTint = FLinearColor(1.0f, 0.78f, 0.34f); // Cozy indoor amber glow at night
-			NightStrength = 3.4f;
+			Roughness = 0.22f;
+			NightTint = FLinearColor(1.0f, 0.78f, 0.34f); // Warm sunlit interior glow at night
+			NightStrength = 12.0f;
 		}
 		else if (Block == EHGVoxelBlock::StreetlightLamp)
 		{
-			Roughness = 0.20f;
-			NightTint = FLinearColor(1.0f, 0.88f, 0.48f); // Bright streetlamp glow at night
-			NightStrength = 8.0f;
+			Roughness = 0.18f;
+			NightTint = FLinearColor(1.0f, 0.88f, 0.46f); // Vivid sodium/amber streetlamp glow
+			NightStrength = 28.0f;
 		}
 		else if (Block == EHGVoxelBlock::Signboard)
 		{
-			Roughness = 0.45f;
-			NightTint = FLinearColor(0.95f, 0.72f, 0.30f); // Illuminated bazaar sign glow
-			NightStrength = 1.6f;
+			Roughness = 0.42f;
+			NightTint = FLinearColor(0.98f, 0.72f, 0.28f); // Glowing bazaar shopfront signage
+			NightStrength = 4.2f;
+			DayAmbientLift = 1.85f;
 		}
 		else if (Block == EHGVoxelBlock::ShopShutter)
 		{
-			Roughness = 0.48f;
+			Roughness = 0.46f;
+			DayAmbientLift = 1.85f;
+		}
+		else if (Block == EHGVoxelBlock::Brick ||
+			(Block >= EHGVoxelBlock::PlasterCream && Block <= EHGVoxelBlock::PlasterWhite) ||
+			Block == EHGVoxelBlock::RoofSlab || Block == EHGVoxelBlock::WoodDoor ||
+			Block == EHGVoxelBlock::Concrete || Block == EHGVoxelBlock::FootpathStone ||
+			Block == EHGVoxelBlock::TreeLog || Block == EHGVoxelBlock::AwningStriped)
+		{
+			DayAmbientLift = 1.85f;
 		}
 
 		HGCityBuilderImpl::CreateVoxelBlockMaterial(
@@ -379,7 +607,22 @@ int32 UHGCityBuilderCommandlet::Main(const FString& Params)
 			MPC,
 			NightGlowGuid,
 			NightTint,
-			NightStrength);
+			NightStrength,
+			DayAmbientLift);
+
+		const bool bMacroWall = (Block == EHGVoxelBlock::Brick ||
+			(Block >= EHGVoxelBlock::PlasterCream && Block <= EHGVoxelBlock::PlasterWhite));
+		if (bMacroWall && MacroWindowMaskTex)
+		{
+			HGCityBuilderImpl::CreateVoxelMacroWallMaterial(
+				VoxelMatRoot,
+				FString::Printf(TEXT("MV_Macro_%s"), *Suffix),
+				Tex,
+				MacroWindowMaskTex,
+				Roughness,
+				MPC,
+				NightGlowGuid);
+		}
 	}
 
 	// Bright white matte block material for blocky sky clouds + tintable character cube material
@@ -467,19 +710,48 @@ int32 UHGCityBuilderCommandlet::Main(const FString& Params)
 					Skel->SetPhysicsAsset(PhysAsset);
 				}
 
-				// Prevent wheel bodies from generating solid box contacts against the road (Chaos wheels use ray/sphere suspension)
+				// Clean PhysicsAsset: ONLY Chassis gets one flat-bottom FKBoxElem well above ground; Root & Wheel_* are kinematic/no-collision
 				if (PhysAsset)
 				{
+					FVector BoxCenter(0.0f, 0.0f, 80.0f);
+					FVector BoxSize(190.0f, 120.0f, 80.0f);
+					const FString NameStr(VN);
+					if (NameStr.Contains(TEXT("Bike")))
+					{
+						BoxCenter = FVector(0.0f, 0.0f, 75.0f);
+						BoxSize = FVector(145.0f, 70.0f, 56.0f);
+					}
+					else if (NameStr.Contains(TEXT("SUV")) || NameStr.Contains(TEXT("Police")))
+					{
+						BoxCenter = FVector(0.0f, 0.0f, 96.0f);
+						BoxSize = FVector(360.0f, 165.0f, 90.0f);
+					}
+					else if (NameStr.Contains(TEXT("Bus")))
+					{
+						BoxCenter = FVector(0.0f, 0.0f, 150.0f);
+						BoxSize = FVector(760.0f, 210.0f, 160.0f);
+					}
+
 					const int32 NumBodies = PhysAsset->SkeletalBodySetups.Num();
 					for (int32 a = 0; a < NumBodies; ++a)
 					{
 						if (USkeletalBodySetup* BS = PhysAsset->SkeletalBodySetups[a])
 						{
-							if (BS->BoneName.ToString().StartsWith(TEXT("Wheel_")))
+							const FString BName = BS->BoneName.ToString();
+							if (BName.StartsWith(TEXT("Wheel_")) || BName.Equals(TEXT("Root"), ESearchCase::IgnoreCase))
 							{
 								BS->PhysicsType = PhysType_Kinematic;
 								BS->AggGeom.EmptyElements();
 								BS->CollisionReponse = EBodyCollisionResponse::BodyCollision_Disabled;
+							}
+							else if (BName.Equals(TEXT("Chassis"), ESearchCase::IgnoreCase))
+							{
+								BS->PhysicsType = PhysType_Simulated;
+								BS->CollisionReponse = EBodyCollisionResponse::BodyCollision_Enabled;
+								BS->AggGeom.EmptyElements();
+								FKBoxElem ChassisBox(BoxSize.X, BoxSize.Y, BoxSize.Z);
+								ChassisBox.Center = BoxCenter;
+								BS->AggGeom.BoxElems.Add(ChassisBox);
 							}
 						}
 						for (int32 b = a + 1; b < NumBodies; ++b)
