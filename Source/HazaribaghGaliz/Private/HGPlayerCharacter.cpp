@@ -52,6 +52,15 @@ AHGPlayerCharacter::AHGPlayerCharacter()
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
 
+	// v1.1 NEW: FPP eye camera just in front of the voxel head (head block centre is Z+49 on the capsule).
+	// Uses control rotation directly so mouse look = head look. Inactive until [V] switches to FPP.
+	FirstPersonCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FirstPersonCamera"));
+	FirstPersonCamera->SetupAttachment(RootComponent);
+	FirstPersonCamera->SetRelativeLocation(FVector(18.0f, 0.0f, 54.0f));
+	FirstPersonCamera->bUsePawnControlRotation = true;
+	FirstPersonCamera->SetFieldOfView(92.0f);
+	FirstPersonCamera->SetAutoActivate(false);
+
 	BuildCharacterMeshRig();
 }
 
@@ -110,6 +119,13 @@ void AHGPlayerCharacter::BuildCharacterMeshRig()
 	LeftShoeMesh  = MakeBlock(TEXT("PlayerLeftShoe"),  LeftLegPivot,  FVector(3.0f,   0.0f, -59.0f), FVector(0.28f, 0.21f, 0.10f));
 	RightShoeMesh = MakeBlock(TEXT("PlayerRightShoe"), RightLegPivot, FVector(3.0f,   0.0f, -59.0f), FVector(0.28f, 0.21f, 0.10f));
 
+	EmpBeamMesh = MakeBlock(TEXT("EmpBeamMesh"), RootComponent, FVector::ZeroVector, FVector(0.01f));
+	EmpBeamMesh->SetUsingAbsoluteLocation(true);
+	EmpBeamMesh->SetUsingAbsoluteRotation(true);
+	EmpBeamMesh->SetUsingAbsoluteScale(true);
+	EmpBeamMesh->SetCastShadow(false);
+	EmpBeamMesh->SetVisibility(false);
+
 	MuzzleFlashLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("BijliMuzzleFlash"));
 	MuzzleFlashLight->SetupAttachment(RightArmPivot);
 	MuzzleFlashLight->SetRelativeLocation(FVector(52.0f, 0.0f, -40.0f));
@@ -166,6 +182,15 @@ void AHGPlayerCharacter::BeginPlay()
 	TintVoxelLimb(FaceNoseMesh,    FLinearColor(0.68f, 0.46f, 0.31f));
 	TintVoxelLimb(FaceMouthMesh,   FLinearColor(0.48f, 0.22f, 0.18f));
 	TintVoxelLimb(StunnerPropMesh, FLinearColor(0.10f, 0.12f, 0.15f));
+	// EMP beam: unlit neon cyan if the commandlet generated it, else a bright tinted block
+	if (UMaterialInterface* Neon = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Voxel/Materials/MV_NeonCyan.MV_NeonCyan")))
+	{
+		EmpBeamMesh->SetMaterial(0, Neon);
+	}
+	else
+	{
+		TintVoxelLimb(EmpBeamMesh, FLinearColor(0.3f, 0.95f, 1.0f));
+	}
 
 	if (UHGGameInstance* GI = Cast<UHGGameInstance>(GetGameInstance()))
 	{
@@ -184,6 +209,7 @@ void AHGPlayerCharacter::Tick(float DeltaTime)
 	{
 		MuzzleFlashTimer -= DeltaTime;
 		if (MuzzleFlashLight) MuzzleFlashLight->SetIntensity(MuzzleFlashTimer > 0.0f ? 2800.0f : 0.0f);
+		if (MuzzleFlashTimer <= 0.0f && EmpBeamMesh) EmpBeamMesh->SetVisibility(false);
 	}
 
 	// Blocky walk/run swing animation for arms and legs around shoulder/hip pivots
@@ -245,7 +271,32 @@ void AHGPlayerCharacter::SetSprinting(bool bSprint)
 
 void AHGPlayerCharacter::ToggleWeapon()
 {
+	// Draw <-> holster. Holstered: gun prop hidden (see Tick), LMB = punch, no gunshot noise for witnesses.
 	bUseBijliStunner = !bUseBijliStunner;
+}
+
+UCameraComponent* AHGPlayerCharacter::GetActiveViewCamera() const
+{
+	return (bFirstPersonView && FirstPersonCamera) ? FirstPersonCamera.Get() : FollowCamera.Get();
+}
+
+void AHGPlayerCharacter::SetFirstPersonView(bool bFirstPerson)
+{
+	bFirstPersonView = bFirstPerson;
+	if (FollowCamera) FollowCamera->SetActive(!bFirstPerson);
+	if (FirstPersonCamera) FirstPersonCamera->SetActive(bFirstPerson);
+
+	// FPP: body faces where you look (classic FPS). TPP: body turns toward movement (GTA style).
+	bUseControllerRotationYaw = bFirstPerson;
+	GetCharacterMovement()->bOrientRotationToMovement = !bFirstPerson;
+
+	// Hide our own head/face blocks in FPP so the camera never renders the inside of the head cube.
+	UStaticMeshComponent* HeadParts[] = { HeadMesh, HairCapMesh, FaceEyeWhiteL, FaceEyeWhiteR, FacePupilL, FacePupilR,
+		FaceBrowL, FaceBrowR, FaceNoseMesh, FaceMouthMesh };
+	for (UStaticMeshComponent* Part : HeadParts)
+	{
+		if (Part) Part->SetVisibility(!bFirstPerson);
+	}
 }
 
 void AHGPlayerCharacter::PerformPrimaryAttack()
@@ -258,8 +309,10 @@ void AHGPlayerCharacter::PerformPrimaryAttack()
 	if (Now - LastAttackTime < Cooldown) return;
 	LastAttackTime = Now;
 
-	const FVector Start = FollowCamera ? FollowCamera->GetComponentLocation() : GetActorLocation() + FVector(0, 0, 50);
-	const FVector Dir = FollowCamera ? FollowCamera->GetForwardVector() : GetActorForwardVector();
+	// v1.1: aim from whichever camera is live (TPP or FPP) so shots go where the crosshair is.
+	const UCameraComponent* AimCam = GetActiveViewCamera();
+	const FVector Start = AimCam ? AimCam->GetComponentLocation() : GetActorLocation() + FVector(0, 0, 50);
+	const FVector Dir = AimCam ? AimCam->GetForwardVector() : GetActorForwardVector();
 	const float Range = bUseBijliStunner ? 3600.0f : 230.0f;
 	const FVector End = Start + Dir * Range;
 
@@ -272,7 +325,14 @@ void AHGPlayerCharacter::PerformPrimaryAttack()
 	{
 		const FVector Muzzle = GetActorLocation() + GetActorForwardVector() * 45.0f + FVector(0, 0, 22.0f);
 		const FVector VisualEnd = bHit ? Hit.ImpactPoint : End;
-		DrawDebugLine(World, Muzzle, VisualEnd, FColor(70, 210, 255), false, 0.14f, 0, 3.0f);
+		// v1.1: visible-in-Shipping beam (stretched cube from muzzle to impact, 4 cm thick, 0.14 s)
+		if (EmpBeamMesh)
+		{
+			const FVector Seg = VisualEnd - Muzzle;
+			EmpBeamMesh->SetWorldLocationAndRotation(Muzzle + Seg * 0.5f, Seg.Rotation());
+			EmpBeamMesh->SetWorldScale3D(FVector(Seg.Size() / 100.0f, 0.04f, 0.04f));
+			EmpBeamMesh->SetVisibility(true);
+		}
 		MuzzleFlashTimer = 0.14f;
 		if (MuzzleFlashLight) MuzzleFlashLight->SetIntensity(3200.0f);
 
@@ -330,8 +390,31 @@ void AHGPlayerCharacter::TryInteractOrTalk()
 
 	AHGPedestrianNPC* BestNPC = nullptr;
 	float BestDistSq = 600.0f * 600.0f;
+
+	// v1.1: if the current story step is "talk to X", X wins whenever he's within 9 m — before, the
+	// nearest random pedestrian got the conversation and the mission silently didn't advance.
+	FString StoryTalkTarget;
+	if (UHGStorySubsystem* StoryForTalk = World->GetSubsystem<UHGStorySubsystem>())
+	{
+		StoryTalkTarget = StoryForTalk->GetCurrentTalkTargetId();
+	}
+	if (!StoryTalkTarget.IsEmpty())
+	{
+		for (AActor* A : Peds)
+		{
+			AHGPedestrianNPC* Ped = Cast<AHGPedestrianNPC>(A);
+			if (Ped && !Ped->IsStunned() && Ped->GetNpcId().Equals(StoryTalkTarget, ESearchCase::IgnoreCase) &&
+				FVector::DistSquared(GetActorLocation(), Ped->GetActorLocation()) < 900.0f * 900.0f)
+			{
+				BestNPC = Ped;
+				break;
+			}
+		}
+	}
+
 	for (AActor* A : Peds)
 	{
+		if (BestNPC) break;
 		AHGPedestrianNPC* Ped = Cast<AHGPedestrianNPC>(A);
 		if (!Ped || Ped->IsStunned()) continue;
 		const float D2 = FVector::DistSquared(GetActorLocation(), Ped->GetActorLocation());
@@ -416,6 +499,7 @@ void AHGPlayerCharacter::TryEnterNearestVehicle()
 void AHGPlayerCharacter::OnEnteredVehicle(AHGVehicleBase* Vehicle)
 {
 	CurrentVehicle = Vehicle;
+	HolsterWeapon(); // v1.1: gun goes away when you get in; press [Q] again after exiting to draw it
 	SetActorHiddenInGame(true);
 	SetActorEnableCollision(false);
 	GetCharacterMovement()->DisableMovement();

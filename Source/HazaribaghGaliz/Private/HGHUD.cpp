@@ -31,11 +31,271 @@ void AHGHUD::DrawHUD()
 	const float W = Canvas->ClipX;
 	const float H = Canvas->ClipY;
 
+	DrawWorldObjectiveMarkers(W, H); // v1.1 first, so panels draw on top of the 3D markers
 	DrawOSMMinimap(W, H);
 	DrawVitalsAndWanted(W, H);
 	DrawObjectiveAndTime(W, H);
 	DrawDialogueAndVehicle(W, H);
 	DrawAITelemetryStrip(W, H);
+	DrawPhoneCall(W, H);
+	DrawMissionCard(W, H);
+
+	// v1.1: tiny crosshair while the EMP pistol is drawn or in FPP (helps aiming)
+	if (AHGPlayerCharacter* PCChar = PC->GetPlayerCharacterRef(); PCChar && PC->GetPawn() == PCChar && (PCChar->IsWeaponDrawn() || PCChar->IsFirstPersonView()))
+	{
+		const FLinearColor CH(0.1f, 0.95f, 1.0f, 0.9f);
+		DrawLine(W * 0.5f - 8, H * 0.5f, W * 0.5f - 3, H * 0.5f, CH, 2.0f);
+		DrawLine(W * 0.5f + 3, H * 0.5f, W * 0.5f + 8, H * 0.5f, CH, 2.0f);
+		DrawLine(W * 0.5f, H * 0.5f - 8, W * 0.5f, H * 0.5f - 3, CH, 2.0f);
+		DrawLine(W * 0.5f, H * 0.5f + 3, W * 0.5f, H * 0.5f + 8, CH, 2.0f);
+	}
+}
+
+bool AHGHUD::GetGuidanceTarget(FVector& OutTarget, FString& OutLabel, FLinearColor& OutColor) const
+{
+	// Priority: active story objective -> next mission marker -> free-roam job waypoint
+	if (UHGStorySubsystem* Story = GetWorld()->GetSubsystem<UHGStorySubsystem>())
+	{
+		if (Story->IsMissionActive())
+		{
+			OutTarget = Story->GetActiveObjectiveLocation();
+			OutLabel = Story->GetCurrentObjectivePrompt();
+			OutColor = FLinearColor(1.0f, 0.75f, 0.10f); // yellow = current objective
+			return true;
+		}
+	}
+	if (UHGFreeRoamActivitySubsystem* Act = GetWorld()->GetSubsystem<UHGFreeRoamActivitySubsystem>(); Act && Act->GetActiveJobType() != EHGFreeRoamJobType::None)
+	{
+		OutTarget = Act->GetActivityWaypoint();
+		OutLabel = Act->GetActivityPrompt();
+		OutColor = FLinearColor(0.2f, 1.0f, 0.5f); // green = side job
+		return true;
+	}
+	if (UHGStorySubsystem* Story = GetWorld()->GetSubsystem<UHGStorySubsystem>())
+	{
+		FString Contact;
+		if (Story->GetMissionStartMarker(OutTarget, OutLabel, Contact))
+		{
+			OutLabel = FString::Printf(TEXT("MISSION: %s  (%s)"), *OutLabel, *Contact);
+			OutColor = FLinearColor(1.0f, 0.15f, 0.80f); // magenta = story mission start
+			return true;
+		}
+	}
+	return false;
+}
+
+void AHGHUD::UpdateGpsRoute(const FVector& PlayerLoc, const FVector& Target, bool bHasTarget)
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	const float Dt = FMath::Clamp(Now - LastHudTime, 0.0f, 0.5f);
+	LastHudTime = Now;
+
+	if (!bHasTarget)
+	{
+		GpsRoute.Reset();
+		return;
+	}
+
+	// Re-plan every 2 s, immediately if the target moved, or if the player strayed 40 m off the line.
+	GpsReplanTimer -= Dt;
+	bool bReplan = GpsReplanTimer <= 0.0f || FVector::DistSquared2D(Target, GpsRouteTarget) > 1500.0f * 1500.0f || GpsRoute.Num() == 0;
+	if (!bReplan && GpsRoute.Num() > 0)
+	{
+		float MinD2 = BIG_NUMBER;
+		for (int32 i = 0; i < FMath::Min(GpsRoute.Num(), 6); ++i) MinD2 = FMath::Min(MinD2, FVector::DistSquared2D(GpsRoute[i], PlayerLoc));
+		bReplan = MinD2 > 4000.0f * 4000.0f;
+	}
+	if (!bReplan)
+	{
+		// Trim points we've already passed so the line starts at the player
+		while (GpsRoute.Num() > 1 && FVector::DistSquared2D(GpsRoute[0], PlayerLoc) < 1500.0f * 1500.0f) GpsRoute.RemoveAt(0);
+		return;
+	}
+
+	GpsReplanTimer = 2.0f;
+	GpsRouteTarget = Target;
+	GpsRoute.Reset();
+	UHGCityDataSubsystem* City = GetWorld()->GetSubsystem<UHGCityDataSubsystem>();
+	if (City && City->IsCityDataLoaded())
+	{
+		const int32 StartN = City->FindNearestRoadNode(PlayerLoc);
+		const int32 GoalN = City->FindNearestRoadNode(Target);
+		TArray<int32> Path;
+		if (City->FindRoadPathAStar(StartN, GoalN, Path))
+		{
+			const TArray<FHGRoadNode>& Nodes = City->GetRoadNodes();
+			for (int32 Idx : Path)
+			{
+				if (Nodes.IsValidIndex(Idx)) GpsRoute.Add(Nodes[Idx].Location);
+			}
+		}
+	}
+	GpsRoute.Add(Target); // last leg off the road straight to the objective
+}
+
+FString AHGHUD::BuildTurnHint(const FVector& PlayerLoc) const
+{
+	// Find the first bend sharper than 35 deg along the route and describe it in Hinglish.
+	if (GpsRoute.Num() < 3) return TEXT("seedha chalo");
+	float Along = FVector::Dist2D(PlayerLoc, GpsRoute[0]);
+	for (int32 i = 1; i < GpsRoute.Num() - 1; ++i)
+	{
+		const FVector In = (GpsRoute[i] - GpsRoute[i - 1]).GetSafeNormal2D();
+		const FVector Out = (GpsRoute[i + 1] - GpsRoute[i]).GetSafeNormal2D();
+		Along += FVector::Dist2D(GpsRoute[i - 1], GpsRoute[i]);
+		const float Dot = FVector::DotProduct(In, Out);
+		if (Dot < 0.82f) // > ~35 deg
+		{
+			const float CrossZ = In.X * Out.Y - In.Y * Out.X; // UE: +X fwd, +Y right -> positive = RIGHT turn
+			const int32 Meters = FMath::RoundToInt(Along / 100.0f / 10.0f) * 10;
+			if (Dot < -0.5f) return FString::Printf(TEXT("%d m baad U-turn"), Meters);
+			return FString::Printf(TEXT("%d m baad %s mudo"), Meters, CrossZ > 0.0f ? TEXT("RIGHT") : TEXT("LEFT"));
+		}
+		if (Along > 120000.0f) break;
+	}
+	return TEXT("seedha chalo");
+}
+
+void AHGHUD::DrawWorldObjectiveMarkers(float ScreenW, float ScreenH)
+{
+	APlayerController* PC = GetOwningPlayerController();
+	APawn* PlayerPawn = PC ? PC->GetPawn() : nullptr;
+	if (!PC || !PlayerPawn) return;
+
+	FVector Target;
+	FString Label;
+	FLinearColor Col;
+	if (GetGuidanceTarget(Target, Label, Col))
+	{
+		const FVector MarkerWorld(Target.X, Target.Y, 350.0f);
+		const float DistM = FVector::Dist(PlayerPawn->GetActorLocation(), MarkerWorld) / 100.0f;
+		const FString DistStr = DistM >= 1000.0f ? FString::Printf(TEXT("%.1f km"), DistM / 1000.0f) : FString::Printf(TEXT("%.0f m"), DistM);
+
+		FVector2D ScreenPos;
+		const bool bOnScreen = PC->ProjectWorldLocationToScreen(MarkerWorld, ScreenPos, true) &&
+			ScreenPos.X > 30 && ScreenPos.X < ScreenW - 30 && ScreenPos.Y > 30 && ScreenPos.Y < ScreenH - 30;
+
+		// Is the target behind the camera?
+		FVector CamLoc; FRotator CamRot;
+		PC->GetPlayerViewPoint(CamLoc, CamRot);
+		const bool bBehind = FVector::DotProduct(CamRot.Vector(), (MarkerWorld - CamLoc).GetSafeNormal()) < 0.0f;
+
+		if (bOnScreen && !bBehind)
+		{
+			// Diamond icon + distance
+			const float R = 11.0f;
+			DrawLine(ScreenPos.X, ScreenPos.Y - R, ScreenPos.X + R, ScreenPos.Y, Col, 3.0f);
+			DrawLine(ScreenPos.X + R, ScreenPos.Y, ScreenPos.X, ScreenPos.Y + R, Col, 3.0f);
+			DrawLine(ScreenPos.X, ScreenPos.Y + R, ScreenPos.X - R, ScreenPos.Y, Col, 3.0f);
+			DrawLine(ScreenPos.X - R, ScreenPos.Y, ScreenPos.X, ScreenPos.Y - R, Col, 3.0f);
+			DrawText(DistStr, FLinearColor::White, ScreenPos.X - 18, ScreenPos.Y + 14, nullptr, 0.95f);
+		}
+		else
+		{
+			// Edge arrow pointing toward the target (works even when it's behind you)
+			const FVector ToT = (MarkerWorld - CamLoc).GetSafeNormal2D();
+			const FVector CamFwd = CamRot.Vector().GetSafeNormal2D();
+			const FVector CamRight = FRotationMatrix(FRotator(0.0f, CamRot.Yaw, 0.0f)).GetUnitAxis(EAxis::Y);
+			const float Ang = FMath::Atan2(FVector::DotProduct(ToT, CamRight), FVector::DotProduct(ToT, CamFwd)); // 0 = ahead, +right
+			const FVector2D Center(ScreenW * 0.5f, ScreenH * 0.5f);
+			const FVector2D Dir(FMath::Sin(Ang), -FMath::Cos(Ang));
+			const float Rad = FMath::Min(ScreenW, ScreenH) * 0.42f;
+			const FVector2D Tip = Center + Dir * Rad;
+			const FVector2D Perp(-Dir.Y, Dir.X);
+			const FVector2D B1 = Tip - Dir * 22.0f + Perp * 12.0f;
+			const FVector2D B2 = Tip - Dir * 22.0f - Perp * 12.0f;
+			DrawLine(Tip.X, Tip.Y, B1.X, B1.Y, Col, 4.0f);
+			DrawLine(Tip.X, Tip.Y, B2.X, B2.Y, Col, 4.0f);
+			DrawLine(B1.X, B1.Y, B2.X, B2.Y, Col, 4.0f);
+			DrawText(DistStr, FLinearColor::White, Tip.X - 18 - Dir.X * 40.0f, Tip.Y - 8 - Dir.Y * 40.0f, nullptr, 0.9f);
+		}
+	}
+
+	// Red markers over every remaining mission enemy
+	if (UHGStorySubsystem* Story = GetWorld()->GetSubsystem<UHGStorySubsystem>())
+	{
+		TArray<FVector> Enemies;
+		Story->GetActiveEnemyLocations(Enemies);
+		for (const FVector& E : Enemies)
+		{
+			FVector2D SP;
+			if (PC->ProjectWorldLocationToScreen(E + FVector(0, 0, 130.0f), SP, true))
+			{
+				DrawRect(FLinearColor(1.0f, 0.15f, 0.2f, 0.95f), SP.X - 5, SP.Y - 5, 10, 10);
+			}
+		}
+	}
+}
+
+void AHGHUD::DrawPhoneCall(float ScreenW, float ScreenH)
+{
+	UHGStorySubsystem* Story = GetWorld()->GetSubsystem<UHGStorySubsystem>();
+	if (!Story || !Story->IsPhoneCallActive()) return;
+
+	// Jugaad-Phone: slim neon phone on the right edge, GTA-IV style
+	const float PW = 300.0f, PH = 150.0f;
+	const float PX = ScreenW - PW - 24.0f;
+	const float PY = ScreenH * 0.5f - PH * 0.5f;
+	DrawRect(FLinearColor(0.02f, 0.02f, 0.06f, 0.94f), PX, PY, PW, PH);
+	DrawLine(PX, PY, PX + PW, PY, FLinearColor(1.0f, 0.15f, 0.8f), 3.0f);
+	DrawLine(PX, PY + PH, PX + PW, PY + PH, FLinearColor(0.1f, 0.95f, 1.0f), 2.0f);
+	DrawText(TEXT("JUGAAD-PHONE  ·  INCOMING"), FLinearColor(0.1f, 0.95f, 1.0f), PX + 12, PY + 8, nullptr, 0.85f);
+	DrawText(Story->GetPhoneCaller(), FLinearColor(1.0f, 0.3f, 0.85f), PX + 12, PY + 28, nullptr, 1.25f);
+
+	// Word-wrap the current line to ~38 chars per row
+	const FString Line = Story->GetPhoneCurrentLine();
+	TArray<FString> Words;
+	Line.ParseIntoArray(Words, TEXT(" "));
+	FString Row;
+	float RowY = PY + 60.0f;
+	for (const FString& Wd : Words)
+	{
+		if (Row.Len() + Wd.Len() > 38)
+		{
+			DrawText(Row, FLinearColor(0.95f, 0.96f, 1.0f), PX + 12, RowY, nullptr, 0.92f);
+			RowY += 20.0f;
+			Row.Reset();
+			if (RowY > PY + PH - 26.0f) break;
+		}
+		Row += (Row.IsEmpty() ? TEXT("") : TEXT(" ")) + Wd;
+	}
+	if (!Row.IsEmpty() && RowY <= PY + PH - 26.0f) DrawText(Row, FLinearColor(0.95f, 0.96f, 1.0f), PX + 12, RowY, nullptr, 0.92f);
+	DrawText(TEXT("[T] dobara suno"), FLinearColor(0.6f, 0.65f, 0.75f), PX + 12, PY + PH - 20.0f, nullptr, 0.8f);
+}
+
+void AHGHUD::DrawMissionCard(float ScreenW, float ScreenH)
+{
+	UHGStorySubsystem* Story = GetWorld()->GetSubsystem<UHGStorySubsystem>();
+	if (!Story || !Story->IsMissionCardVisible()) return;
+
+	const float CW = 620.0f, CH = 130.0f;
+	const float CX = ScreenW * 0.5f - CW * 0.5f;
+	const float CY = ScreenH * 0.22f;
+	DrawRect(FLinearColor(0.02f, 0.02f, 0.06f, 0.92f), CX, CY, CW, CH);
+	DrawRect(FLinearColor(1.0f, 0.15f, 0.8f, 0.95f), CX, CY, 6.0f, CH);
+	DrawText(Story->GetMissionCardTitle(), FLinearColor(1.0f, 0.82f, 0.25f), CX + 20, CY + 12, nullptr, 1.5f);
+
+	TArray<FString> Paras;
+	Story->GetMissionCardBody().ParseIntoArray(Paras, TEXT("\n"));
+	float RowY = CY + 52.0f;
+	for (const FString& Para : Paras)
+	{
+		TArray<FString> Words;
+		Para.ParseIntoArray(Words, TEXT(" "));
+		FString Row;
+		for (const FString& Wd : Words)
+		{
+			if (Row.Len() + Wd.Len() > 70)
+			{
+				DrawText(Row, FLinearColor(0.95f, 0.96f, 1.0f), CX + 20, RowY, nullptr, 1.0f);
+				RowY += 22.0f;
+				Row.Reset();
+			}
+			Row += (Row.IsEmpty() ? TEXT("") : TEXT(" ")) + Wd;
+		}
+		if (!Row.IsEmpty()) { DrawText(Row, FLinearColor(0.95f, 0.96f, 1.0f), CX + 20, RowY, nullptr, 1.0f); RowY += 22.0f; }
+		if (RowY > CY + CH - 10.0f) break;
+	}
 }
 
 void AHGHUD::DrawOSMMinimap(float ScreenW, float ScreenH)
@@ -47,12 +307,16 @@ void AHGHUD::DrawOSMMinimap(float ScreenW, float ScreenH)
 	const float CenterX = MapX + MapSize * 0.5f;
 	const float CenterY = MapY + MapSize * 0.5f;
 
-	// Background panel with orange Hazaribagh border
-	DrawRect(FLinearColor(0.05f, 0.07f, 0.11f, 0.88f), MapX, MapY, MapSize, MapSize);
-	DrawLine(MapX, MapY, MapX + MapSize, MapY, FLinearColor(1.0f, 0.48f, 0.09f, 0.9f), 2.0f);
-	DrawLine(MapX + MapSize, MapY, MapX + MapSize, MapY + MapSize, FLinearColor(1.0f, 0.48f, 0.09f, 0.9f), 2.0f);
-	DrawLine(MapX, MapY + MapSize, MapX + MapSize, MapY + MapSize, FLinearColor(1.0f, 0.48f, 0.09f, 0.9f), 2.0f);
-	DrawLine(MapX, MapY, MapX, MapY + MapSize, FLinearColor(1.0f, 0.48f, 0.09f, 0.9f), 2.0f);
+	// v1.1 "Hazaribagh Galiz 2172" look: dark glass panel with neon cyan frame + magenta corner ticks
+	const FLinearColor FrameCyan(0.10f, 0.95f, 1.0f, 0.95f);
+	const FLinearColor TickMagenta(1.0f, 0.18f, 0.78f, 1.0f);
+	DrawRect(FLinearColor(0.03f, 0.03f, 0.08f, 0.90f), MapX, MapY, MapSize, MapSize);
+	DrawLine(MapX, MapY, MapX + MapSize, MapY, FrameCyan, 2.0f);
+	DrawLine(MapX + MapSize, MapY, MapX + MapSize, MapY + MapSize, FrameCyan, 2.0f);
+	DrawLine(MapX, MapY + MapSize, MapX + MapSize, MapY + MapSize, FrameCyan, 2.0f);
+	DrawLine(MapX, MapY, MapX, MapY + MapSize, FrameCyan, 2.0f);
+	DrawLine(MapX, MapY, MapX + 26, MapY, TickMagenta, 4.0f);
+	DrawLine(MapX + MapSize - 26, MapY + MapSize, MapX + MapSize, MapY + MapSize, TickMagenta, 4.0f);
 
 	APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	UHGCityDataSubsystem* City = GetWorld()->GetSubsystem<UHGCityDataSubsystem>();
@@ -164,25 +428,51 @@ void AHGHUD::DrawOSMMinimap(float ScreenW, float ScreenH)
 		}
 	}
 
-	// 4. Draw Active Story or Free-Roam Waypoint Blip
-	FVector Waypoint = FVector::ZeroVector;
-	bool bHasWaypoint = false;
-	if (UHGStorySubsystem* Story = GetWorld()->GetSubsystem<UHGStorySubsystem>(); Story && Story->IsMissionActive())
-	{
-		Waypoint = Story->GetActiveObjectiveLocation();
-		bHasWaypoint = true;
-	}
-	else if (UHGFreeRoamActivitySubsystem* Act = GetWorld()->GetSubsystem<UHGFreeRoamActivitySubsystem>(); Act && Act->GetActiveJobType() != EHGFreeRoamJobType::None)
-	{
-		Waypoint = Act->GetActivityWaypoint();
-		bHasWaypoint = true;
-	}
+	// 4. v1.1 GPS: magenta route line along the road graph + target blip (clamped to the map edge)
+	FVector Waypoint;
+	FString WaypointLabel;
+	FLinearColor WaypointCol;
+	const bool bHasWaypoint = GetGuidanceTarget(Waypoint, WaypointLabel, WaypointCol);
+	UpdateGpsRoute(PlayerLoc, Waypoint, bHasWaypoint);
 	if (bHasWaypoint)
 	{
+		const FLinearColor RouteCol(1.0f, 0.15f, 0.80f, 0.95f);
+		FVector2D Prev = FVector2D(CenterX, CenterY);
+		for (const FVector& P : GpsRoute)
+		{
+			const FVector2D Cur = WorldToMap(FVector2D(P));
+			if (InsideMap(Prev) && InsideMap(Cur))
+			{
+				DrawLine(Prev.X, Prev.Y, Cur.X, Cur.Y, RouteCol, 3.6f);
+			}
+			Prev = Cur;
+		}
+
 		FVector2D WM = WorldToMap(FVector2D(Waypoint));
-		WM.X = FMath::Clamp(WM.X, MapX + 6, MapX + MapSize - 6);
-		WM.Y = FMath::Clamp(WM.Y, MapY + 6, MapY + MapSize - 6);
-		DrawRect(FLinearColor(1.0f, 0.55f, 0.1f, 1.0f), WM.X - 4, WM.Y - 4, 8, 8);
+		const bool bOffMap = !InsideMap(WM);
+		WM.X = FMath::Clamp(WM.X, MapX + 7, MapX + MapSize - 7);
+		WM.Y = FMath::Clamp(WM.Y, MapY + 7, MapY + MapSize - 7);
+		const bool bPulse = FMath::Fmod(GetWorld()->GetTimeSeconds() * 2.0f, 2.0f) < 1.3f;
+		DrawRect(WaypointCol, WM.X - 5, WM.Y - 5, 10, 10);
+		if (bOffMap && bPulse) DrawRect(FLinearColor::White, WM.X - 2, WM.Y - 2, 4, 4);
+
+		// Distance + Hinglish turn hint under the minimap
+		const float DistM = FVector::Dist2D(PlayerLoc, Waypoint) / 100.0f;
+		const FString DistStr = DistM >= 1000.0f ? FString::Printf(TEXT("%.1f km"), DistM / 1000.0f) : FString::Printf(TEXT("%.0f m"), DistM);
+		DrawRect(FLinearColor(0.03f, 0.03f, 0.08f, 0.88f), MapX, MapY + MapSize + 2, MapSize, 20);
+		DrawText(FString::Printf(TEXT("GPS %s  %s"), *DistStr, *BuildTurnHint(PlayerLoc)), RouteCol, MapX + 6, MapY + MapSize + 4, nullptr, 0.85f);
+	}
+
+	// Mission targets (enemies) as red dots
+	if (UHGStorySubsystem* StoryDots = GetWorld()->GetSubsystem<UHGStorySubsystem>())
+	{
+		TArray<FVector> Enemies;
+		StoryDots->GetActiveEnemyLocations(Enemies);
+		for (const FVector& E : Enemies)
+		{
+			const FVector2D EM = WorldToMap(FVector2D(E));
+			if (InsideMap(EM)) DrawRect(FLinearColor(1.0f, 0.2f, 0.2f), EM.X - 3, EM.Y - 3, 6, 6);
+		}
 	}
 
 	// 5. Player heading arrow at center
@@ -229,7 +519,7 @@ void AHGHUD::DrawVitalsAndWanted(float ScreenW, float ScreenH)
 	const float HP = PlayerChar ? PlayerChar->GetHealth() : 100.0f;
 	const float Arm = PlayerChar ? PlayerChar->GetArmor() : 50.0f;
 	const int32 Cash = PlayerChar ? PlayerChar->GetCashINR() : 2500;
-	const FString Weapon = PlayerChar ? PlayerChar->GetEquippedWeaponName() : TEXT("Bijli Stun Carbine");
+	const FString Weapon = PlayerChar ? PlayerChar->GetEquippedWeaponName() : TEXT("Haath (holstered)");
 
 	// Health bar
 	DrawRect(FLinearColor(0.18f, 0.2f, 0.24f), X + 12, Y + 40, BoxW - 24, 10);
@@ -248,13 +538,22 @@ void AHGHUD::DrawObjectiveAndTime(float ScreenW, float ScreenH)
 	const float X = 24.0f;
 	const float Y = 22.0f;
 
-	FString Header = TEXT("HAZARIBAGH SIMULATOR");
-	FString Objective = TEXT("Free Roam | [J] Taxi/Delivery/Race | [E] Talk NPC | [F] Drive | [F8] Demo Panel");
+	FString Header = TEXT("HAZARIBAGH GALIZ 2172");
+	FString Objective = TEXT("Free Roam | [J] Jobs | [E] Talk | [F] Drive | [Q] Gun | [V] FPP/TPP | [T] Phone | [F8] Demo");
 
 	if (UHGStorySubsystem* Story = GetWorld()->GetSubsystem<UHGStorySubsystem>(); Story && Story->IsMissionActive())
 	{
-		Header = Story->GetCurrentMissionHeader();
+		Header = Story->GetCurrentMissionHeader() + TEXT("  ·  ") + Story->GetStageProgressText();
 		Objective = Story->GetCurrentObjectivePrompt();
+	}
+	else if (UHGStorySubsystem* StoryIdle = GetWorld()->GetSubsystem<UHGStorySubsystem>())
+	{
+		FVector MLoc; FString MLabel, MContact;
+		if (StoryIdle->GetMissionStartMarker(MLoc, MLabel, MContact))
+		{
+			Header = TEXT("HAZARIBAGH GALIZ 2172  ·  STORY");
+			Objective = StoryIdle->GetCurrentObjectivePrompt();
+		}
 	}
 	else if (UHGFreeRoamActivitySubsystem* Act = GetWorld()->GetSubsystem<UHGFreeRoamActivitySubsystem>(); Act && Act->GetActiveJobType() != EHGFreeRoamJobType::None)
 	{
@@ -274,8 +573,9 @@ void AHGHUD::DrawObjectiveAndTime(float ScreenW, float ScreenH)
 			Env->AreMarketsOpen() ? TEXT("OPEN") : TEXT("CLOSED"));
 	}
 
-	DrawRect(FLinearColor(0.05f, 0.07f, 0.11f, 0.82f), X, Y, 540.0f, 76.0f);
-	DrawText(Header + TEXT("   (") + EnvInfo + TEXT(")"), FLinearColor(1.0f, 0.55f, 0.14f), X + 12, Y + 10, nullptr, 1.05f);
+	DrawRect(FLinearColor(0.03f, 0.03f, 0.08f, 0.85f), X, Y, 640.0f, 76.0f);
+	DrawRect(FLinearColor(1.0f, 0.15f, 0.8f, 0.95f), X, Y, 4.0f, 76.0f);
+	DrawText(Header + TEXT("   (") + EnvInfo + TEXT(")"), FLinearColor(0.1f, 0.95f, 1.0f), X + 12, Y + 10, nullptr, 1.05f);
 	DrawText(Objective, FLinearColor(0.95f, 0.97f, 1.0f), X + 12, Y + 36, nullptr, 1.05f);
 }
 

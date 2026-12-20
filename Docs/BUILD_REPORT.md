@@ -1,5 +1,8 @@
 # Build Report — Hazaribagh Galiz (HACK CITY AI)
 
+> **v1.1 update (2026-12-20) — code changes made, NOT yet compiled or play-tested.** See
+> `Docs/V1_1_CHANGELOG.md` for every fix; build with `BUILD_v1_1_AND_MSIX.bat`. Everything below this note describes v1.0 and was not re-verified for v1.1.
+
 - **Project**: Hazaribagh Galiz
 - **Team**: Wanted Level AI — **Kanak Prabhakar** (`kanakprabhakar72@gmail.com`)
 - **Engine**: Unreal Engine 5.8.4 (C++20 + UMG/Canvas + Chaos Vehicles + StateTree + LiDAR Point Cloud + World Partition)

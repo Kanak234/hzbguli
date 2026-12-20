@@ -3,7 +3,7 @@
 Hazaribagh Galiz — Microsoft Store MSIX Package Builder
 Prepares Store/AppxContent/ with AppxManifest.xml, Store icon assets generated from
 logo-mark.svg & T_Splash_Hazaribagh.png, stages the packaged Shipping build from
-Build/Windows/, and runs Windows SDK makeappx.exe to produce Store/HazaribaghGaliz_1.0.0.0_x64.msix.
+Build/Windows/, and runs Windows SDK makeappx.exe to produce Store/HazaribaghGaliz_1.1.0.0_x64.msix.
 """
 
 import os
@@ -18,7 +18,7 @@ APPX_STAGE = os.path.join(STORE_DIR, "AppxContent")
 ASSETS_DIR = os.path.join(APPX_STAGE, "Assets")
 LOGO_PNG = os.path.join(ROOT_DIR, "Data", "T_KP_LogoMark.png")
 SPLASH_PNG = os.path.join(ROOT_DIR, "Data", "T_Splash_Hazaribagh.png")
-OUT_MSIX = os.path.join(STORE_DIR, "HazaribaghGaliz_1.0.0.0_x64.msix")
+OUT_MSIX = os.path.join(STORE_DIR, "HazaribaghGaliz_1.1.0.0_x64.msix")
 MAKEAPPX = r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\makeappx.exe"
 
 
@@ -50,7 +50,7 @@ def write_manifest(exe_rel_path: str):
   <Identity
     Name="KanakPrabhakar.HazaribaghGaliz"
     Publisher="CN=D47E0796-ADF8-4726-BE39-DCBB2D6B664D"
-    Version="1.0.0.0"
+    Version="1.1.0.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
@@ -73,12 +73,12 @@ def write_manifest(exe_rel_path: str):
       EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="Hazaribagh Galiz"
-        Description="Open-world AI-driven city simulator and action game set in Hazaribagh, Jharkhand (© OpenStreetMap contributors)."
-        BackgroundColor="#0D131F"
+        Description="Neon voxel open-world action game set in Neo-Hazaribagh, 2172 (© OpenStreetMap contributors)."
+        BackgroundColor="#1A0A34"
         Square150x150Logo="Assets\\Square150x150Logo.png"
         Square44x44Logo="Assets\\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\\Wide310x150Logo.png" />
-        <uap:SplashScreen Image="Assets\\SplashScreen.png" BackgroundColor="#0D131F" />
+        <uap:SplashScreen Image="Assets\\SplashScreen.png" BackgroundColor="#1A0A34" />
       </uap:VisualElements>
     </Application>
   </Applications>
@@ -114,12 +114,21 @@ def main():
     print(f"Staging {BUILD_WIN} -> {APPX_STAGE} (excluding *.pdb)...")
     shutil.copytree(BUILD_WIN, APPX_STAGE, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.pdb"))
 
-    # Generate Store visual assets
-    resize_png_dotnet(LOGO_PNG, os.path.join(ASSETS_DIR, "StoreLogo.png"), 50, 50)
-    resize_png_dotnet(LOGO_PNG, os.path.join(ASSETS_DIR, "Square44x44Logo.png"), 44, 44)
-    resize_png_dotnet(LOGO_PNG, os.path.join(ASSETS_DIR, "Square150x150Logo.png"), 150, 150)
-    resize_png_dotnet(SPLASH_PNG, os.path.join(ASSETS_DIR, "Wide310x150Logo.png"), 310, 150)
-    resize_png_dotnet(SPLASH_PNG, os.path.join(ASSETS_DIR, "SplashScreen.png"), 620, 300)
+    # v1.1: proper "HG 2172" voxel-neon game logo. Pre-rendered pixel-exact PNGs live in
+    # Store/Assets_HG (made from Data/T_HG_GameIcon_1024.png). Copying them keeps the pixel art crisp;
+    # bicubic resizing of the old KP mark is only the fallback if the folder is missing.
+    hg_assets = os.path.join(STORE_DIR, "Assets_HG")
+    names = ["StoreLogo.png", "Square44x44Logo.png", "Square150x150Logo.png", "Wide310x150Logo.png", "SplashScreen.png"]
+    if all(os.path.exists(os.path.join(hg_assets, n)) for n in names):
+        for n in names:
+            shutil.copy2(os.path.join(hg_assets, n), os.path.join(ASSETS_DIR, n))
+        print("Using HG 2172 game logo assets from Store/Assets_HG")
+    else:
+        resize_png_dotnet(LOGO_PNG, os.path.join(ASSETS_DIR, "StoreLogo.png"), 50, 50)
+        resize_png_dotnet(LOGO_PNG, os.path.join(ASSETS_DIR, "Square44x44Logo.png"), 44, 44)
+        resize_png_dotnet(LOGO_PNG, os.path.join(ASSETS_DIR, "Square150x150Logo.png"), 150, 150)
+        resize_png_dotnet(SPLASH_PNG, os.path.join(ASSETS_DIR, "Wide310x150Logo.png"), 310, 150)
+        resize_png_dotnet(SPLASH_PNG, os.path.join(ASSETS_DIR, "SplashScreen.png"), 620, 300)
 
     write_manifest(exe_name)
 

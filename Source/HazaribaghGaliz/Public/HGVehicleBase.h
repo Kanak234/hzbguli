@@ -98,6 +98,21 @@ public:
 	void SoundHorn();
 	void SetSirenActive(bool bActive);
 
+	// ---- v1.1 Camera system (FPP cockpit / TPP chase) ----
+	// WHY: Bug report "gaadi me baithte hi neeche ka view dikhta hai". Root cause was the chase
+	//      SpringArm pivot sitting at the chassis root (road level, Z~0): its collision probe started
+	//      inside the road blocks, so the camera collapsed to under the car. Pitch was also unclamped.
+	// WHAT: SetFirstPersonView() swaps between the roof-mounted chase camera and a driver-eye cockpit
+	//       camera. AddCockpitLook() lets the mouse look around inside the cabin.
+	// FLOW: AHGPlayerController::OnToggleCameraView() [V key] -> SetFirstPersonView(); OnLook() -> AddCockpitLook()
+	void SetFirstPersonView(bool bFirstPerson);
+	bool IsFirstPersonView() const { return bFirstPersonView; }
+	void AddCockpitLook(float YawDelta, float PitchDelta);
+	void NotifyPlayerLookInput() { TimeSinceLookInputSec = 0.0f; }
+
+	// Puts the controller rotation directly behind the vehicle (called on possess so the view never starts underneath).
+	void SnapChaseCameraBehind(class AController* InController);
+
 	// AI ownership metadata
 	UPROPERTY(BlueprintReadWrite, Category = "Hazaribagh|Vehicle|AI")
 	bool bIsTrafficAI = false;
@@ -114,6 +129,15 @@ public:
 protected:
 	void UpdateDriverAndLightVisuals();
 
+	// v1.1: Finds a recovery spot on the nearest road lane that is NOT occupied by the player or another
+	// vehicle. Returns false when every candidate is blocked (caller retries next second instead of
+	// teleporting a car on top of the player — fixes "police gaadi character ke upar gir jaati hai").
+	bool FindSafeRecoverySpot(const FVector& FromLoc, FVector& OutLoc, float& OutYaw) const;
+	bool IsSpotClearForVehicle(const FVector& Loc) const;
+
+	// v1.1: Per-frame chase/cockpit camera upkeep (auto-recentre behind car, pitch-safe cockpit look)
+	void UpdatePlayerCameraRig(float DeltaTime);
+
 	UFUNCTION()
 	void OnVehicleHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
 		FVector NormalImpulse, const FHitResult& Hit);
@@ -123,6 +147,15 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<UCameraComponent> ChaseCamera;
+
+	// v1.1: Driver-eye first-person camera (FPP). Positioned per vehicle kind in ConfigureVehicleKind().
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<UCameraComponent> CockpitCamera;
+
+	bool bFirstPersonView = false;
+	FRotator CockpitLookOffset = FRotator::ZeroRotator;
+	float TimeSinceLookInputSec = 10.0f;
+	float RecoveryRetryTimer = 0.0f;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Lights")
 	TObjectPtr<UPointLightComponent> PoliceBeaconRed;

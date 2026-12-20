@@ -22,8 +22,25 @@ struct FHGWitnessReport
 	FString CrimeType;
 	FVector Location = FVector::ZeroVector;
 	int32 Severity = 1;
-	float RemainingDelaySec = 1.4f;
+	float RemainingDelaySec = 3.0f; // v1.1: 1.4s -> 3.0s so the player gets a real chance to run
 	TWeakObjectPtr<AHGPedestrianNPC> WitnessActor;
+	TWeakObjectPtr<AActor> Suspect; // v1.1: report is dropped if the suspect escaped the witness's view
+};
+
+/**
+ * v1.1: Cached A* route per police cruiser. Why: SteerPoliceCruisers() used to run a full A* over the
+ * 193k-node district graph for EVERY cruiser on EVERY frame — a major cause of the "kabhi kabhi bahut
+ * lag" spikes during chases. Now each cruiser re-plans at most every 1.5 s and follows the cached path.
+ */
+USTRUCT()
+struct FHGCruiserNav
+{
+	GENERATED_BODY()
+
+	TWeakObjectPtr<AHGVehicleBase> Cruiser;
+	TArray<int32> Path;
+	int32 PathCursor = 0;
+	float ReplanTimerSec = 0.0f;
 };
 
 /**
@@ -107,6 +124,12 @@ private:
 	void SteerPoliceCruisers(float DeltaTime, APawn* PlayerPawn);
 	void DespawnAllPolice();
 
+	// v1.1 helpers
+	static int32 StarsForHeat(int32 Heat);
+	bool HasLineOfSight(const FVector& FromEye, const APawn* PlayerPawn, const AActor* Viewer) const;
+	bool PickPoliceSpawnPoint(const APawn* PlayerPawn, float MinDistCm, float MaxDistCm, bool bVehicle, FVector& OutLoc) const;
+	FHGCruiserNav& GetOrAddCruiserNav(AHGVehicleBase* Cruiser);
+
 	int32 WantedStars = 0;
 	int32 HeatScore = 0;
 	EHGWantedState WantedState = EHGWantedState::Clear;
@@ -125,4 +148,11 @@ private:
 	TArray<TWeakObjectPtr<AHGVehicleBase>> ActivePoliceCruisers;
 	TArray<TWeakObjectPtr<AHGPedestrianNPC>> ActivePoliceOfficers;
 	TArray<FHGRoadblockNode> ActiveRoadblocks;
+	TArray<FHGCruiserNav> CruiserNavs;
+
+	// v1.1 wanted-level pacing (fixes "goli chalte hi turant 3 star")
+	float LastIncidentTimeSec = -100.0f;   // shots/assaults within 6 s merge into ONE incident
+	int32 LastIncidentSeverity = 0;
+	float LastStarRaiseTimeSec = -100.0f;  // at most +1 star per 10 s
+	float HeatDecayAccum = 0.0f;
 };

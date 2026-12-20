@@ -11,6 +11,8 @@ class ADirectionalLight;
 class AExponentialHeightFog;
 class APostProcessVolume;
 class ASkyLight;
+class AActor;
+class UInstancedStaticMeshComponent;
 class UMaterialParameterCollection;
 
 /**
@@ -77,10 +79,23 @@ private:
 	void ApplyLightingAndAtmosphere();
 	void DrawRainOverlayIfRaining(float DeltaTime);
 
-	float TimeOfDayHours = 9.5f; // Start crisp morning in Hazaribagh (09:30)
+	float TimeOfDayHours = 18.6f; // v1.1: start at 18:36 dusk so the 2172 neon city is the first impression
+
+	// v1.1 anti-flicker: lighting is re-applied only when the clock moved >= 0.02 h (~1.2 game-min,
+	// ~0.3 deg of sun). Why: moving the sun EVERY frame invalidates Virtual Shadow Map caches and Lumen
+	// lighting each frame -> visible shadow shimmer / "flickering" plus wasted GPU time.
+	float LastAppliedHours = -100.0f;
 	float DayNightSpeedHoursPerSec = 0.025f; // ~16 min full day cycle
 	bool bTimePaused = false;
 	EHGWeatherType CurrentWeather = EHGWeatherType::Clear;
+
+	// v1.1: real rain streaks (instanced thin cubes that follow the camera). The old rain used
+	// DrawDebugLine, which does not exist in Shipping builds -> no visible rain in the packaged game.
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> RainHolderActor;
+	UPROPERTY(Transient)
+	TObjectPtr<UInstancedStaticMeshComponent> RainISM;
+	TArray<FVector> RainOffsets;
 
 	UPROPERTY(Transient)
 	TWeakObjectPtr<ADirectionalLight> SunLightActor;

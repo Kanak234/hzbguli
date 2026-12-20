@@ -7,6 +7,7 @@
 #include "HGTrafficSubsystem.generated.h"
 
 class AHGVehicleBase;
+class AActor;
 
 USTRUCT()
 struct FHGTrafficAgent
@@ -21,6 +22,11 @@ struct FHGTrafficAgent
 	bool bIsFixedRouteBus = false;
 	int32 BusStopCursor = 0;
 	float StuckTimerSec = 0.0f;
+
+	// v1.1 orbit detection: if the distance to the target node hasn't improved for 4 s the car is
+	// circling (could never hit the 5.5 m arrival radius with its turning circle) -> skip to next edge.
+	float BestDistToNodeCm = BIG_NUMBER;
+	float NoProgressSec = 0.0f;
 };
 
 /**
@@ -53,6 +59,11 @@ private:
 	void EnsureBusRouteNodes();
 
 	TArray<FHGTrafficAgent> Agents;
+
+	// v1.1 perf: ONE vehicle list per frame shared by every agent's forward radar (was one
+	// GetAllActorsOfClass per agent per frame = O(n^2) actor-iterator walks -> frame spikes).
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AActor>> FrameVehicleCache;
 	TArray<int32> FixedBusRouteNodes;
 	float PoolRefreshTimer = 0.8f;
 };

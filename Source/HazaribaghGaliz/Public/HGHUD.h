@@ -28,4 +28,22 @@ private:
 	void DrawObjectiveAndTime(float ScreenW, float ScreenH);
 	void DrawDialogueAndVehicle(float ScreenW, float ScreenH);
 	void DrawAITelemetryStrip(float ScreenW, float ScreenH);
+
+	// ---------------- v1.1 story guidance HUD ----------------
+	// WHY: "Story kaise aage badh raha hai kisi ko samajh nahi aata." GTA-IV gives a GPS line, a
+	//      waypoint icon in the world, phone calls and clear mission text. These draw all of that.
+	// FLOW: DrawHUD() -> UpdateGpsRoute() (A* re-plan every 2 s) -> minimap route + turn hint,
+	//       DrawWorldObjectiveMarkers() (projected 3D icons + distance / edge arrow),
+	//       DrawPhoneCall() (Jugaad-Phone overlay), DrawMissionCard() (big title card).
+	void UpdateGpsRoute(const FVector& PlayerLoc, const FVector& Target, bool bHasTarget);
+	void DrawWorldObjectiveMarkers(float ScreenW, float ScreenH);
+	void DrawPhoneCall(float ScreenW, float ScreenH);
+	void DrawMissionCard(float ScreenW, float ScreenH);
+	FString BuildTurnHint(const FVector& PlayerLoc) const;
+	bool GetGuidanceTarget(FVector& OutTarget, FString& OutLabel, FLinearColor& OutColor) const;
+
+	TArray<FVector> GpsRoute;          // world-space polyline: player -> road graph -> target
+	FVector GpsRouteTarget = FVector::ZeroVector;
+	float GpsReplanTimer = 0.0f;
+	float LastHudTime = 0.0f;
 };

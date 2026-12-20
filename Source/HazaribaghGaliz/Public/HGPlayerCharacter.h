@@ -33,7 +33,16 @@ public:
 	void LookInput(const FVector2D& Axis);
 	void SetSprinting(bool bSprint);
 	void PerformPrimaryAttack();
+	// v1.1: Q = gun NIKALO / CHHUPAO (draw / holster). Holstered = fists (street melee), gun prop hidden.
+	// Why: bug report "gun hamesha haath me rehta hai, hide nahi hota". Player now spawns holstered and
+	//      the gun is auto-holstered when entering a vehicle. Flow: AHGPlayerController::OnSwapWeapon().
 	void ToggleWeapon();
+	void HolsterWeapon() { bUseBijliStunner = false; }
+	bool IsWeaponDrawn() const { return bUseBijliStunner; }
+
+	// v1.1: On-foot camera mode (TPP over-shoulder <-> FPP eyes). Flow: controller [V] -> SetFirstPersonView().
+	void SetFirstPersonView(bool bFirstPerson);
+	bool IsFirstPersonView() const { return bFirstPersonView; }
 	void TryInteractOrTalk();
 	void TryEnterNearestVehicle();
 
@@ -63,7 +72,7 @@ public:
 	bool IsUsingBijliStunner() const { return bUseBijliStunner; }
 
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Player")
-	FString GetEquippedWeaponName() const { return bUseBijliStunner ? TEXT("Bijli Stun Carbine") : TEXT("Street Melee"); }
+	FString GetEquippedWeaponName() const { return bUseBijliStunner ? TEXT("Bijli EMP Pistol [Q] chhupao") : TEXT("Haath (holstered) [Q] gun nikalo"); }
 
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Player")
 	AHGVehicleBase* GetCurrentVehicle() const { return CurrentVehicle.Get(); }
@@ -81,6 +90,13 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<UCameraComponent> FollowCamera;
+
+	// v1.1: First-person eye camera (inactive by default)
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Camera")
+	TObjectPtr<UCameraComponent> FirstPersonCamera;
+
+	bool bFirstPersonView = false;
+	UCameraComponent* GetActiveViewCamera() const;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
 	TObjectPtr<UStaticMeshComponent> JacketTorsoMesh;
@@ -142,13 +158,18 @@ protected:
 	TObjectPtr<class UPointLightComponent> MuzzleFlashLight;
 	float MuzzleFlashTimer = 0.0f;
 
+	// v1.1: real EMP beam mesh. The old beam was DrawDebugLine, which is compiled OUT of Shipping builds,
+	// so in the packaged game the shot was invisible. Absolute-transform cube stretched muzzle -> hit.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VFX")
+	TObjectPtr<UStaticMeshComponent> EmpBeamMesh;
+
 	float WalkAnimPhase = 0.0f;
 
 	float Health = 100.0f;
 	float MaxHealth = 100.0f;
 	float Armor = 50.0f;
 	int32 CashINR = 2500;
-	bool bUseBijliStunner = true;
+	bool bUseBijliStunner = false; // v1.1: spawn HOLSTERED (true = EMP pistol drawn & visible)
 	float LastAttackTime = -10.0f;
 
 	TWeakObjectPtr<AHGVehicleBase> CurrentVehicle;

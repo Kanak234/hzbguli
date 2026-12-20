@@ -640,6 +640,14 @@ int32 UHGCityBuilderCommandlet::Main(const FString& Params)
 	// Bright white matte block material for blocky sky clouds + tintable character cube + unlit night sky moon/stars
 	UMaterial* CloudMat = HGCityBuilderImpl::CreateSimpleColorMaterial(VoxelMatRoot, TEXT("MV_VoxelCloud"), FLinearColor(0.96f, 0.98f, 1.0f), 0.95f, 0.32f, false);
 	HGCityBuilderImpl::CreateSimpleColorMaterial(VoxelMatRoot, TEXT("MV_CharacterBlock"), FLinearColor(0.20f, 0.45f, 0.80f), 0.85f, 0.0f, true);
+
+	// v1.1 "Hazaribagh 2172" neon set: UNLIT emissive so strips/signs glow (bloom) day & night without
+	// costing any dynamic lights. Used by AHGCityLoader::AddNeonDetailsForSector() and the story beacon.
+	HGCityBuilderImpl::CreateSimpleColorMaterial(VoxelMatRoot, TEXT("MV_NeonCyan"),    FLinearColor(0.10f, 0.90f, 1.00f), 0.5f, 9.0f, false, true);
+	HGCityBuilderImpl::CreateSimpleColorMaterial(VoxelMatRoot, TEXT("MV_NeonMagenta"), FLinearColor(1.00f, 0.12f, 0.75f), 0.5f, 9.0f, false, true);
+	HGCityBuilderImpl::CreateSimpleColorMaterial(VoxelMatRoot, TEXT("MV_NeonAmber"),   FLinearColor(1.00f, 0.62f, 0.12f), 0.5f, 8.0f, false, true);
+	HGCityBuilderImpl::CreateSimpleColorMaterial(VoxelMatRoot, TEXT("MV_NeonLime"),    FLinearColor(0.45f, 1.00f, 0.25f), 0.5f, 7.0f, false, true);
+	HGCityBuilderImpl::CreateSimpleColorMaterial(VoxelMatRoot, TEXT("MV_NeonBeacon"),  FLinearColor(1.00f, 0.15f, 0.80f), 0.5f, 6.0f, false, true);
 	HGCityBuilderImpl::CreateSimpleColorMaterial(VoxelMatRoot, TEXT("MV_NightSkyDome"), FLinearColor(0.65f, 1.15f, 3.60f), 1.0f, 1.0f, false, true, true);
 	HGCityBuilderImpl::CreateSimpleColorMaterial(VoxelMatRoot, TEXT("MV_VoxelMoon"), FLinearColor(1.0f, 0.96f, 0.84f), 1.0f, 14.0f, false, true, false);
 	HGCityBuilderImpl::CreateSimpleColorMaterial(VoxelMatRoot, TEXT("MV_VoxelStar"), FLinearColor(0.84f, 0.90f, 1.0f), 1.0f, 7.5f, false, true, false);

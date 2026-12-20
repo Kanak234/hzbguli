@@ -268,6 +268,14 @@ struct FHGMissionDef
 	UPROPERTY(BlueprintReadOnly)
 	FString Briefing;
 
+	// v1.1 GTA-IV style story guidance: the contact who PHONES you to offer this mission and what they
+	// say. Optional in missions.json ("contact", "call"). Shown in the Jugaad-Phone call panel.
+	UPROPERTY(BlueprintReadOnly)
+	FString ContactName;
+
+	UPROPERTY(BlueprintReadOnly)
+	TArray<FString> CallLines;
+
 	UPROPERTY(BlueprintReadOnly)
 	TArray<FHGMissionStage> Stages;
 };
@@ -302,7 +310,11 @@ struct FHGUserSettingsData
 	int32 GraphicsPreset = 2; // 0=Low, 1=Med, 2=High, 3=Epic
 
 	UPROPERTY(BlueprintReadWrite)
-	bool bVSync = false;
+	bool bVSync = true; // v1.1: ON by default — screen tearing with VSync off looked like "flicker"
+
+	// v1.1: bumped so old saved settings (VSync off) are migrated once to the new defaults
+	UPROPERTY(BlueprintReadWrite)
+	int32 SettingsVersion = 0; // old saves deserialize as 0 -> migrated in UHGGameInstance::Init
 
 	UPROPERTY(BlueprintReadWrite)
 	float MasterVolume = 0.85f;

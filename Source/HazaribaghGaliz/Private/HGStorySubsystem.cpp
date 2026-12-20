@@ -10,7 +10,12 @@
 #include "HGRadioSubsystem.h"
 #include "HGVehicleBase.h"
 #include "HGWantedDirectorSubsystem.h"
+#include "HGFreeRoamActivitySubsystem.h"
 #include "Dom/JsonObject.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Components/StaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "DrawDebugHelpers.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/FileHelper.h"
@@ -76,6 +81,15 @@ void UHGStorySubsystem::LoadMissionsJson()
 			M.RewardINR = O->GetIntegerField(TEXT("reward_inr"));
 			M.StartLandmark = O->GetStringField(TEXT("start_landmark"));
 			M.Briefing = O->GetStringField(TEXT("briefing"));
+			// v1.1 optional story-guidance fields
+			O->TryGetStringField(TEXT("contact"), M.ContactName);
+			if (const TArray<TSharedPtr<FJsonValue>>* CallArr = nullptr; O->TryGetArrayField(TEXT("call"), CallArr))
+			{
+				for (const TSharedPtr<FJsonValue>& L : *CallArr)
+				{
+					M.CallLines.Add(L->AsString());
+				}
+			}
 
 			const TArray<TSharedPtr<FJsonValue>>& StArr = O->GetArrayField(TEXT("stages"));
 			for (const TSharedPtr<FJsonValue>& SV : StArr)
@@ -111,7 +125,7 @@ void UHGStorySubsystem::LoadMissionsJson()
 	UE_LOG(LogHG, Log, TEXT("Loaded %d chapters, %d story missions."), Chapters.Num(), Missions.Num());
 }
 
-void UHGStorySubsystem::StartMissionByIndex(int32 MissionIndex, int32 StageIndex)
+void UHGStorySubsystem::StartMissionByIndex(int32 MissionIndex, int32 StageIndex, bool bTeleportToStart)
 {
 	LoadMissionsJson();
 	if (!Missions.IsValidIndex(MissionIndex)) return;
@@ -123,8 +137,9 @@ void UHGStorySubsystem::StartMissionByIndex(int32 MissionIndex, int32 StageIndex
 
 	const FHGMissionDef& M = Missions[CurrentMissionIdx];
 
-	// Teleport player to mission starting landmark when starting from stage 0
-	if (StageIndex == 0)
+	// Teleport player to mission starting landmark when starting from stage 0 via the MENU only.
+	// (v1.1: walking into the mission marker starts the mission in place — no teleport surprise.)
+	if (StageIndex == 0 && bTeleportToStart)
 	{
 		if (UHGCityDataSubsystem* City = GetWorld()->GetSubsystem<UHGCityDataSubsystem>())
 		{
@@ -148,11 +163,12 @@ void UHGStorySubsystem::StartMissionByIndex(int32 MissionIndex, int32 StageIndex
 		}
 	}
 
-	if (AHGPlayerController* PC = Cast<AHGPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0)))
+	// v1.1: big persistent mission card (7 s) instead of a 5 s toast that other toasts overwrote.
+	if (StageIndex == 0)
 	{
-		PC->ShowToastBanner(FString::Printf(TEXT("%s: %s — %s"), *M.Id, *M.Title, *M.Briefing));
+		ShowMissionCard(FString::Printf(TEXT("%s  ·  %s"), *M.Id, *M.Title), M.Briefing, 7.0f);
 	}
-
+	PhoneCallStartTime = -100.0f; // hang up any ringing call once the mission is under way
 	SetupCurrentStage();
 }
 
@@ -160,6 +176,7 @@ void UHGStorySubsystem::StopActiveMission()
 {
 	bMissionActive = false;
 	CleanupStageActors();
+	UpdateObjectiveBeacon(false, FVector::ZeroVector);
 }
 
 void UHGStorySubsystem::RetryCurrentCheckpoint()
@@ -198,10 +215,39 @@ void UHGStorySubsystem::SetupCurrentStage()
 		else if (Stage.VehicleType.Equals(TEXT("SUV"), ESearchCase::IgnoreCase)) Kind = EHGVehicleKind::SUV;
 		else if (Stage.VehicleType.Equals(TEXT("Bus"), ESearchCase::IgnoreCase)) Kind = EHGVehicleKind::Bus;
 
-		const FVector VehSpawn = ActiveObjectiveLocation + FVector(300.0f, 200.0f, 80.0f);
-		if (AHGVehicleBase* V = GetWorld()->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), VehSpawn, FRotator::ZeroRotator, Params))
+		// v1.1: park the mission vehicle ON the nearest road lane, upright, with a ground trace
+		// (old: objective + (3m,2m,+80cm), which could be inside a building and then drop from a roof).
+		FVector VehSpawn = ActiveObjectiveLocation + FVector(300.0f, 200.0f, 0.0f);
+		float VehYaw = 0.0f;
+		const int32 RoadN = City->FindNearestRoadNode(ActiveObjectiveLocation);
+		const TArray<FHGRoadNode>& RNodes = City->GetRoadNodes();
+		if (RNodes.IsValidIndex(RoadN))
+		{
+			VehSpawn = RNodes[RoadN].Location;
+			if (RNodes[RoadN].OutgoingEdgeIndices.Num() > 0)
+			{
+				const int32 NextN = City->GetRoadEdges()[RNodes[RoadN].OutgoingEdgeIndices[0]].ToNodeIdx;
+				if (RNodes.IsValidIndex(NextN))
+				{
+					const FVector Dir = (RNodes[NextN].Location - VehSpawn).GetSafeNormal2D();
+					VehYaw = Dir.Rotation().Yaw;
+					VehSpawn += Dir * 500.0f + FVector(Dir.Y, -Dir.X, 0.0f) * 200.0f; // 5 m along, kerb side (left)
+				}
+			}
+		}
+		FHitResult Ground;
+		if (GetWorld()->LineTraceSingleByChannel(Ground, FVector(VehSpawn.X, VehSpawn.Y, 800.0f), FVector(VehSpawn.X, VehSpawn.Y, -300.0f), ECC_WorldStatic))
+		{
+			VehSpawn.Z = FMath::Min(Ground.ImpactPoint.Z, 10.0f) + 4.0f;
+		}
+		else
+		{
+			VehSpawn.Z = 4.0f;
+		}
+		if (AHGVehicleBase* V = GetWorld()->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), VehSpawn, FRotator(0.0f, VehYaw, 0.0f), Params))
 		{
 			V->ConfigureVehicleKind(Kind);
+			V->ResetPhysicsUprightZeroVelocity(VehSpawn, VehYaw);
 			StageVehicle = V;
 		}
 	}
@@ -218,7 +264,7 @@ void UHGStorySubsystem::SetupCurrentStage()
 			if (AHGPedestrianNPC* Enemy = GetWorld()->SpawnActor<AHGPedestrianNPC>(AHGPedestrianNPC::StaticClass(), SpawnLoc, FRotator::ZeroRotator, Params))
 			{
 				Enemy->InitializeNPC(Fac, FString::Printf(TEXT("enemy_%d"), i),
-					Fac == EHGFaction::Cartel ? TEXT("Jheel Cartel Guard") : TEXT("Koyla Syndicate Enforcer"),
+					Fac == EHGFaction::Cartel ? TEXT("Jheel Cartel Hover-Runner") : TEXT("Koyla Combine Cyber-Enforcer"),
 					TEXT("Hostile syndicate operative"));
 				Enemy->bIsMissionTarget = true;
 				StageEnemies.Add(Enemy);
@@ -239,17 +285,38 @@ void UHGStorySubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	if (!bMissionActive || !Missions.IsValidIndex(CurrentMissionIdx)) return;
+	APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
+	if (!PlayerPawn) return;
+
+	// v1.1: no active mission -> the Story Director offers the next one (phone call + marker)
+	if (!bMissionActive || !Missions.IsValidIndex(CurrentMissionIdx))
+	{
+		UpdateStoryDirector(DeltaTime, PlayerPawn);
+		return;
+	}
 	const FHGMissionDef& M = Missions[CurrentMissionIdx];
 	if (!M.Stages.IsValidIndex(CurrentStageIdx)) return;
 
 	const FHGMissionStage& Stage = M.Stages[CurrentStageIdx];
-	APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
-	if (!PlayerPawn) return;
 
-	// Draw mission objective beacon
-	DrawDebugCylinder(GetWorld(), ActiveObjectiveLocation - FVector(0, 0, 50),
-		ActiveObjectiveLocation + FVector(0, 0, 1800), 260.0f, 16, FColor(255, 115, 24), false, 0.05f, 0, 7.0f);
+	// v1.1: TalkNPC objective follows the actual NPC (he may have wandered from the landmark)
+	if (Stage.Type == EHGMissionStageType::TalkNPC && !Stage.NpcId.IsEmpty())
+	{
+		TArray<AActor*> Peds;
+		UGameplayStatics::GetAllActorsOfClass(GetWorld(), AHGPedestrianNPC::StaticClass(), Peds);
+		for (AActor* A : Peds)
+		{
+			if (const AHGPedestrianNPC* Ped = Cast<AHGPedestrianNPC>(A); Ped && Ped->GetNpcId().Equals(Stage.NpcId, ESearchCase::IgnoreCase))
+			{
+				ActiveObjectiveLocation = Ped->GetActorLocation();
+				break;
+			}
+		}
+	}
+
+	// v1.1: REAL in-world beacon (Shipping-safe). The old DrawDebugCylinder never rendered in the
+	// packaged game — that's why nobody could see where to go.
+	UpdateObjectiveBeacon(Stage.Type != EHGMissionStageType::NeutralizeTargets, ActiveObjectiveLocation);
 
 	const float Dist = FVector::Dist2D(PlayerPawn->GetActorLocation(), ActiveObjectiveLocation);
 
@@ -373,18 +440,20 @@ void UHGStorySubsystem::CompleteCurrentMission()
 		GI->CompletedMissionIds = CompletedMissionIds;
 	}
 
+	// v1.1: NO instant teleport into the next mission. The mission ends, a "MISSION PASSED" card shows,
+	// and a few seconds later the next contact phones you and a marker + GPS route appear (GTA-IV flow).
+	bMissionActive = false;
+	CleanupStageActors();
+	UpdateObjectiveBeacon(false, FVector::ZeroVector);
+	DirectorIdleSec = 0.0f;
+	LastCalledMissionIdx = INDEX_NONE;
 	if (CurrentMissionIdx + 1 < Missions.Num())
 	{
-		StartMissionByIndex(CurrentMissionIdx + 1, 0);
+		ShowMissionCard(TEXT("MISSION PASSED"), FString::Printf(TEXT("%s  (+Rs %d)\nThoda ghoomo-phiro... agla kaam phone pe aayega."), *Completed.Title, Completed.RewardINR), 6.0f);
 	}
 	else
 	{
-		bMissionActive = false;
-		CleanupStageActors();
-		if (AHGPlayerController* PC = Cast<AHGPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0)))
-		{
-			PC->ShowToastBanner(TEXT("ALL 6 CHAPTERS COMPLETE — HAZARIBAGH AZAAD!"));
-		}
+		ShowMissionCard(TEXT("HAZARIBAGH 2172 — AZAAD!"), TEXT("Saare 6 chapters complete. Free roam jaari rakho."), 9.0f);
 	}
 }
 
@@ -413,6 +482,11 @@ FString UHGStorySubsystem::GetCurrentObjectivePrompt() const
 {
 	if (!bMissionActive || !Missions.IsValidIndex(CurrentMissionIdx))
 	{
+		FVector MarkerLoc; FString Label, Contact;
+		if (GetMissionStartMarker(MarkerLoc, Label, Contact))
+		{
+			return FString::Printf(TEXT("Agla mission: %s — GPS ki magenta line follow karo, marker me ruko. [T] call dobara suno"), *Label);
+		}
 		return TEXT("Explore Hazaribagh | [E] Talk | [F] Drive | [J] Taxi/Delivery/Race | [F8] Demo Panel");
 	}
 	const FHGMissionDef& M = Missions[CurrentMissionIdx];
@@ -421,4 +495,300 @@ FString UHGStorySubsystem::GetCurrentObjectivePrompt() const
 		return M.Stages[CurrentStageIdx].PromptText;
 	}
 	return M.Briefing;
+}
+
+
+// =====================================================================================
+// v1.1 STORY DIRECTOR — GTA-IV style guidance (phone call -> marker -> GPS -> objectives)
+// =====================================================================================
+
+int32 UHGStorySubsystem::GetNextAvailableMissionIndex() const
+{
+	// Completed list = ours + whatever a loaded save put in the GameInstance
+	TArray<FString> Done = CompletedMissionIds;
+	if (const UHGGameInstance* GI = Cast<UHGGameInstance>(GetWorld() ? GetWorld()->GetGameInstance() : nullptr))
+	{
+		for (const FString& Id : GI->CompletedMissionIds) Done.AddUnique(Id);
+	}
+	for (int32 i = 0; i < Missions.Num(); ++i)
+	{
+		if (!Done.Contains(Missions[i].Id)) return i;
+	}
+	return INDEX_NONE;
+}
+
+FVector UHGStorySubsystem::GetMissionStartLocation(int32 MissionIdx, bool& bFound) const
+{
+	bFound = false;
+	const UHGCityDataSubsystem* City = GetWorld() ? GetWorld()->GetSubsystem<UHGCityDataSubsystem>() : nullptr;
+	if (!City || !Missions.IsValidIndex(MissionIdx)) return FVector::ZeroVector;
+	FVector Loc = City->GetLandmarkLocation(Missions[MissionIdx].StartLandmark, bFound);
+	Loc.Z = 0.0f;
+	return Loc;
+}
+
+bool UHGStorySubsystem::GetMissionStartMarker(FVector& OutLoc, FString& OutLabel, FString& OutContact) const
+{
+	if (bMissionActive) return false;
+	const int32 Next = GetNextAvailableMissionIndex();
+	if (!Missions.IsValidIndex(Next)) return false;
+	bool bFound = false;
+	OutLoc = GetMissionStartLocation(Next, bFound);
+	if (!bFound) return false;
+	const FHGMissionDef& M = Missions[Next];
+	OutLabel = FString::Printf(TEXT("%s %s @ %s"), *M.Id, *M.Title, *M.StartLandmark);
+	FString Caller; TArray<FString> Dummy;
+	BuildDefaultCallForMission(Next, Caller, Dummy);
+	OutContact = Caller;
+	return true;
+}
+
+bool UHGStorySubsystem::HasGuidanceTarget(FVector& OutLoc) const
+{
+	if (bMissionActive)
+	{
+		OutLoc = ActiveObjectiveLocation;
+		return true;
+	}
+	FString L, C;
+	return GetMissionStartMarker(OutLoc, L, C);
+}
+
+FString UHGStorySubsystem::GetStageProgressText() const
+{
+	if (!bMissionActive || !Missions.IsValidIndex(CurrentMissionIdx)) return FString();
+	return FString::Printf(TEXT("Step %d/%d"), CurrentStageIdx + 1, Missions[CurrentMissionIdx].Stages.Num());
+}
+
+void UHGStorySubsystem::GetActiveEnemyLocations(TArray<FVector>& OutLocs) const
+{
+	for (const TWeakObjectPtr<AHGPedestrianNPC>& E : StageEnemies)
+	{
+		if (E.IsValid() && !E->IsStunned()) OutLocs.Add(E->GetActorLocation());
+	}
+}
+
+FString UHGStorySubsystem::GetCurrentTalkTargetId() const
+{
+	if (!bMissionActive || !Missions.IsValidIndex(CurrentMissionIdx)) return FString();
+	const FHGMissionDef& M = Missions[CurrentMissionIdx];
+	if (!M.Stages.IsValidIndex(CurrentStageIdx)) return FString();
+	const FHGMissionStage& St = M.Stages[CurrentStageIdx];
+	return (St.Type == EHGMissionStageType::TalkNPC) ? St.NpcId : FString();
+}
+
+void UHGStorySubsystem::BuildDefaultCallForMission(int32 MissionIdx, FString& OutCaller, TArray<FString>& OutLines) const
+{
+	if (!Missions.IsValidIndex(MissionIdx)) return;
+	const FHGMissionDef& M = Missions[MissionIdx];
+	OutCaller = M.ContactName.IsEmpty() ? FString(TEXT("Bhola Chacha")) : M.ContactName;
+	if (M.CallLines.Num() > 0)
+	{
+		OutLines = M.CallLines;
+	}
+	else
+	{
+		OutLines.Add(M.Briefing);
+	}
+	OutLines.Add(FString::Printf(TEXT("[GPS] %s pe aao — map pe magenta line follow karo."), *M.StartLandmark));
+}
+
+void UHGStorySubsystem::StartPhoneCall(const FString& Caller, const TArray<FString>& Lines)
+{
+	PhoneCaller = Caller;
+	PhoneLines = Lines;
+	PhoneCallStartTime = GetWorld()->GetTimeSeconds();
+	if (UGameInstance* GI = GetWorld()->GetGameInstance())
+	{
+		if (UHGRadioSubsystem* Radio = GI->GetSubsystem<UHGRadioSubsystem>())
+		{
+			if (USoundWave* Ring = Radio->LoadSoundWaveFromWavFile(TEXT("Audio/SFX_Mission_Chime.wav")))
+			{
+				UGameplayStatics::PlaySound2D(GetWorld(), Ring, 0.8f);
+			}
+		}
+	}
+}
+
+bool UHGStorySubsystem::IsPhoneCallActive() const
+{
+	if (!GetWorld() || PhoneLines.Num() == 0) return false;
+	const float Elapsed = GetWorld()->GetTimeSeconds() - PhoneCallStartTime;
+	return Elapsed >= 0.0f && Elapsed < 1.5f + PhoneLines.Num() * 4.5f;
+}
+
+FString UHGStorySubsystem::GetPhoneCurrentLine() const
+{
+	if (!IsPhoneCallActive()) return FString();
+	const float Elapsed = GetWorld()->GetTimeSeconds() - PhoneCallStartTime;
+	if (Elapsed < 1.5f) return TEXT("*ring ring* ... Jugaad-Phone pe call aa raha hai");
+	const int32 LineIdx = FMath::Clamp(FMath::FloorToInt((Elapsed - 1.5f) / 4.5f), 0, PhoneLines.Num() - 1);
+	return PhoneLines[LineIdx];
+}
+
+void UHGStorySubsystem::ReplayLastCall()
+{
+	if (bMissionActive)
+	{
+		// During a mission: re-show the briefing card instead
+		if (Missions.IsValidIndex(CurrentMissionIdx))
+		{
+			const FHGMissionDef& M = Missions[CurrentMissionIdx];
+			ShowMissionCard(FString::Printf(TEXT("%s  ·  %s"), *M.Id, *M.Title), M.Briefing, 7.0f);
+		}
+		return;
+	}
+	const int32 Next = GetNextAvailableMissionIndex();
+	if (!Missions.IsValidIndex(Next)) return;
+	FString Caller; TArray<FString> Lines;
+	BuildDefaultCallForMission(Next, Caller, Lines);
+	StartPhoneCall(Caller, Lines);
+	LastCalledMissionIdx = Next;
+}
+
+void UHGStorySubsystem::ShowMissionCard(const FString& Title, const FString& Body, float Seconds)
+{
+	MissionCardTitle = Title;
+	MissionCardBody = Body;
+	MissionCardExpireTime = GetWorld() ? GetWorld()->GetTimeSeconds() + Seconds : Seconds;
+}
+
+bool UHGStorySubsystem::IsMissionCardVisible() const
+{
+	return GetWorld() && GetWorld()->GetTimeSeconds() < MissionCardExpireTime;
+}
+
+void UHGStorySubsystem::UpdateStoryDirector(float DeltaTime, APawn* PlayerPawn)
+{
+	const AHGPlayerController* PC = Cast<AHGPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0));
+	if (!PC || !PC->IsInGameplay())
+	{
+		UpdateObjectiveBeacon(false, FVector::ZeroVector);
+		return;
+	}
+
+	const int32 Next = GetNextAvailableMissionIndex();
+	if (!Missions.IsValidIndex(Next))
+	{
+		UpdateObjectiveBeacon(false, FVector::ZeroVector);
+		return;
+	}
+
+	bool bFound = false;
+	const FVector StartLoc = GetMissionStartLocation(Next, bFound);
+	if (!bFound) return;
+
+	// 1) Phone call: first one 4 s into play (so new players instantly know what to do), later ones
+	//    6 s after the previous mission passed. Re-offered every 3 minutes if ignored.
+	DirectorIdleSec += DeltaTime;
+	const bool bNeverCalled = (LastCalledMissionIdx != Next);
+	if ((bNeverCalled && DirectorIdleSec > (CompletedMissionIds.Num() == 0 ? 4.0f : 6.0f)) || DirectorIdleSec > 180.0f)
+	{
+		FString Caller; TArray<FString> Lines;
+		BuildDefaultCallForMission(Next, Caller, Lines);
+		StartPhoneCall(Caller, Lines);
+		LastCalledMissionIdx = Next;
+		DirectorIdleSec = 0.0f;
+	}
+
+	// 2) Mission-start marker = beacon at the landmark (also the GPS target, see AHGHUD)
+	UpdateObjectiveBeacon(true, StartLoc);
+
+	// 3) Start the mission when the player stands/stops in the 9 m marker for 1 s.
+	//    Blocked while wanted or during a free-roam job, with a clear reason on screen.
+	const float Dist = FVector::Dist2D(PlayerPawn->GetActorLocation(), StartLoc);
+	if (Dist > 900.0f)
+	{
+		MarkerDwellSec = 0.0f;
+		return;
+	}
+	AHGPlayerController* MutablePC = Cast<AHGPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0));
+	if (const UHGWantedDirectorSubsystem* Wanted = GetWorld()->GetSubsystem<UHGWantedDirectorSubsystem>(); Wanted && Wanted->GetWantedStars() > 0)
+	{
+		if (MutablePC) MutablePC->ShowToastBanner(TEXT("Pehle police se bacho (wanted level hatao), phir mission shuru hoga."));
+		MarkerDwellSec = 0.0f;
+		return;
+	}
+	if (UHGFreeRoamActivitySubsystem* Act = GetWorld()->GetSubsystem<UHGFreeRoamActivitySubsystem>(); Act && Act->GetActiveJobType() != EHGFreeRoamJobType::None)
+	{
+		if (MutablePC) MutablePC->ShowToastBanner(TEXT("Free-roam job chal raha hai — pehle use khatam karo."));
+		MarkerDwellSec = 0.0f;
+		return;
+	}
+	const float Speed = PlayerPawn->GetVelocity().Size2D();
+	if (Speed < 400.0f) // walking pace or a slowed-down car
+	{
+		MarkerDwellSec += DeltaTime;
+		if (MarkerDwellSec >= 1.0f)
+		{
+			MarkerDwellSec = 0.0f;
+			StartMissionByIndex(Next, 0, false);
+		}
+	}
+}
+
+void UHGStorySubsystem::UpdateObjectiveBeacon(bool bShow, const FVector& Loc)
+{
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	if (!bShow)
+	{
+		if (ObjectiveBeacon) ObjectiveBeacon->SetActorHiddenInGame(true);
+		return;
+	}
+
+	if (!ObjectiveBeacon)
+	{
+		// Tall glowing voxel pillar (Shipping-safe replacement for DrawDebugCylinder).
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		ObjectiveBeacon = World->SpawnActor<AStaticMeshActor>(AStaticMeshActor::StaticClass(), Loc, FRotator::ZeroRotator, Params);
+		if (ObjectiveBeacon)
+		{
+			UStaticMeshComponent* SMC = ObjectiveBeacon->GetStaticMeshComponent();
+			SMC->SetMobility(EComponentMobility::Movable);
+			if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
+			{
+				SMC->SetStaticMesh(Cube);
+			}
+			SMC->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			SMC->SetCastShadow(false);
+			// Prefer the unlit neon material generated by HGCityBuilderCommandlet (v1.1); fall back to the
+			// tintable character block so the beacon still shows if the commandlet hasn't been re-run.
+			if (UMaterialInterface* Neon = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Voxel/Materials/MV_NeonBeacon.MV_NeonBeacon")))
+			{
+				SMC->SetMaterial(0, Neon);
+			}
+			else if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Voxel/Materials/MV_CharacterBlock.MV_CharacterBlock")))
+			{
+				if (UMaterialInstanceDynamic* Dyn = SMC->CreateAndSetMaterialInstanceDynamicFromMaterial(0, Base))
+				{
+					Dyn->SetVectorParameterValue(TEXT("BlockTint"), FLinearColor(1.0f, 0.15f, 0.75f));
+				}
+			}
+			ObjectiveBeacon->SetActorScale3D(FVector(1.2f, 1.2f, 30.0f)); // 1.2 m x 1.2 m x 30 m pillar
+		}
+	}
+	if (ObjectiveBeacon)
+	{
+		ObjectiveBeacon->SetActorHiddenInGame(false);
+		ObjectiveBeacon->SetActorLocation(FVector(Loc.X, Loc.Y, 1500.0f)); // cube is centred -> base at Z 0
+	}
+}
+
+void UHGStorySubsystem::ResetCampaignProgress()
+{
+	StopActiveMission();
+	CompletedMissionIds.Empty();
+	if (UHGGameInstance* GI = Cast<UHGGameInstance>(GetWorld() ? GetWorld()->GetGameInstance() : nullptr))
+	{
+		GI->CompletedMissionIds.Empty();
+		GI->PendingMissionIndex = 0;
+		GI->PendingStageIndex = 0;
+	}
+	CurrentMissionIdx = 0;
+	CurrentStageIdx = 0;
+	DirectorIdleSec = 0.0f;
+	LastCalledMissionIdx = INDEX_NONE;
 }
