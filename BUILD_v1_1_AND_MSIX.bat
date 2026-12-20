@@ -3,7 +3,7 @@ REM ============================================================================
 REM Hazaribagh Galiz v1.1 "2172" — ONE-CLICK build:  compile -> neon materials -> Shipping -> MSIX
 REM WHY: one double-click runs the whole
 REM      pipeline in one double-click. Everything stays inside F:\Projects\HazaribaghGaliz.
-REM OUTPUT: Store\HazaribaghGaliz_1.1.1.0_x64.msix   LOG: Saved\v11_build_log.txt
+REM OUTPUT: Store\HazaribaghGaliz_1.1.2.0_x64.msix   LOG: Saved\v11_build_log.txt
 REM ======================================================================================
 setlocal
 set PROJ=F:\Projects\HazaribaghGaliz
@@ -37,13 +37,13 @@ echo [3/4] Packaging Shipping build (this takes a while)...
 call "%UE_ROOT%\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun -project="%UPROJ%" -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -iostore -archive -archivedirectory="%PROJ%\Build" -nop4 -utf8output >> "%LOG%" 2>&1
 if errorlevel 1 ( echo [FAILED] Packaging error. Check the log file %LOG% & pause & exit /b 1 )
 
-REM ---- 5) Pack the Microsoft Store MSIX (v1.1.1.0)
+REM ---- 5) Pack the Microsoft Store MSIX (v1.1.2.0)
 echo [4/4] Building MSIX...
 python "%PROJ%\Tools\build_msix.py" >> "%LOG%" 2>&1
 if errorlevel 1 ( echo [FAILED] MSIX step. Check the log file %LOG% & pause & exit /b 1 )
 
 echo.
-echo DONE:  %PROJ%\Store\HazaribaghGaliz_1.1.1.0_x64.msix
+echo DONE:  %PROJ%\Store\HazaribaghGaliz_1.1.2.0_x64.msix
 echo Next: test the game, then upload the MSIX in Partner Center.
 echo DONE >> "%LOG%"
 pause

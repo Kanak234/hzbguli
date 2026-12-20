@@ -3,7 +3,7 @@
 Hazaribagh Galiz — Microsoft Store MSIX Package Builder
 Prepares Store/AppxContent/ with AppxManifest.xml, Store icon assets generated from
 logo-mark.svg & T_Splash_Hazaribagh.png, stages the packaged Shipping build from
-Build/Windows/, and runs Windows SDK makeappx.exe to produce Store/HazaribaghGaliz_1.1.1.0_x64.msix.
+Build/Windows/, and runs Windows SDK makeappx.exe to produce Store/HazaribaghGaliz_1.1.2.0_x64.msix.
 """
 
 import os
@@ -18,7 +18,7 @@ APPX_STAGE = os.path.join(STORE_DIR, "AppxContent")
 ASSETS_DIR = os.path.join(APPX_STAGE, "Assets")
 LOGO_PNG = os.path.join(ROOT_DIR, "Data", "T_KP_LogoMark.png")
 SPLASH_PNG = os.path.join(ROOT_DIR, "Data", "T_Splash_Hazaribagh.png")
-OUT_MSIX = os.path.join(STORE_DIR, "HazaribaghGaliz_1.1.1.0_x64.msix")
+OUT_MSIX = os.path.join(STORE_DIR, "HazaribaghGaliz_1.1.2.0_x64.msix")
 MAKEAPPX = r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\makeappx.exe"
 
 
@@ -39,6 +39,37 @@ $img.Dispose()
     subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True)
 
 
+def strip_stale_authenticode(exe_path: str):
+    """v1.1.1: Clear a stale Authenticode (Security) directory entry in a PE file.
+    WHY: UE copies Epic's signed bootstrap exe, then patches our game icon into it. The resource section
+    grows, the old signature bytes are gone, but the PE header still points at them. Store signing then
+    fails in pre-processing with 0x800700C1 (bad EXE format). Zeroing that pointer makes a clean unsigned
+    exe which the Store signs normally. FLOW: called on every .exe in AppxContent before makeappx."""
+    import struct
+    with open(exe_path, "r+b") as f:
+        data = bytearray(f.read())
+        if data[:2] != b"MZ":
+            return False
+        pe = struct.unpack_from("<I", data, 0x3C)[0]
+        if data[pe:pe + 4] != b"PE\0\0":
+            return False
+        opt = pe + 24
+        magic = struct.unpack_from("<H", data, opt)[0]
+        dd = opt + (112 if magic == 0x20B else 96)   # data directories start (PE32+ / PE32)
+        sec = dd + 4 * 8                               # entry 4 = IMAGE_DIRECTORY_ENTRY_SECURITY
+        off, size = struct.unpack_from("<II", data, sec)
+        if off == 0 and size == 0:
+            return False
+        valid = off + size <= len(data) and data[off + 4:off + 6] in (b"\x00\x02", b"\x00\x01")
+        if valid:
+            return False   # genuine signature at the end of the file -> leave it
+        struct.pack_into("<II", data, sec, 0, 0)
+        struct.pack_into("<I", data, opt + 64, 0)      # CheckSum (optional for exes)
+        f.seek(0); f.write(data); f.truncate()
+        print(f"Stripped stale signature pointer: {exe_path}")
+        return True
+
+
 def write_manifest(exe_rel_path: str):
     manifest = f"""<?xml version="1.0" encoding="utf-8"?>
 <Package
@@ -50,7 +81,7 @@ def write_manifest(exe_rel_path: str):
   <Identity
     Name="KanakPrabhakar.HazaribaghGaliz"
     Publisher="CN=D47E0796-ADF8-4726-BE39-DCBB2D6B664D"
-    Version="1.1.1.0"
+    Version="1.1.2.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
@@ -132,6 +163,12 @@ def main():
         resize_png_dotnet(LOGO_PNG, os.path.join(ASSETS_DIR, "Square150x150Logo.png"), 150, 150)
         resize_png_dotnet(SPLASH_PNG, os.path.join(ASSETS_DIR, "Wide310x150Logo.png"), 310, 150)
         resize_png_dotnet(SPLASH_PNG, os.path.join(ASSETS_DIR, "SplashScreen.png"), 620, 300)
+
+    # v1.1.1: fix stale signature pointers on every PE in the package before packing
+    for root, _, files in os.walk(APPX_STAGE):
+        for fn in files:
+            if fn.lower().endswith((".exe", ".dll")):
+                strip_stale_authenticode(os.path.join(root, fn))
 
     write_manifest(exe_name)
 
