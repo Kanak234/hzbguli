@@ -102,6 +102,13 @@ AHGVehicleBase::AHGVehicleBase()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
+	// v1.1.1 safety: the car body must NEVER be turned by the mouse/camera. APawn defaults can make a
+	// possessed pawn copy the controller yaw; on a physics car that teleports the chassis every frame
+	// (spinning in place). Only the wheels/physics steer the car; the camera uses control rotation alone.
+	bUseControllerRotationYaw = false;
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationRoll = false;
+
 	// Setup Chaos vehicle skeletal mesh physics collision
 	if (USkeletalMeshComponent* SkelMesh = GetMesh())
 	{

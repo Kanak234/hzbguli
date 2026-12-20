@@ -453,7 +453,13 @@ void AHGPlayerController::PossessVehicle(AHGVehicleBase* Vehicle)
 	if (!Vehicle) return;
 	CachedVehicle = Vehicle;
 	CurrentVehicleSteer = 0.0f;
+	bVehicleHandbrakeHeld = false;
 	Possess(Vehicle);
+
+	// v1.1.1 FIX ("W se gaadi aage nahi jaati, apni jagah gol ghoomti hai"): parked / AI / just-recovered
+	// cars carry handbrake = ON and brake = 1 (see ResetPhysicsUprightZeroVelocity, ExitVehicle, traffic
+	// stops). Release everything the moment the player takes the wheel.
+	Vehicle->SetDriveInputs(0.0f, 0.0f, 0.0f, false);
 
 	// v1.1 FIX: start every drive with the camera BEHIND and slightly ABOVE the car (never inheriting
 	// whatever on-foot pitch the player had), in the remembered FPP/TPP mode, with safe pitch limits.
@@ -878,6 +884,9 @@ void AHGPlayerController::OnVehicleThrottle(const FInputActionValue& Val)
 			M->SetThrottleInput(FMath::Clamp(FinalThrottle, -1.0f, 1.0f));
 			M->SetBrakeInput(FMath::Clamp(FinalBrake, 0.0f, 1.0f));
 			M->SetSteeringInput(CurrentVehicleSteer);
+			// v1.1.1 FIX: handbrake follows ONLY the Space key. Without this line a car that was parked with
+			// the handbrake on never released it -> rear wheels locked, W did nothing, car pivoted in place.
+			M->SetHandbrakeInput(bVehicleHandbrakeHeld);
 			if (FMath::Abs(FinalThrottle) > 0.02f) M->SetSleeping(false);
 		}
 	}
@@ -899,6 +908,7 @@ void AHGPlayerController::OnVehicleHandbrakePressed()
 {
 	if (CachedVehicle.IsValid() && GetPawn() == CachedVehicle.Get())
 	{
+		bVehicleHandbrakeHeld = true;
 		if (UChaosVehicleMovementComponent* M = CachedVehicle->GetVehicleMovementComponent()) M->SetHandbrakeInput(true);
 	}
 }
@@ -907,6 +917,7 @@ void AHGPlayerController::OnVehicleHandbrakeReleased()
 {
 	if (CachedVehicle.IsValid() && GetPawn() == CachedVehicle.Get())
 	{
+		bVehicleHandbrakeHeld = false;
 		if (UChaosVehicleMovementComponent* M = CachedVehicle->GetVehicleMovementComponent()) M->SetHandbrakeInput(false);
 	}
 }

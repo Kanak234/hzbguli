@@ -3,7 +3,7 @@
 Hazaribagh Galiz — Microsoft Store MSIX Package Builder
 Prepares Store/AppxContent/ with AppxManifest.xml, Store icon assets generated from
 logo-mark.svg & T_Splash_Hazaribagh.png, stages the packaged Shipping build from
-Build/Windows/, and runs Windows SDK makeappx.exe to produce Store/HazaribaghGaliz_1.1.0.0_x64.msix.
+Build/Windows/, and runs Windows SDK makeappx.exe to produce Store/HazaribaghGaliz_1.1.1.0_x64.msix.
 """
 
 import os
@@ -18,7 +18,7 @@ APPX_STAGE = os.path.join(STORE_DIR, "AppxContent")
 ASSETS_DIR = os.path.join(APPX_STAGE, "Assets")
 LOGO_PNG = os.path.join(ROOT_DIR, "Data", "T_KP_LogoMark.png")
 SPLASH_PNG = os.path.join(ROOT_DIR, "Data", "T_Splash_Hazaribagh.png")
-OUT_MSIX = os.path.join(STORE_DIR, "HazaribaghGaliz_1.1.0.0_x64.msix")
+OUT_MSIX = os.path.join(STORE_DIR, "HazaribaghGaliz_1.1.1.0_x64.msix")
 MAKEAPPX = r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\makeappx.exe"
 
 
@@ -50,7 +50,7 @@ def write_manifest(exe_rel_path: str):
   <Identity
     Name="KanakPrabhakar.HazaribaghGaliz"
     Publisher="CN=D47E0796-ADF8-4726-BE39-DCBB2D6B664D"
-    Version="1.1.0.0"
+    Version="1.1.1.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
@@ -112,7 +112,10 @@ def main():
 
     # Copy packaged build into AppxContent/, strictly excluding *.pdb debug symbols
     print(f"Staging {BUILD_WIN} -> {APPX_STAGE} (excluding *.pdb)...")
-    shutil.copytree(BUILD_WIN, APPX_STAGE, dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.pdb"))
+    # v1.1.1: also exclude Engine/Extras/Redist (vc_redist.x64/arm64 installers added by -prereqs). The ARM64
+    # installer inside an x64 MSIX makes Store signing fail with 0x800700C1 (bad EXE format) in pre-processing.
+    shutil.copytree(BUILD_WIN, APPX_STAGE, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns("*.pdb", "Redist", "FileOpenOrder", "Manifest_*.txt"))
 
     # v1.1: proper "HG 2172" voxel-neon game logo. Pre-rendered pixel-exact PNGs live in
     # Store/Assets_HG (made from Data/T_HG_GameIcon_1024.png). Copying them keeps the pixel art crisp;

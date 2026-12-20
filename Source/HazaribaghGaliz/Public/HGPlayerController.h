@@ -133,6 +133,7 @@ protected:
 	bool bPreferVehicleFPP = false;
 	bool bPreferFootFPP = false;
 	float CurrentVehicleSteer = 0.0f;
+	bool bVehicleHandbrakeHeld = false; // v1.1.1: Space held? Throttle input must not override it
 
 	TWeakObjectPtr<AHGPlayerCharacter> CachedPlayerChar;
 	TWeakObjectPtr<AHGVehicleBase> CachedVehicle;
