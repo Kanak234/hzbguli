@@ -1221,10 +1221,10 @@ void AHGCityLoader::AddNeonDetailsForSector(FHGVoxelRegionSlot& Slot, const FInt
 		if (!Buildings.IsValidIndex(BIdx)) continue;
 		const FHGVoxelBuildingDef& B = Buildings[BIdx];
 		// Only the sector that owns the building's centre emits its neon (no duplicates across sectors)
-		const FIntPoint Owner(
+		const FIntPoint OwnerSector(
 			FMath::FloorToInt(static_cast<float>((B.MinX + B.MaxX) / 2) / SectorSizeM),
 			FMath::FloorToInt(static_cast<float>((B.MinY + B.MaxY) / 2) / SectorSizeM));
-		if (Owner != RegionCoord) continue;
+		if (OwnerSector != RegionCoord) continue;
 
 		const uint32 H = HGVoxelCityHelper::Hash2D(B.MinX, B.MinY, 2172);
 		const int32 ColorIdx = static_cast<int32>(H % static_cast<uint32>(NeonMaterials.Num()));
