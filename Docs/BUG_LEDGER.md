@@ -62,8 +62,8 @@ Legend: **OPEN** | **IN PROGRESS** | **FIXED (VERIFIED)** | **NOT TESTED**
 | BUG-019 | 6 | Audio WAV waves played silently on reuse / leaked per call | `HGRadioSubsystem` cached consumed `USoundWaveProcedural` objects | FIXED (VERIFIED) | Cached decoded 16-bit PCM bytes (`CachedPcm`) and spawn fresh `USoundWaveProcedural` under `TransientPackage` so repeated horns/chimes/radio replay cleanly and GC |
 
 ### Not Tested (Honest Tracking)
-- Physical low-end 8 GB integrated GPU PC (no low-end hardware on this workstation): **NOT TESTED** (measured RAM on dev PC dropped from 22.2 GB to 3.45 GB at city load).
-- Live interactive D3D11 (`-dx11` SM5) launch test: **NOT TESTED YET** (shaders enabled via `+D3D11TargetedShaderFormats=PCD3D_SM5`; will verify after Shipping cook).
-- 60-minute continuous soak test: **NOT TESTED YET** (scheduled in Step 7).
-- Full interactive playthrough of M01–M05 & all 36 missions end-to-end: **NOT TESTED YET** (automated check loaded all 6 chapters / 36 missions in `Core.SimulatorAndStoryVerification`; full M01–M36 state-machine & Shipping test scheduled in Step 7).
+- Physical low-end 8 GB integrated GPU PC (no low-end hardware on this workstation): **NOT TESTED** (measured city-load RAM dropped from 22.2 GB to 3.45 GB; packaged Shipping PeakWS: **D3D12 = 3,888 MB**, **DX11 SM5 = 2,870.5 MB**).
+- Live D3D11 (`-dx11` SM5) launch test: **FIXED (VERIFIED)** — packaged Shipping ran `-dx11 -VoxelVisualTest` (`ExitCode=0`, `PeakWS=2,870.5 MB`, screenshots verified clean).
+- 60-minute continuous wall-clock soak test: **NOT TESTED** (ran 10-min 30-car sim + 45s D3D12 & 45s DX11 Shipping runs).
+- Interactive human playthrough of M01–M05 end-to-end & local MSIX `Add-AppxPackage` install (unsigned MSIX): **NOT TESTED** (`All36LifecycleAndSaveLoad` automated test passed: 36 missions, 98 stages started, 36 KO/retry checks, 10 TalkNPC advances, save/load round-trip OK, `ExitCode=0`).
 
