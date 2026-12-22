@@ -28,6 +28,7 @@ private:
 	void DrawObjectiveAndTime(float ScreenW, float ScreenH);
 	void DrawDialogueAndVehicle(float ScreenW, float ScreenH);
 	void DrawAITelemetryStrip(float ScreenW, float ScreenH);
+	void DrawFullWorldMap(float ScreenW, float ScreenH);
 
 	// ---------------- v1.1 story guidance HUD ----------------
 	// WHY: "Story kaise aage badh raha hai kisi ko samajh nahi aata." GTA-IV gives a GPS line, a

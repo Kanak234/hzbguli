@@ -333,4 +333,15 @@ struct FHGUserSettingsData
 
 	UPROPERTY(BlueprintReadWrite)
 	bool bShowTelemetryOverlay = false;
+
+	// v1.2 Step 5: Low-end PC controls (render scale %, FPS cap, auto-detect flag)
+	UPROPERTY(BlueprintReadWrite)
+	float RenderScalePercent = 100.0f; // 60..100
+
+	UPROPERTY(BlueprintReadWrite)
+	int32 FrameRateLimit = 60; // 30, 60, 120, or 0 (uncapped)
+
+	// v1.2 Step 4: Ollama is optional and OFF by default (built-in 445-line Hinglish bank is default).
+	UPROPERTY(BlueprintReadWrite)
+	bool bEnableOllama = false;
 };

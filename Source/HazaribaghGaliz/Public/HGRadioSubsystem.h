@@ -48,6 +48,13 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> ActiveAudioComp = nullptr;
 
-	UPROPERTY(Transient)
-	TMap<FString, TObjectPtr<USoundWave>> CachedWaves;
+	// Cached raw 16-bit PCM bytes so repeated horn/chime/radio plays avoid disk I/O and
+	// hand out a fresh USoundWaveProcedural (consumed queues would otherwise play silently on reuse).
+	struct FHGDecodedWav
+	{
+		uint32 SampleRate = 0;
+		uint16 NumChannels = 0;
+		TArray<uint8> PcmData;
+	};
+	TMap<FString, FHGDecodedWav> CachedPcm;
 };

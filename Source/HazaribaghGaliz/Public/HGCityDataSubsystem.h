@@ -50,10 +50,16 @@ public:
 
 	bool IsCityDataLoaded() const { return bDataLoaded; }
 
+	// Step 5: Parse the 68 MB OSM JSON ONCE and share the DOM with AHGCityLoader,
+	// then call ReleaseCachedOsmRoot() right after city generation to free RAM immediately.
+	TSharedPtr<class FJsonObject> GetCachedOsmRoot() const { return CachedOsmRoot; }
+	void ReleaseCachedOsmRoot();
+
 private:
 	void LoadCityJson();
 
 	bool bDataLoaded = false;
+	TSharedPtr<class FJsonObject> CachedOsmRoot;
 	FVector2D CanaryHillXY = FVector2D(213720.0, -7753.0);
 
 	TArray<FHGRoadNode> RoadNodes;

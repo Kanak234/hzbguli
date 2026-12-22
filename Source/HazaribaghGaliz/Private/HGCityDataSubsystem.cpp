@@ -7,6 +7,8 @@
 #include "Serialization/JsonSerializer.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "HAL/PlatformTime.h"
+#include "HAL/PlatformMemory.h"
 
 void UHGCityDataSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -42,6 +44,9 @@ void UHGCityDataSubsystem::LoadCityJson()
 		return;
 	}
 
+	const double LoadStartSec = FPlatformTime::Seconds();
+	const uint64 MemBeforeMB = FPlatformMemory::GetStats().UsedPhysical / (1024 * 1024);
+
 	TSharedPtr<FJsonObject> Root;
 	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonText);
 	if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid())
@@ -49,6 +54,10 @@ void UHGCityDataSubsystem::LoadCityJson()
 		UE_LOG(LogHG, Error, TEXT("Failed to parse %s"), *LoadedPath);
 		return;
 	}
+	CachedOsmRoot = Root;
+	JsonText.Empty(); // free raw 68 MB string immediately once DOM is built
+	UE_LOG(LogHG, Log, TEXT("OSM JSON single-pass parse finished in %.2fs (RAM before=%lluMB, now=%lluMB)"),
+		FPlatformTime::Seconds() - LoadStartSec, MemBeforeMB, FPlatformMemory::GetStats().UsedPhysical / (1024 * 1024));
 
 	// Read Canary Hill center for analytical heightfield matching generated terrain mesh
 	if (const TSharedPtr<FJsonObject>* MetaObj = nullptr; Root->TryGetObjectField(TEXT("meta"), MetaObj))
@@ -230,6 +239,17 @@ void UHGCityDataSubsystem::LoadCityJson()
 	bDataLoaded = true;
 	UE_LOG(LogHG, Log, TEXT("CityData loaded from %s: %d nodes, %d edges, %d landmarks, %d water polygons."),
 		*LoadedPath, RoadNodes.Num(), RoadEdges.Num(), Landmarks.Num(), WaterPolygons.Num());
+}
+
+void UHGCityDataSubsystem::ReleaseCachedOsmRoot()
+{
+	if (CachedOsmRoot.IsValid())
+	{
+		const uint64 BeforeMB = FPlatformMemory::GetStats().UsedPhysical / (1024 * 1024);
+		CachedOsmRoot.Reset();
+		UE_LOG(LogHG, Log, TEXT("Released shared OSM JSON DOM (RAM before=%lluMB, after=%lluMB)"),
+			BeforeMB, FPlatformMemory::GetStats().UsedPhysical / (1024 * 1024));
+	}
 }
 
 float UHGCityDataSubsystem::GetTerrainZAt(float XCm, float YCm) const

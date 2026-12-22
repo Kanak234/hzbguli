@@ -12,7 +12,6 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
-#include "DrawDebugHelpers.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -144,24 +143,24 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 	{
 		if (UDirectionalLightComponent* LightComp = Cast<UDirectionalLightComponent>(SunLightActor->GetLightComponent()))
 		{
-			float Intensity = 720.0f; // Gentle overhead indigo moonlight so streetlights, windows & headlights dominate night scenes
-			FLinearColor Color(0.36f, 0.52f, 0.94f);
+			float Intensity = 380.0f; // Deep indigo moonlight so dark skyline + neon rooflines pop
+			FLinearColor Color(0.28f, 0.24f, 0.85f);
 
 			if (bIsDaytime)
 			{
 				LightComp->SetAtmosphereSunLight(true);
 				SunLightActor->SetActorRotation(FRotator(-SunPitch, -45.0f, 0.0f));
 				const float DayCurve = FMath::Sin(((TimeOfDayHours - 6.0f) / 12.5f) * PI);
-				Intensity = FMath::Lerp(8500.0f, 12500.0f, DayCurve);
-				// Rich warm golden sunrise/sunset transitioning to crisp daylight sun without crushing shadow walls
-				Color = FMath::Lerp(FLinearColor(1.0f, 0.68f, 0.40f), FLinearColor(1.0f, 0.96f, 0.88f), DayCurve);
+				Intensity = FMath::Lerp(6500.0f, 9200.0f, DayCurve);
+				// Balanced warm daylight without washing out voxel grass/buildings to pure white
+				Color = FMath::Lerp(FLinearColor(1.0f, 0.66f, 0.38f), FLinearColor(1.0f, 0.94f, 0.86f), DayCurve);
 			}
 			else
 			{
 				// High overhead moonlight so walls aren't blasted with harsh sideways shadows at night
 				LightComp->SetAtmosphereSunLight(false);
 				SunLightActor->SetActorRotation(FRotator(-74.0f, 135.0f, 0.0f));
-				Color = FLinearColor(0.42f, 0.36f, 0.95f); // v1.1: violet-blue 2172 moonlight
+				Color = FLinearColor(0.28f, 0.24f, 0.85f); // deep indigo 2172 moonlight matching logo
 			}
 
 			if (CurrentWeather == EHGWeatherType::Rain)
@@ -235,17 +234,16 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 	{
 		if (USkyLightComponent* SC = SkyLightActor->GetLightComponent())
 		{
-			// Balanced sky fill during daytime without milky aerial fog haze; deep indigo at night
-			SC->SetIntensity(FMath::Lerp(4.20f, 1.85f, NightGlow));
+			// Crisp daylight sky fill without whiteout; deep indigo night matching HG 2172 logo
+			SC->SetIntensity(FMath::Lerp(1.85f, 0.55f, NightGlow));
 		}
 	}
 
 	if (PostProcessVol.IsValid())
 	{
-		// v1.1 anti-flicker: narrow exposure window (+-0.45 EV around the old midpoints) and slow
-		// adaptation. The old 2.6-4.2 EV range let auto-exposure "pump" every time a bright sector
-		// streamed in or a neon sign entered the frame -> whole screen brightness flickering.
-		const float DayMid = 8.1f, NightMid = 7.4f;
+		// v1.2 anti-flicker + exposure fix: raise DayMid to 9.35 EV so daylight grass/roads/buildings
+		// stop washing out white; keep narrow +-0.45 EV window so auto-exposure never pumps.
+		const float DayMid = 9.35f, NightMid = 7.95f;
 		const float Mid = FMath::Lerp(DayMid, NightMid, NightGlow);
 		FPostProcessSettings& PP = PostProcessVol->Settings;
 		PP.AutoExposureMinBrightness = Mid - 0.45f;
@@ -255,9 +253,9 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 		PP.bOverride_AutoExposureSpeedDown = true;
 		PP.AutoExposureSpeedDown = 0.6f;
 
-		// v1.1 "2172" grade: stronger bloom so neon glows, slight lens fringe, vignette, teal-magenta split.
+		// v1.2 "2172" grade: crisp neon bloom without blinding road glare, cool indigo shadows
 		PP.bOverride_BloomIntensity = true;
-		PP.BloomIntensity = FMath::Lerp(0.55f, 1.25f, NightGlow);
+		PP.BloomIntensity = FMath::Lerp(0.35f, 0.88f, NightGlow);
 		PP.bOverride_SceneFringeIntensity = true;
 		PP.SceneFringeIntensity = 0.35f;
 		PP.bOverride_VignetteIntensity = true;

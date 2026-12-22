@@ -193,13 +193,18 @@ protected:
 	// All buildings across central Hazaribagh + district towns & villages (7,000+)
 	TArray<FHGVoxelBuildingDef> Buildings;
 
+	// All water/forest polygons stored ONCE (avoids copying multi-hundred-vertex polygons into
+	// thousands of 64m sectors, which previously blew RAM to ~22 GB on load).
+	TArray<FHGSectorPolygon2D> WaterPolys;
+	TArray<FHGSectorPolygon2D> ForestPolys;
+
 	// Full 50km spatial sector maps keyed by FIntPoint(SX, SY)
 	TMap<FIntPoint, TArray<int32>> SectorToBuildings;
 	TMap<FIntPoint, TArray<FHGVoxelPropCell>> SectorToProps;
 	TMap<FIntPoint, TArray<FHGSectorSegment2D>> SectorToRoads;
 	TMap<FIntPoint, TArray<FHGSectorSegment2D>> SectorToRivers;
-	TMap<FIntPoint, TArray<FHGSectorPolygon2D>> SectorToWaterPolys;
-	TMap<FIntPoint, TArray<FHGSectorPolygon2D>> SectorToForestPolys;
+	TMap<FIntPoint, TArray<int32>> SectorToWaterPolys;
+	TMap<FIntPoint, TArray<int32>> SectorToForestPolys;
 
 	// Stored road & river segments across all 25 km for clean continuous macro horizon ribbons
 	TArray<FHGSectorSegment2D> MacroRoadSegments;

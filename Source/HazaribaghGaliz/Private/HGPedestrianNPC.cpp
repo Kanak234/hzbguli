@@ -360,6 +360,32 @@ void AHGPedestrianNPC::Tick(float DeltaTime)
 	case EHGPedRoutineState::Stroll:
 	case EHGPedRoutineState::LakesideIdle:
 	{
+		// Step 6 living world: notice approaching cars/autos and sidestep out of the lane!
+		static constexpr float DodgeCheckRadiusSq = 650.0f * 650.0f;
+		if (FMath::Fmod(StateTimer + WalkAnimPhase, 0.35f) < DeltaTime)
+		{
+			TArray<AActor*> NearbyVehicles;
+			UGameplayStatics::GetAllActorsOfClass(GetWorld(), AHGVehicleBase::StaticClass(), NearbyVehicles);
+			for (AActor* VA : NearbyVehicles)
+			{
+				const AHGVehicleBase* V = Cast<AHGVehicleBase>(VA);
+				if (!V || V->GetVelocity().SizeSquared2D() < 330.0f * 330.0f) continue; // > ~12 km/h
+				if (FVector::DistSquared2D(GetActorLocation(), V->GetActorLocation()) < DodgeCheckRadiusSq)
+				{
+					const FVector ToPed = (GetActorLocation() - V->GetActorLocation()).GetSafeNormal2D();
+					if (FVector::DotProduct(V->GetActorForwardVector().GetSafeNormal2D(), ToPed) > 0.35f)
+					{
+						DangerOrigin = V->GetActorLocation();
+						RoutineState = EHGPedRoutineState::FleeDanger;
+						StateTimer = 1.6f;
+						GetCharacterMovement()->MaxWalkSpeed = 320.0f;
+						break;
+					}
+				}
+			}
+		}
+		if (RoutineState == EHGPedRoutineState::FleeDanger) break;
+
 		StateTimer -= DeltaTime;
 		const FVector ToTarget = (MoveTarget - GetActorLocation()).GetSafeNormal2D();
 		if (FVector::DistSquared2D(GetActorLocation(), MoveTarget) > 150.0f * 150.0f && StateTimer > 0.0f)

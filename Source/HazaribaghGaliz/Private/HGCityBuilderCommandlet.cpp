@@ -176,8 +176,10 @@ namespace HGCityBuilderImpl
 
 		Tex->Source.Init(Wrapper->GetWidth(), Wrapper->GetHeight(), 1, 1, TSF_BGRA8, RawBGRA.GetData());
 		Tex->SRGB = true;
+		// Step 3 anti-flicker: generate mipmaps (TMGS_SimpleAverage) to stop distant building/ground shimmering
+		// while keeping crisp TF_Nearest voxel blocks up close.
 		Tex->Filter = TF_Nearest;
-		Tex->MipGenSettings = TMGS_NoMipmaps;
+		Tex->MipGenSettings = TMGS_SimpleAverage;
 		Tex->CompressionNone = true;
 		Tex->CompressionSettings = TC_Default;
 		Tex->NeverStream = true;

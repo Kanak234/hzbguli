@@ -147,6 +147,9 @@ AHGVehicleBase::AHGVehicleBase()
 		}
 		SkelMesh->SetSimulatePhysics(true);
 		SkelMesh->SetCollisionProfileName(TEXT("Vehicle"));
+		// Step 3: ensure players and chase cameras collide solidly with cars instead of passing through.
+		SkelMesh->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+		SkelMesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
 		SkelMesh->SetNotifyRigidBodyCollision(true);
 		SkelMesh->OnComponentHit.AddDynamic(this, &AHGVehicleBase::OnVehicleHit);
 		// v1.1: Characters must never "step up" onto a car body. Why: the CharacterMovement step-up let
@@ -432,6 +435,12 @@ void AHGVehicleBase::Tick(float DeltaTime)
 		PoliceBeaconBlue->SetIntensity(bRedPhase ? 0.0f : 18000.0f);
 	}
 
+	// Skip Chaos anti-roll / damping / recovery when driven kinematically by traffic/police follower.
+	if (bKinematicAIMode)
+	{
+		return;
+	}
+
 	// Match UE 5.8 TP_VehicleAdvPawn: 0.0 angular damping on ground so steering turns crisply,
 	// 3.0 only when airborne to prevent wild flips.
 	if (USkeletalMeshComponent* Skel = GetMesh())
@@ -679,13 +688,21 @@ void AHGVehicleBase::SnapChaseCameraBehind(AController* InController)
 
 void AHGVehicleBase::ResetPhysicsUprightZeroVelocity(const FVector& WorldLoc, float YawDeg)
 {
-	SetActorLocationAndRotation(WorldLoc, FRotator(0.0f, YawDeg, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
-	if (USkeletalMeshComponent* Skel = GetMesh())
+	const bool bWasKinematic = bKinematicAIMode;
+	if (!bWasKinematic)
 	{
-		Skel->SetSimulatePhysics(true);
-		Skel->WakeAllRigidBodies();
-		Skel->SetPhysicsLinearVelocity(FVector::ZeroVector);
-		Skel->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+		SetActorLocationAndRotation(WorldLoc, FRotator(0.0f, YawDeg, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		if (USkeletalMeshComponent* Skel = GetMesh())
+		{
+			Skel->SetSimulatePhysics(true);
+			Skel->WakeAllRigidBodies();
+			Skel->SetPhysicsLinearVelocity(FVector::ZeroVector);
+			Skel->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+		}
+	}
+	else
+	{
+		SetActorLocationAndRotation(WorldLoc, FRotator(0.0f, YawDeg, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
 	}
 	// v1.2 FIX: With bReverseAsBrake=true, parked cars must hold Brake=0 + Handbrake=true.
 	// The old Brake=1.0 engaged reverse gear and fought the handbrake.
@@ -1001,6 +1018,10 @@ FString AHGVehicleBase::GetVehicleDisplayName() const
 
 float AHGVehicleBase::GetSignedForwardSpeedKmh() const
 {
+	if (bKinematicAIMode)
+	{
+		return KinematicSpeedKmh;
+	}
 	if (const UChaosVehicleMovementComponent* MoveComp = GetVehicleMovementComponent())
 	{
 		return MoveComp->GetForwardSpeed() * 0.036f; // cm/s -> km/h (negative = reversing)
@@ -1023,7 +1044,9 @@ bool AHGVehicleBase::TryEnterVehicle(AHGPlayerCharacter* Driver)
 	const bool bWasPolice = bIsPoliceAI;
 	const bool bWasOccupiedByAI = (bIsTrafficAI || bWasPolice || bIsFixedRouteBus || bIsPassengerAuto) && !CurrentDriver.IsValid();
 
-	// v1.2 FIX: A hijacked vehicle permanently leaves ALL AI controllers (traffic, police, bus, auto).
+	// v1.2 FIX: A hijacked vehicle permanently leaves ALL AI controllers (traffic, police, bus, auto)
+	// and switches cleanly back into full Chaos physics for player driving.
+	SetKinematicAIMode(false);
 	bIsTrafficAI = false;
 	bIsPoliceAI = false;
 	bIsFixedRouteBus = false;
@@ -1228,6 +1251,49 @@ void AHGVehicleBase::UpdatePlayerDriveControls(float DeltaTime)
 	MoveComp->SetSteeringInput(FMath::Clamp(SmoothedSteer, -1.0f, 1.0f));
 	MoveComp->SetBrakeInput(FMath::Clamp(BrakeOut, 0.0f, 1.0f));
 	MoveComp->SetHandbrakeInput(bDesiredHandbrake);
+}
+
+void AHGVehicleBase::SetKinematicAIMode(bool bEnable)
+{
+	if (bKinematicAIMode == bEnable)
+	{
+		return;
+	}
+	bKinematicAIMode = bEnable;
+	KinematicSpeedKmh = 0.0f;
+
+	if (USkeletalMeshComponent* Skel = GetMesh())
+	{
+		// Keep QueryAndPhysics collision enabled so players, cameras, and driven cars collide solidly!
+		Skel->SetCollisionProfileName(TEXT("Vehicle"));
+		Skel->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		if (bEnable)
+		{
+			Skel->SetPhysicsLinearVelocity(FVector::ZeroVector);
+			Skel->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+			Skel->SetSimulatePhysics(false);
+		}
+		else
+		{
+			Skel->SetSimulatePhysics(true);
+			Skel->WakeAllRigidBodies();
+			Skel->SetPhysicsLinearVelocity(FVector::ZeroVector);
+			Skel->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
+		}
+	}
+
+	if (UChaosVehicleMovementComponent* MoveComp = GetVehicleMovementComponent())
+	{
+		MoveComp->SetComponentTickEnabled(!bEnable);
+		if (!bEnable)
+		{
+			MoveComp->SetSleeping(false);
+			MoveComp->SetThrottleInput(0.0f);
+			MoveComp->SetSteeringInput(0.0f);
+			MoveComp->SetBrakeInput(0.0f);
+			MoveComp->SetHandbrakeInput(false);
+		}
+	}
 }
 
 void AHGVehicleBase::SetDriveInputs(float Throttle, float Steering, float Brake, bool bHandbrake)

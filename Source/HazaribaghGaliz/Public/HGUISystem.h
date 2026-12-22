@@ -110,6 +110,8 @@ protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 
 	UFUNCTION() void OnCycleGraphics();
+	UFUNCTION() void OnCycleRenderScale();
+	UFUNCTION() void OnCycleFpsLimit();
 	UFUNCTION() void OnToggleVSync();
 	UFUNCTION() void OnCycleVolume();
 	UFUNCTION() void OnCycleSens();
@@ -201,6 +203,7 @@ protected:
 	UFUNCTION() void OnJobDelivery();
 	UFUNCTION() void OnJobRace();
 	UFUNCTION() void OnProbeOllama();
+	UFUNCTION() void OnToggleOllama();
 	UFUNCTION() void OnClosePanel();
 
 	UPROPERTY() TObjectPtr<UTextBlock> LiveReadoutText;

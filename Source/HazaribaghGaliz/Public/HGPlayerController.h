@@ -82,6 +82,22 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|UI")
 	bool IsDemoPanelOpen() const { return bDemoPanelOpen; }
 
+	// Step 3: Full interactive World Map ([M]) with pan, zoom, GPS waypoint, and landmark fast travel.
+	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|Map")
+	void ToggleWorldMap();
+	bool IsWorldMapOpen() const { return bWorldMapOpen; }
+	FVector2D GetWorldMapCenterCm() const { return WorldMapCenterCm; }
+	float GetWorldMapZoom() const { return WorldMapZoom; }
+	void SetCustomGpsTarget(const FVector& WorldLoc, const FString& Label);
+	void ClearCustomGpsTarget();
+	bool GetCustomGpsTarget(FVector& OutLoc, FString& OutLabel) const;
+	bool TryFastTravelToLandmark(const FString& LandmarkName, const FVector& WorldLoc);
+
+	// Step 4: Offline Hinglish NPC dialogue session with 4 reply choices ([1]..[4]).
+	void StartNPCDialogue(const FString& NpcId, const FString& NpcName, const FString& NpcRole);
+	void ChooseNPCDialogueOption(int32 ChoiceIdx);
+	bool IsNPCDialogueChoicesActive() const { return bDialogueChoicesActive; }
+
 	FString GetActiveToastBanner() const;
 	FString GetDialogueSpeaker() const { return LastDialogueSpeaker; }
 	FString GetDialogueLine() const { return LastDialogueLine; }
@@ -133,6 +149,15 @@ protected:
 	void OnDemoPanelToggle();
 	void OnToggleCameraView(); // v1.1 [V] FPP <-> TPP (on foot and in vehicles)
 	void OnReplayCall();       // v1.1 [T] replay the contact's phone call / mission briefing
+	void OnToggleWorldMap();   // v1.2 [M] full interactive Hazaribagh map
+	void OnMapZoomIn();
+	void OnMapZoomOut();
+	void OnMapClick();
+	void OnMapFastTravel();
+	void OnDialogueChoice1();
+	void OnDialogueChoice2();
+	void OnDialogueChoice3();
+	void OnDialogueChoice4();
 
 	// v1.1: Pitch limits per mode so the camera can never swing under the car / through the ground.
 	void ApplyCameraPitchLimits(bool bInVehicle, bool bFirstPerson);
@@ -150,8 +175,22 @@ protected:
 	bool bIsInGameplay = false;
 	bool bIsPaused = false;
 	bool bDemoPanelOpen = false;
+	bool bWorldMapOpen = false;
 	bool bSettingsOpenedFromPause = false;
 	int32 NextFreeRoamActivityIdx = 0;
+
+	// Step 3: World map pan/zoom/custom GPS state
+	FVector2D WorldMapCenterCm = FVector2D(-35973.0, 16832.0);
+	float WorldMapZoom = 1.0f; // 0.15x .. 6.0x
+	bool bMapDragging = false;
+	FVector2D LastMapMousePos = FVector2D::ZeroVector;
+	bool bHasCustomGpsTarget = false;
+	FVector CustomGpsTargetLoc = FVector::ZeroVector;
+	FString CustomGpsTargetLabel;
+
+	// Step 4: Active NPC conversation target for [1]..[4] choices
+	bool bDialogueChoicesActive = false;
+	FString ActiveNpcId, ActiveNpcName, ActiveNpcRole;
 
 	FString ToastMessage;
 	float ToastExpireWorldTime = -1.0f;
@@ -216,6 +255,15 @@ protected:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_DemoPanel;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_CameraView; // v1.1 [V]
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_ReplayCall; // v1.1 [T]
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_WorldMap;   // v1.2 [M]
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_MapZoomIn;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_MapZoomOut;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_MapClick;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_MapFastTravel;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Dlg1;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Dlg2;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Dlg3;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Dlg4;
 
 	// UI Widget instances
 	UPROPERTY(Transient) TObjectPtr<UHGSplashWidget> SplashWidget;

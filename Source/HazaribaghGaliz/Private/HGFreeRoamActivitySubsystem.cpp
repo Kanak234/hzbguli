@@ -7,7 +7,9 @@
 #include "HGPlayerController.h"
 #include "HGRadioSubsystem.h"
 #include "Kismet/GameplayStatics.h"
-#include "DrawDebugHelpers.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 
 void UHGFreeRoamActivitySubsystem::Tick(float DeltaTime)
 {
@@ -15,6 +17,7 @@ void UHGFreeRoamActivitySubsystem::Tick(float DeltaTime)
 
 	if (ActiveJob == EHGFreeRoamJobType::None)
 	{
+		UpdateWaypointBeacon(false, FVector::ZeroVector);
 		return;
 	}
 
@@ -29,13 +32,13 @@ void UHGFreeRoamActivitySubsystem::Tick(float DeltaTime)
 		{
 			CurrentPrompt = TEXT("Activity Time Expired! Press [J] to start a new job.");
 			ActiveJob = EHGFreeRoamJobType::None;
+			UpdateWaypointBeacon(false, FVector::ZeroVector);
 			return;
 		}
 	}
 
-	// Render a pulsing amber beacon at the free-roam job waypoint
-	DrawDebugCylinder(World, TargetWaypoint - FVector(0, 0, 50), TargetWaypoint + FVector(0, 0, 1400),
-		220.0f, 16, FColor(255, 160, 20), false, 0.05f, 0, 6.0f);
+	// v1.2: Real Shipping-safe amber emissive beacon pillar (replaces DrawDebugCylinder).
+	UpdateWaypointBeacon(true, TargetWaypoint);
 
 	const float Dist = FVector::Dist2D(PlayerPawn->GetActorLocation(), TargetWaypoint);
 	if (Dist > 1650.0f)
@@ -159,6 +162,41 @@ void UHGFreeRoamActivitySubsystem::CancelActiveActivity()
 	ActiveJob = EHGFreeRoamJobType::None;
 	CurrentPrompt.Empty();
 	RemainingTimerSec = 0.0f;
+	UpdateWaypointBeacon(false, FVector::ZeroVector);
+}
+
+void UHGFreeRoamActivitySubsystem::UpdateWaypointBeacon(bool bShow, const FVector& Location)
+{
+	UWorld* World = GetWorld();
+	if (!World) return;
+	if (!bShow)
+	{
+		if (WaypointBeaconActor) WaypointBeaconActor->SetActorHiddenInGame(true);
+		return;
+	}
+	if (!WaypointBeaconActor)
+	{
+		FActorSpawnParameters P;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		WaypointBeaconActor = World->SpawnActor<AActor>(AActor::StaticClass(), Location, FRotator::ZeroRotator, P);
+		if (!WaypointBeaconActor) return;
+		UStaticMeshComponent* MeshComp = NewObject<UStaticMeshComponent>(WaypointBeaconActor);
+		WaypointBeaconActor->SetRootComponent(MeshComp);
+		if (UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")))
+		{
+			MeshComp->SetStaticMesh(Cyl);
+		}
+		if (UMaterialInterface* Amber = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Voxel/Materials/MV_NeonAmber.MV_NeonAmber")))
+		{
+			MeshComp->SetMaterial(0, Amber);
+		}
+		MeshComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		MeshComp->SetCastShadow(false);
+		MeshComp->SetRelativeScale3D(FVector(1.4f, 1.4f, 18.0f));
+		MeshComp->RegisterComponent();
+	}
+	WaypointBeaconActor->SetActorHiddenInGame(false);
+	WaypointBeaconActor->SetActorLocation(Location + FVector(0.0f, 0.0f, 900.0f));
 }
 
 void UHGFreeRoamActivitySubsystem::CompleteActivity(int32 CashRewardINR, const FString& BannerMsg)
@@ -184,4 +222,5 @@ void UHGFreeRoamActivitySubsystem::CompleteActivity(int32 CashRewardINR, const F
 	ActiveJob = EHGFreeRoamJobType::None;
 	CurrentPrompt = BannerMsg;
 	RemainingTimerSec = 0.0f;
+	UpdateWaypointBeacon(false, FVector::ZeroVector);
 }

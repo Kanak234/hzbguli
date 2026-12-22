@@ -16,6 +16,7 @@
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
+#include "GameFramework/GameUserSettings.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Kismet/GameplayStatics.h"
@@ -160,6 +161,10 @@ void AHGCityLoader::BuildRuntimeCityWorld()
 
 	LoadVoxelAssets();
 	GenerateCityLayoutFromOsm();
+	if (UHGCityDataSubsystem* SharedCity = GetWorld()->GetSubsystem<UHGCityDataSubsystem>())
+	{
+		SharedCity->ReleaseCachedOsmRoot();
+	}
 	BuildStaticMacroAndCloudHISMs();
 	SpawnAtmosphereAndLighting();
 
@@ -274,19 +279,21 @@ void AHGCityLoader::GenerateCityLayoutFromOsm()
 		}
 	};
 
-	auto IndexPolygonToSectors = [this](TMap<FIntPoint, TArray<FHGSectorPolygon2D>>& DestMap, const FHGSectorPolygon2D& Poly, float PadM)
+	auto IndexPolygonToSectors = [this](TMap<FIntPoint, TArray<int32>>& DestMap, TArray<FHGSectorPolygon2D>& Storage, FHGSectorPolygon2D&& Poly, float PadM) -> int32
 	{
 		const int32 SX0 = FMath::FloorToInt(static_cast<float>(Poly.BoundsM.Min.X - PadM) / SectorSizeM);
 		const int32 SX1 = FMath::FloorToInt(static_cast<float>(Poly.BoundsM.Max.X + PadM) / SectorSizeM);
 		const int32 SY0 = FMath::FloorToInt(static_cast<float>(Poly.BoundsM.Min.Y - PadM) / SectorSizeM);
 		const int32 SY1 = FMath::FloorToInt(static_cast<float>(Poly.BoundsM.Max.Y + PadM) / SectorSizeM);
+		const int32 PolyIdx = Storage.Add(MoveTemp(Poly));
 		for (int32 sy = SY0; sy <= SY1; ++sy)
 		{
 			for (int32 sx = SX0; sx <= SX1; ++sx)
 			{
-				DestMap.FindOrAdd(FIntPoint(sx, sy)).Add(Poly);
+				DestMap.FindOrAdd(FIntPoint(sx, sy)).Add(PolyIdx);
 			}
 		}
+		return PolyIdx;
 	};
 
 	auto RegisterBuilding = [this](const FHGVoxelBuildingDef& B) -> int32
@@ -335,22 +342,32 @@ void AHGCityLoader::GenerateCityLayoutFromOsm()
 		return static_cast<uint8>(HGVoxelCityHelper::Hash2D(CX, CY, 33) % 4);
 	};
 
-	FString JsonText;
-	for (const FString& Candidate : {
-		FPaths::ProjectContentDir() / TEXT("Data/hazaribagh_osm.json"),
-		FPaths::ProjectDir() / TEXT("Data/hazaribagh_osm.json") })
-	{
-		if (FFileHelper::LoadFileToString(JsonText, *Candidate))
-		{
-			UE_LOG(LogHG, Log, TEXT("AHGCityLoader reading voxel district OSM layout from: %s"), *Candidate);
-			break;
-		}
-	}
+	// Step 5: Reuse the already-parsed 68 MB OSM DOM from UHGCityDataSubsystem (parse once, not twice!).
 	TSharedPtr<FJsonObject> Root;
-	if (!JsonText.IsEmpty())
+	UHGCityDataSubsystem* SharedCity = GetWorld() ? GetWorld()->GetSubsystem<UHGCityDataSubsystem>() : nullptr;
+	if (SharedCity && SharedCity->GetCachedOsmRoot().IsValid())
 	{
-		TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonText);
-		FJsonSerializer::Deserialize(Reader, Root);
+		Root = SharedCity->GetCachedOsmRoot();
+		UE_LOG(LogHG, Log, TEXT("AHGCityLoader reusing shared OSM JSON DOM from UHGCityDataSubsystem (zero duplicate parse)."));
+	}
+	else
+	{
+		FString JsonText;
+		for (const FString& Candidate : {
+			FPaths::ProjectContentDir() / TEXT("Data/hazaribagh_osm.json"),
+			FPaths::ProjectDir() / TEXT("Data/hazaribagh_osm.json") })
+		{
+			if (FFileHelper::LoadFileToString(JsonText, *Candidate))
+			{
+				UE_LOG(LogHG, Log, TEXT("AHGCityLoader fallback read OSM layout from: %s"), *Candidate);
+				break;
+			}
+		}
+		if (!JsonText.IsEmpty())
+		{
+			TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(JsonText);
+			FJsonSerializer::Deserialize(Reader, Root);
+		}
 	}
 	if (!Root.IsValid())
 	{
@@ -378,19 +395,20 @@ void AHGCityLoader::GenerateCityLayoutFromOsm()
 				SecPoly.BoundsM += PtM;
 			}
 			if (SecPoly.PtsM.Num() < 3) continue;
-			IndexPolygonToSectors(SectorToWaterPolys, SecPoly, 3.0f);
+			const int32 WaterIdx = IndexPolygonToSectors(SectorToWaterPolys, WaterPolys, MoveTemp(SecPoly), 3.0f);
+			const FHGSectorPolygon2D& StoredWater = WaterPolys[WaterIdx];
 
-			const int32 MinX = FMath::Clamp(FMath::FloorToInt(SecPoly.BoundsM.Min.X), -GridHalfM, GridHalfM - 1);
-			const int32 MaxX = FMath::Clamp(FMath::CeilToInt(SecPoly.BoundsM.Max.X), -GridHalfM, GridHalfM - 1);
-			const int32 MinY = FMath::Clamp(FMath::FloorToInt(SecPoly.BoundsM.Min.Y), -GridHalfM, GridHalfM - 1);
-			const int32 MaxY = FMath::Clamp(FMath::CeilToInt(SecPoly.BoundsM.Max.Y), -GridHalfM, GridHalfM - 1);
+			const int32 MinX = FMath::Clamp(FMath::FloorToInt(StoredWater.BoundsM.Min.X), -GridHalfM, GridHalfM - 1);
+			const int32 MaxX = FMath::Clamp(FMath::CeilToInt(StoredWater.BoundsM.Max.X), -GridHalfM, GridHalfM - 1);
+			const int32 MinY = FMath::Clamp(FMath::FloorToInt(StoredWater.BoundsM.Min.Y), -GridHalfM, GridHalfM - 1);
+			const int32 MaxY = FMath::Clamp(FMath::CeilToInt(StoredWater.BoundsM.Max.Y), -GridHalfM, GridHalfM - 1);
 			if (MinX <= MaxX && MinY <= MaxY)
 			{
 				for (int32 y = MinY; y <= MaxY; ++y)
 				{
 					for (int32 x = MinX; x <= MaxX; ++x)
 					{
-						if (HGVoxelCityHelper::PointInPoly2D(FVector2D(x + 0.5, y + 0.5), SecPoly.PtsM))
+						if (HGVoxelCityHelper::PointInPoly2D(FVector2D(x + 0.5, y + 0.5), StoredWater.PtsM))
 						{
 							GroundGrid[GridIdx(x, y)] = static_cast<uint8>(EHGVoxelBlock::Water);
 							OccGrid[GridIdx(x, y)] = 1;
@@ -449,7 +467,7 @@ void AHGCityLoader::GenerateCityLayoutFromOsm()
 			}
 			if (SecPoly.PtsM.Num() >= 3)
 			{
-				IndexPolygonToSectors(SectorToForestPolys, SecPoly, 4.0f);
+				IndexPolygonToSectors(SectorToForestPolys, ForestPolys, MoveTemp(SecPoly), 4.0f);
 			}
 		}
 	}
@@ -1256,6 +1274,17 @@ void AHGCityLoader::AddNeonDetailsForSector(FHGVoxelRegionSlot& Slot, const FInt
 		// (a) shop-front neon strip just above the ground floor (z ~3.2 m)
 		PerColor[ColorIdx].Emplace(FRotator::ZeroRotator, WallPoint(0.0f, 12.0f, 320.0f), WallScale(WallLen / 100.0f - 0.4f, 0.12f, 0.12f));
 
+		// (a2) Step 6 logo-matched thin neon roofline trim along all four roof edges
+		// Why: Matches Store/Assets_HG/Wide310x150Logo.png (dark indigo buildings capped with thin orange/magenta/cyan bars).
+		const float RoofRimZ = TopZ + 8.0f;
+		const float SpanXM = FMath::Max(1.0f, (X1 - X0) / 100.0f);
+		const float SpanYM = FMath::Max(1.0f, (Y1 - Y0) / 100.0f);
+		const int32 RoofRimColor = (H + 1u) % static_cast<uint32>(NeonMaterials.Num());
+		PerColor[RoofRimColor].Emplace(FRotator::ZeroRotator, FVector(CX, Y0 - 6.0f, RoofRimZ), FVector(SpanXM, 0.16f, 0.18f));
+		PerColor[RoofRimColor].Emplace(FRotator::ZeroRotator, FVector(CX, Y1 + 6.0f, RoofRimZ), FVector(SpanXM, 0.16f, 0.18f));
+		PerColor[RoofRimColor].Emplace(FRotator::ZeroRotator, FVector(X0 - 6.0f, CY, RoofRimZ), FVector(0.16f, SpanYM, 0.18f));
+		PerColor[RoofRimColor].Emplace(FRotator::ZeroRotator, FVector(X1 + 6.0f, CY, RoofRimZ), FVector(0.16f, SpanYM, 0.18f));
+
 		// (b) vertical blade sign near one end of the facade on 3+ floor buildings
 		if (B.Floors >= 3)
 		{
@@ -1342,11 +1371,13 @@ void AHGCityLoader::PopulateRegionHISMs(FHGVoxelRegionSlot& Slot, const FIntPoin
 		}
 	}
 
-	// Mark OSM forests inside this sector
-	if (const TArray<FHGSectorPolygon2D>* Forests = SectorToForestPolys.Find(RegionCoord))
+	// Mark OSM forests inside this sector (indexed -> zero duplicate polygon copies in RAM!)
+	if (const TArray<int32>* ForestIds = SectorToForestPolys.Find(RegionCoord))
 	{
-		for (const FHGSectorPolygon2D& Poly : *Forests)
+		for (int32 FIdx : *ForestIds)
 		{
+			if (!ForestPolys.IsValidIndex(FIdx)) continue;
+			const FHGSectorPolygon2D& Poly = ForestPolys[FIdx];
 			for (int32 ly = 0; ly < SectorSizeM; ++ly)
 			{
 				const int32 gy = YStart + ly;
@@ -1364,10 +1395,12 @@ void AHGCityLoader::PopulateRegionHISMs(FHGVoxelRegionSlot& Slot, const FIntPoin
 	}
 
 	// Rasterize Water Polygons & OSM Rivers/Streams outside or overlapping this sector (rivers always punch water + stone banks)
-	if (const TArray<FHGSectorPolygon2D>* Waters = SectorToWaterPolys.Find(RegionCoord))
+	if (const TArray<int32>* WaterIds = SectorToWaterPolys.Find(RegionCoord))
 	{
-		for (const FHGSectorPolygon2D& Poly : *Waters)
+		for (int32 WIdx : *WaterIds)
 		{
+			if (!WaterPolys.IsValidIndex(WIdx)) continue;
+			const FHGSectorPolygon2D& Poly = WaterPolys[WIdx];
 			for (int32 ly = 0; ly < SectorSizeM; ++ly)
 			{
 				const int32 gy = YStart + ly;
@@ -1444,19 +1477,9 @@ void AHGCityLoader::PopulateRegionHISMs(FHGVoxelRegionSlot& Slot, const FIntPoin
 
 					if (D2 <= RoadR2)
 					{
-						const bool bCenterAxis = (D2 < 0.36f);
-						if (bCenterAxis && Seg.bYellowDivider)
-						{
-							Cell = static_cast<uint8>(EHGVoxelBlock::RoadMarkYellow);
-						}
-						else if (bCenterAxis && Seg.bWhiteDashes && (FMath::FloorToInt(Seg.CumDistStartM + T * SegLen) % 6 < 3))
-						{
-							Cell = static_cast<uint8>(EHGVoxelBlock::RoadMarkWhite);
-						}
-						else if (Cell != static_cast<uint8>(EHGVoxelBlock::RoadMarkYellow) && Cell != static_cast<uint8>(EHGVoxelBlock::RoadMarkWhite))
-						{
-							Cell = static_cast<uint8>(EHGVoxelBlock::Asphalt);
-						}
+						// Step 3: Keep ground blocks pure asphalt; yellow dividers, white dashes,
+						// and raised curbs are drawn below as smooth oriented ribbon strips (no zigzag!).
+						Cell = static_cast<uint8>(EHGVoxelBlock::Asphalt);
 					}
 					else if (D2 <= CurbR2)
 					{
@@ -1662,7 +1685,70 @@ void AHGCityLoader::PopulateRegionHISMs(FHGVoxelRegionSlot& Slot, const FIntPoin
 		}
 	}
 
-	// Non-colliding visual HISM batch for streetlamp poles & heads so traffic never snags or launches off roadside poles
+	// Smooth oriented road markings (yellow dividers, white dashes) & raised curbs — replaces 1m zigzag blocks.
+	// Buildings remain pure voxel; road strips render crisply just above Z=0.
+	if (const TArray<FHGSectorSegment2D>* RoadsForStrips = SectorToRoads.Find(RegionCoord))
+	{
+		TArray<FTransform> YellowStrips, WhiteDashStrips, CurbStrips;
+		for (const FHGSectorSegment2D& Seg : *RoadsForStrips)
+		{
+			const float SegLen = FVector2D::Distance(Seg.A, Seg.B);
+			if (SegLen < 0.5f) continue;
+			const FVector2D MidM = (Seg.A + Seg.B) * 0.5f;
+			// Emit each strip only from the sector owning its midpoint so borders never duplicate.
+			const FIntPoint MidSector(
+				FMath::FloorToInt(MidM.X / SectorSizeM),
+				FMath::FloorToInt(MidM.Y / SectorSizeM));
+			if (MidSector != RegionCoord) continue;
+
+			const FVector2D Dir = (Seg.B - Seg.A) / SegLen;
+			const FVector2D Perp(-Dir.Y, Dir.X);
+			const float YawDeg = FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X));
+			const FRotator StripRot(0.0f, YawDeg, 0.0f);
+
+			if (Seg.bYellowDivider)
+			{
+				YellowStrips.Emplace(StripRot, FVector(MidM.X * 100.0f, MidM.Y * 100.0f, 1.0f), FVector(SegLen, 0.18f, 0.02f));
+			}
+			else if (Seg.bWhiteDashes)
+			{
+				for (float d = 1.5f; d < SegLen - 1.0f; d += 6.0f)
+				{
+					const float DashLen = FMath::Min(2.8f, SegLen - d);
+					if (DashLen < 0.5f) continue;
+					const FVector2D DP = Seg.A + Dir * (d + DashLen * 0.5f);
+					WhiteDashStrips.Emplace(StripRot, FVector(DP.X * 100.0f, DP.Y * 100.0f, 1.0f), FVector(DashLen, 0.16f, 0.02f));
+				}
+			}
+
+			if (Seg.HalfWidthM >= 2.2f)
+			{
+				const float CurbOff = Seg.HalfWidthM + 0.12f;
+				CurbStrips.Emplace(StripRot, FVector((MidM.X + Perp.X * CurbOff) * 100.0f, (MidM.Y + Perp.Y * CurbOff) * 100.0f, 6.0f), FVector(SegLen, 0.24f, 0.12f));
+				CurbStrips.Emplace(StripRot, FVector((MidM.X - Perp.X * CurbOff) * 100.0f, (MidM.Y - Perp.Y * CurbOff) * 100.0f, 6.0f), FVector(SegLen, 0.24f, 0.12f));
+			}
+		}
+
+		auto SpawnRibbonHISM = [&](EHGVoxelBlock BType, const TArray<FTransform>& Xfs)
+		{
+			if (Xfs.Num() == 0) return;
+			UHierarchicalInstancedStaticMeshComponent* Comp = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+			Comp->SetupAttachment(RootScene);
+			Comp->SetStaticMesh(VoxelCubeMesh);
+			if (BlockMaterials[static_cast<int32>(BType)]) Comp->SetMaterial(0, BlockMaterials[static_cast<int32>(BType)]);
+			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Comp->SetCastShadow(false);
+			Comp->AddInstances(Xfs, false); // Populate BEFORE register so nothing flashes empty
+			Comp->RegisterComponent();
+			Slot.BlockHISMs.Add(Comp);
+		};
+		SpawnRibbonHISM(EHGVoxelBlock::RoadMarkYellow, YellowStrips);
+		SpawnRibbonHISM(EHGVoxelBlock::RoadMarkWhite, WhiteDashStrips);
+		SpawnRibbonHISM(EHGVoxelBlock::Concrete, CurbStrips);
+	}
+
+	// Step 3: Streetlamp POLES get solid simple BlockAll collision so players & cameras never pass through them.
+	// Lamp bulb heads overhead stay non-colliding.
 	if (NonCollidingLampProps.Num() > 0)
 	{
 		TArray<FTransform> LampPoleXf, LampHeadXf;
@@ -1672,21 +1758,26 @@ void AHGCityLoader::PopulateRegionHISMs(FHGVoxelRegionSlot& Slot, const FIntPoin
 			if (P.BlockType == static_cast<uint8>(EHGVoxelBlock::StreetlightLamp)) LampHeadXf.Add(T);
 			else LampPoleXf.Add(T);
 		}
-		auto SpawnNoColHISM = [&](EHGVoxelBlock BType, const TArray<FTransform>& Xfs)
+		auto SpawnLampHISM = [&](EHGVoxelBlock BType, const TArray<FTransform>& Xfs, bool bCollide)
 		{
 			if (Xfs.Num() == 0) return;
 			UHierarchicalInstancedStaticMeshComponent* Comp = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
 			Comp->SetupAttachment(RootScene);
 			Comp->SetStaticMesh(VoxelCubeMesh);
 			if (BlockMaterials[static_cast<int32>(BType)]) Comp->SetMaterial(0, BlockMaterials[static_cast<int32>(BType)]);
-			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Comp->SetCollisionEnabled(bCollide ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+			if (bCollide)
+			{
+				Comp->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+				Comp->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
+			}
 			Comp->SetCastShadow(false);
+			Comp->AddInstances(Xfs, false); // Populate BEFORE register (prevents 1-frame flicker)
 			Comp->RegisterComponent();
-			Comp->AddInstances(Xfs, false);
 			Slot.BlockHISMs.Add(Comp);
 		};
-		SpawnNoColHISM(EHGVoxelBlock::Concrete, LampPoleXf);
-		SpawnNoColHISM(EHGVoxelBlock::StreetlightLamp, LampHeadXf);
+		SpawnLampHISM(EHGVoxelBlock::Concrete, LampPoleXf, true);
+		SpawnLampHISM(EHGVoxelBlock::StreetlightLamp, LampHeadXf, false);
 	}
 
 	Slot.BlockHISMs.Reserve(16);
@@ -1708,8 +1799,8 @@ void AHGCityLoader::PopulateRegionHISMs(FHGVoxelRegionSlot& Slot, const FIntPoin
 		Comp->SetCastShadow(b != static_cast<int32>(EHGVoxelBlock::Grass) && b != static_cast<int32>(EHGVoxelBlock::Asphalt) &&
 			b != static_cast<int32>(EHGVoxelBlock::RoadMarkWhite) && b != static_cast<int32>(EHGVoxelBlock::RoadMarkYellow) &&
 			b != static_cast<int32>(EHGVoxelBlock::FootpathStone) && b != static_cast<int32>(EHGVoxelBlock::Water));
+		Comp->AddInstances(PerBlockTransforms[b], false); // Populate BEFORE register (prevents empty-sector flash)
 		Comp->RegisterComponent();
-		Comp->AddInstances(PerBlockTransforms[b], false);
 		Slot.BlockHISMs.Add(Comp);
 	}
 }
@@ -1732,12 +1823,17 @@ void AHGCityLoader::RefreshMacroBuildingVisibility()
 	{
 		const float W = static_cast<float>(B.MaxX - B.MinX + 1);
 		const float D = static_cast<float>(B.MaxY - B.MinY + 1);
-		const float TopCm = B.Floors * 300.0f - 30.0f;
+		// Step 3 anti-flicker: macro roof sits 75 cm BELOW the detailed voxel roof slab top
+		// (B.Floors * 300.0f) so they can never z-fight high up on rooflines!
+		// Walls inset 0.9 m inside outer faces so corners never shimmer against 1m voxel walls.
+		const float TopCm = B.Floors * 300.0f - 85.0f;
 		const float CX = (B.MinX + B.MaxX + 1) * 50.0f;
 		const float CY = (B.MinY + B.MaxY + 1) * 50.0f;
+		const float SafeW = FMath::Max(1.0f, W - 0.9f);
+		const float SafeD = FMath::Max(1.0f, D - 0.9f);
 
-		WallTransforms[B.WallBlock].Emplace(FRotator::ZeroRotator, FVector(CX, CY, TopCm * 0.5f), FVector(W - 0.5f, D - 0.5f, TopCm / 100.0f));
-		RoofTransforms.Emplace(FRotator::ZeroRotator, FVector(CX, CY, TopCm + 10.0f), FVector(W - 0.4f, D - 0.4f, 0.2f));
+		WallTransforms[B.WallBlock].Emplace(FRotator::ZeroRotator, FVector(CX, CY, TopCm * 0.5f), FVector(SafeW, SafeD, FMath::Max(1.0f, TopCm / 100.0f)));
+		RoofTransforms.Emplace(FRotator::ZeroRotator, FVector(CX, CY, TopCm), FVector(SafeW, SafeD, 0.2f));
 	}
 
 	for (int32 i = 0; i < HGVoxelInfo::BlockCount; ++i)
@@ -1850,7 +1946,8 @@ void AHGCityLoader::SpawnAtmosphereAndLighting()
 				FC->SetFogDensity(0.00018f);
 				FC->SetStartDistance(42000.0f);
 				FC->SetFogHeightFalloff(0.22f);
-				FC->SetVolumetricFog(true);
+				const bool bVolFog = (!GEngine || !GEngine->GetGameUserSettings() || GEngine->GetGameUserSettings()->GetVisualEffectQuality() >= 2);
+				FC->SetVolumetricFog(bVolFog);
 				FC->SetVolumetricFogScatteringDistribution(0.65f);
 				FC->SetVolumetricFogExtinctionScale(0.45f);
 				FC->SetVolumetricFogDistance(18000.0f);
@@ -1864,11 +1961,18 @@ void AHGCityLoader::SpawnAtmosphereAndLighting()
 		: World->SpawnActor<APostProcessVolume>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
 	if (PPV)
 	{
+		// Step 5: Respect Low preset (turn off Lumen & volumetric fog when GI quality == 0).
+		int32 GiQuality = 2;
+		if (GEngine && GEngine->GetGameUserSettings())
+		{
+			GiQuality = GEngine->GetGameUserSettings()->GetGlobalIlluminationQuality();
+		}
+		const bool bUseLumen = (GiQuality >= 1);
 		PPV->bUnbound = true;
 		PPV->Settings.bOverride_DynamicGlobalIlluminationMethod = true;
-		PPV->Settings.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::Lumen;
+		PPV->Settings.DynamicGlobalIlluminationMethod = bUseLumen ? EDynamicGlobalIlluminationMethod::Lumen : EDynamicGlobalIlluminationMethod::None;
 		PPV->Settings.bOverride_ReflectionMethod = true;
-		PPV->Settings.ReflectionMethod = EReflectionMethod::Lumen;
+		PPV->Settings.ReflectionMethod = bUseLumen ? EReflectionMethod::Lumen : EReflectionMethod::ScreenSpace;
 		PPV->Settings.bOverride_AutoExposureMethod = true;
 		PPV->Settings.AutoExposureMethod = EAutoExposureMethod::AEM_Histogram;
 		PPV->Settings.bOverride_AutoExposureMinBrightness = true;

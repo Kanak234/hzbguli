@@ -473,8 +473,9 @@ void UHGWantedDirectorSubsystem::MaintainTacticalUnits(APawn* PlayerPawn)
 			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding;
 			if (AHGVehicleBase* Cruiser = AHGVehicleBase::SpawnConfiguredVehicle(World, FTransform(Facing, SpawnLoc), EHGVehicleKind::PoliceCruiser, Params.SpawnCollisionHandlingOverride))
 			{
-				Cruiser->ResetPhysicsUprightZeroVelocity(SpawnLoc, Facing.Yaw);
 				Cruiser->bIsPoliceAI = true;
+				Cruiser->SetKinematicAIMode(true);
+				Cruiser->SetActorLocationAndRotation(SpawnLoc, Facing, false, nullptr, ETeleportType::TeleportPhysics);
 				Cruiser->SetSirenActive(true);
 				ActivePoliceCruisers.Add(Cruiser);
 			}
@@ -571,20 +572,28 @@ void UHGWantedDirectorSubsystem::SteerPoliceCruisers(float DeltaTime, APawn* Pla
 	// Player on foot -> cruisers stop further away so they never run the character over / climb onto him.
 	const bool bPlayerOnFoot = PlayerPawn->IsA(ACharacter::StaticClass());
 
-	// drop nav entries for dead cruisers
-	CruiserNavs.RemoveAll([](const FHGCruiserNav& N) { return !N.Cruiser.IsValid(); });
+	// drop nav entries & prune stolen/destroyed cruisers PERMANENTLY (a stolen police car leaves police control for good).
+	ActivePoliceCruisers.RemoveAll([](const TWeakObjectPtr<AHGVehicleBase>& C)
+	{
+		return !C.IsValid() || !C->bIsPoliceAI || C->HasPlayerDriver();
+	});
+	CruiserNavs.RemoveAll([](const FHGCruiserNav& N)
+	{
+		return !N.Cruiser.IsValid() || !N.Cruiser->bIsPoliceAI || N.Cruiser->HasPlayerDriver();
+	});
 
 	for (const TWeakObjectPtr<AHGVehicleBase>& CruiserPtr : ActivePoliceCruisers)
 	{
 		AHGVehicleBase* Cruiser = CruiserPtr.Get();
-		if (!Cruiser || Cruiser->HasPlayerDriver()) continue;
+		if (!Cruiser || !Cruiser->bIsPoliceAI || Cruiser->HasPlayerDriver()) continue;
+		if (!Cruiser->IsInKinematicAIMode()) Cruiser->SetKinematicAIMode(true);
 
 		const FVector CruiserLoc = Cruiser->GetActorLocation();
 		const float Dist = FVector::Dist2D(CruiserLoc, TargetLoc);
 
-		// ---- Route: cached A* re-planned every 1.5 s (was: full A* every frame per cruiser)
+		// ---- Route: cached A* re-planned every 1.5 s (multi-segment look-ahead, faster than normal traffic)
 		FVector NextWaypoint = TargetLoc;
-		if (City && City->IsCityDataLoaded() && Dist > 5000.0f)
+		if (City && City->IsCityDataLoaded() && Dist > 2500.0f)
 		{
 			FHGCruiserNav& Nav = GetOrAddCruiserNav(Cruiser);
 			Nav.ReplanTimerSec -= DeltaTime;
@@ -599,9 +608,9 @@ void UHGWantedDirectorSubsystem::SteerPoliceCruisers(float DeltaTime, APawn* Pla
 			}
 			const TArray<FHGRoadNode>& Nodes = City->GetRoadNodes();
 			while (Nav.Path.IsValidIndex(Nav.PathCursor) && Nodes.IsValidIndex(Nav.Path[Nav.PathCursor]) &&
-				FVector::DistSquared2D(Nodes[Nav.Path[Nav.PathCursor]].Location, CruiserLoc) < 1200.0f * 1200.0f)
+				FVector::DistSquared2D(Nodes[Nav.Path[Nav.PathCursor]].Location, CruiserLoc) < 1000.0f * 1000.0f)
 			{
-				++Nav.PathCursor; // reached this waypoint -> next
+				++Nav.PathCursor;
 			}
 			if (Nav.Path.IsValidIndex(Nav.PathCursor) && Nodes.IsValidIndex(Nav.Path[Nav.PathCursor]))
 			{
@@ -609,40 +618,43 @@ void UHGWantedDirectorSubsystem::SteerPoliceCruisers(float DeltaTime, APawn* Pla
 			}
 		}
 
+		// Smooth kinematic pursuit follower (faster than traffic: up to 62 km/h, zero spins/flips).
+		const float StandOffCm = bPlayerOnFoot ? 1400.0f : 800.0f;
+		const float Dt = FMath::Min(DeltaTime, 0.1f);
 		const FVector ToTarget = (NextWaypoint - CruiserLoc).GetSafeNormal2D();
-		const FVector Forward = Cruiser->GetActorForwardVector().GetSafeNormal2D();
-		const FVector Right = Cruiser->GetActorRightVector().GetSafeNormal2D();
-		const float DotFwd = FVector::DotProduct(Forward, ToTarget);
-		const float DotRight = FVector::DotProduct(Right, ToTarget);
+		const float DesiredYaw = ToTarget.IsNearlyZero() ? Cruiser->GetActorRotation().Yaw : ToTarget.Rotation().Yaw;
+		const float PrevYaw = Cruiser->GetActorRotation().Yaw;
+		const float NewYaw = FMath::FixedTurn(PrevYaw, DesiredYaw, 125.0f * Dt);
+		const float YawErr = FMath::Abs(FMath::FindDeltaAngleDegrees(PrevYaw, DesiredYaw));
 
-		// ---- Arrival / braking: stop distance grows with speed (v^2 / 2a, a ~ 6 m/s^2).
-		const float SpeedMs = Cruiser->GetSpeedKmh() / 3.6f;
-		const float BrakingCm = (SpeedMs * SpeedMs) / (2.0f * 6.0f) * 100.0f;
-		const float StandOffCm = bPlayerOnFoot ? 1500.0f : 800.0f;
+		float TargetKmh = (Dist <= StandOffCm) ? 0.0f : (bChasingLive ? 62.0f : 42.0f);
+		if (YawErr > 25.0f) TargetKmh = FMath::Min(TargetKmh, 30.0f);
+		if (Dist < StandOffCm + 1200.0f) TargetKmh = FMath::Min(TargetKmh, 22.0f);
 
-		float Steer = FMath::Clamp(DotRight * 2.2f, -1.0f, 1.0f);
-		float Throttle = 0.85f;
-		float Brake = 0.0f;
-		bool bHandbrake = false;
+		const float MoveDistCm = (TargetKmh / 3.6f) * 100.0f * Dt;
+		const FVector MoveDir = FRotator(0.0f, NewYaw, 0.0f).Vector().GetSafeNormal2D();
+		const FVector NextLoc(CruiserLoc.X + MoveDir.X * MoveDistCm, CruiserLoc.Y + MoveDir.Y * MoveDistCm, 2.0f);
 
-		if (DotFwd < -0.2f)
+		// Building check so police never drive through walls.
+		FHitResult WallHit;
+		FCollisionQueryParams QP(SCENE_QUERY_STAT(HGPoliceWall), false, Cruiser);
+		if (MoveDistCm > 0.01f && !GetWorld()->LineTraceSingleByChannel(WallHit,
+			FVector(CruiserLoc.X, CruiserLoc.Y, 95.0f),
+			FVector(NextLoc.X + MoveDir.X * 140.0f, NextLoc.Y + MoveDir.Y * 140.0f, 95.0f),
+			ECC_WorldStatic, QP))
 		{
-			// Target behind: forward U-turn on full lock at low speed (no blind reversing into people).
-			Steer = (DotRight >= 0.0f) ? 1.0f : -1.0f;
-			Throttle = 0.35f;
+			Cruiser->SetActorLocationAndRotation(NextLoc, FRotator(0.0f, NewYaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Cruiser->SetKinematicSpeedKmh(TargetKmh);
 		}
-		else if (FMath::Abs(Steer) > 0.6f)
+		else if (WallHit.bBlockingHit && WallHit.ImpactPoint.Z <= 25.0f)
 		{
-			Throttle = 0.5f; // slow down for sharp turns so it doesn't spin out
+			Cruiser->SetActorLocationAndRotation(NextLoc, FRotator(0.0f, NewYaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			Cruiser->SetKinematicSpeedKmh(TargetKmh);
 		}
-
-		if (Dist < StandOffCm + BrakingCm)
+		else
 		{
-			Throttle = 0.0f;
-			Brake = 1.0f;
-			bHandbrake = (Dist < StandOffCm);
+			Cruiser->SetKinematicSpeedKmh(0.0f);
 		}
-		Cruiser->SetDriveInputs(Throttle, Steer, Brake, bHandbrake);
 	}
 }
 
@@ -650,7 +662,7 @@ void UHGWantedDirectorSubsystem::DespawnAllPolice()
 {
 	for (const TWeakObjectPtr<AHGVehicleBase>& C : ActivePoliceCruisers)
 	{
-		if (C.IsValid() && !C->HasPlayerDriver())
+		if (C.IsValid() && C->bIsPoliceAI && !C->HasPlayerDriver())
 		{
 			C->Destroy();
 		}

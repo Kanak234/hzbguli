@@ -86,6 +86,21 @@ FString UHGRadioSubsystem::GetCurrentTrackSubtitle() const
 
 USoundWave* UHGRadioSubsystem::LoadSoundWaveFromWavFile(const FString& RelativePath)
 {
+	// Serve decoded PCM from RAM cache when already loaded (avoids disk hits & silent consumed waves).
+	if (const FHGDecodedWav* Cached = CachedPcm.Find(RelativePath))
+	{
+		if (Cached->SampleRate > 0 && Cached->NumChannels > 0 && Cached->PcmData.Num() > 0)
+		{
+			USoundWaveProcedural* SoundWave = NewObject<USoundWaveProcedural>(GetTransientPackage());
+			SoundWave->SetSampleRate(Cached->SampleRate);
+			SoundWave->NumChannels = Cached->NumChannels;
+			SoundWave->Duration = static_cast<float>(Cached->PcmData.Num()) / (Cached->SampleRate * Cached->NumChannels * 2.0f);
+			SoundWave->SoundGroup = SOUNDGROUP_Default;
+			SoundWave->QueueAudio(Cached->PcmData.GetData(), Cached->PcmData.Num());
+			return SoundWave;
+		}
+	}
+
 	TArray<FString> Candidates;
 	Candidates.Add(FPaths::ProjectContentDir() / TEXT("Data") / RelativePath);
 	Candidates.Add(FPaths::ProjectDir() / TEXT("Data") / RelativePath);
@@ -142,16 +157,21 @@ USoundWave* UHGRadioSubsystem::LoadSoundWaveFromWavFile(const FString& RelativeP
 		return nullptr;
 	}
 
+	FHGDecodedWav Entry;
+	Entry.SampleRate = SampleRate;
+	Entry.NumChannels = NumChannels;
+	Entry.PcmData.Append(RawWav.GetData() + DataOffset, PcmBytes);
+	const FHGDecodedWav& Stored = CachedPcm.Add(RelativePath, MoveTemp(Entry));
+
 	// v1.2 FIX (BUG-008): Use USoundWaveProcedural instead of ConditionalPostLoad() on a raw USoundWave.
 	// Why: UE 5.8 asserts (bIsStreaming || bHasResourceData) in SoundWave.cpp:5260 when a transient
 	//      USoundWave has no cooked/compressed bulk data, crashing immediately on phone chimes/horns/radio.
-	USoundWaveProcedural* SoundWave = NewObject<USoundWaveProcedural>(this);
-	SoundWave->SetSampleRate(SampleRate);
-	SoundWave->NumChannels = NumChannels;
-	SoundWave->Duration = static_cast<float>(PcmBytes) / (SampleRate * NumChannels * 2.0f);
+	// Also allocate under TransientPackage so completed sounds GC cleanly during long play sessions.
+	USoundWaveProcedural* SoundWave = NewObject<USoundWaveProcedural>(GetTransientPackage());
+	SoundWave->SetSampleRate(Stored.SampleRate);
+	SoundWave->NumChannels = Stored.NumChannels;
+	SoundWave->Duration = static_cast<float>(Stored.PcmData.Num()) / (Stored.SampleRate * Stored.NumChannels * 2.0f);
 	SoundWave->SoundGroup = SOUNDGROUP_Default;
-	SoundWave->QueueAudio(RawWav.GetData() + DataOffset, PcmBytes);
-
-	CachedWaves.Add(RelativePath, SoundWave);
+	SoundWave->QueueAudio(Stored.PcmData.GetData(), Stored.PcmData.Num());
 	return SoundWave;
 }

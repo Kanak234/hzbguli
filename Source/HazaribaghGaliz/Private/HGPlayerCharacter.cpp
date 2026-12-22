@@ -457,14 +457,9 @@ void AHGPlayerCharacter::TryInteractOrTalk()
 		Hour = FMath::FloorToInt(Env->GetTimeOfDay());
 	}
 
-	if (UHGOllamaDialogueSubsystem* Ollama = GetGameInstance()->GetSubsystem<UHGOllamaDialogueSubsystem>())
+	if (AHGPlayerController* PC = Cast<AHGPlayerController>(GetController()))
 	{
-		if (AHGPlayerController* PC = Cast<AHGPlayerController>(GetController()))
-		{
-			PC->ShowToastBanner(FString::Printf(TEXT("Asking %s..."), *BestNPC->GetDisplayName()));
-		}
-		Ollama->RequestNPCDialogue(BestNPC->GetNpcId(), BestNPC->GetDisplayName(), BestNPC->GetNpcRole(),
-			TEXT("Bhai, Hazaribagh ka kya haal hai abhi?"), District, Stars, Hour);
+		PC->StartNPCDialogue(BestNPC->GetNpcId(), BestNPC->GetDisplayName(), BestNPC->GetNpcRole());
 	}
 }
 

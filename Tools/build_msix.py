@@ -18,7 +18,7 @@ APPX_STAGE = os.path.join(STORE_DIR, "AppxContent")
 ASSETS_DIR = os.path.join(APPX_STAGE, "Assets")
 LOGO_PNG = os.path.join(ROOT_DIR, "Data", "T_KP_LogoMark.png")
 SPLASH_PNG = os.path.join(ROOT_DIR, "Data", "T_Splash_Hazaribagh.png")
-OUT_MSIX = os.path.join(STORE_DIR, "HazaribaghGaliz_1.1.3.0_x64.msix")
+OUT_MSIX = os.path.join(STORE_DIR, "HazaribaghGaliz_1.2.0.0_x64.msix")
 MAKEAPPX = r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\makeappx.exe"
 
 
@@ -92,7 +92,7 @@ def write_manifest(exe_rel_path: str):
   <Identity
     Name="KanakPrabhakar.HazaribaghGaliz"
     Publisher="CN=D47E0796-ADF8-4726-BE39-DCBB2D6B664D"
-    Version="1.1.3.0"
+    Version="1.2.0.0"
     ProcessorArchitecture="x64" />
 
   <Properties>

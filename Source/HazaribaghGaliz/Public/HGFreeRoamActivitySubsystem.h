@@ -50,6 +50,11 @@ public:
 
 private:
 	void CompleteActivity(int32 CashRewardINR, const FString& BannerMsg);
+	// v1.2: Shipping-safe beacon pillar mesh (replaces DrawDebugCylinder which is compiled out of Shipping).
+	void UpdateWaypointBeacon(bool bShow, const FVector& Location);
+
+	UPROPERTY(Transient)
+	TObjectPtr<AActor> WaypointBeaconActor = nullptr;
 
 	EHGFreeRoamJobType ActiveJob = EHGFreeRoamJobType::None;
 	int32 StageIndex = 0;

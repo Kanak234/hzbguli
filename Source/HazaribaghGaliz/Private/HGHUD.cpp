@@ -39,6 +39,10 @@ void AHGHUD::DrawHUD()
 	DrawAITelemetryStrip(W, H);
 	DrawPhoneCall(W, H);
 	DrawMissionCard(W, H);
+	if (PC->IsWorldMapOpen())
+	{
+		DrawFullWorldMap(W, H);
+	}
 
 	// v1.1: tiny crosshair while the EMP pistol is drawn or in FPP (helps aiming)
 	if (AHGPlayerCharacter* PCChar = PC->GetPlayerCharacterRef(); PCChar && PC->GetPawn() == PCChar && (PCChar->IsWeaponDrawn() || PCChar->IsFirstPersonView()))
@@ -70,6 +74,14 @@ bool AHGHUD::GetGuidanceTarget(FVector& OutTarget, FString& OutLabel, FLinearCol
 		OutLabel = Act->GetActivityPrompt();
 		OutColor = FLinearColor(0.2f, 1.0f, 0.5f); // green = side job
 		return true;
+	}
+	if (const AHGPlayerController* PC = Cast<AHGPlayerController>(GetOwningPlayerController()))
+	{
+		if (PC->GetCustomGpsTarget(OutTarget, OutLabel))
+		{
+			OutColor = FLinearColor(0.10f, 0.95f, 1.0f); // cyan = custom GPS pin from [M] map or NPC directions
+			return true;
+		}
 	}
 	if (UHGStorySubsystem* Story = GetWorld()->GetSubsystem<UHGStorySubsystem>())
 	{
@@ -573,10 +585,11 @@ void AHGHUD::DrawObjectiveAndTime(float ScreenW, float ScreenH)
 			Env->AreMarketsOpen() ? TEXT("OPEN") : TEXT("CLOSED"));
 	}
 
-	DrawRect(FLinearColor(0.03f, 0.03f, 0.08f, 0.85f), X, Y, 640.0f, 76.0f);
+	const float BoxW = FMath::Min(ScreenW - 320.0f, FMath::Max(700.0f, static_cast<float>(Objective.Len()) * 8.2f + 44.0f));
+	DrawRect(FLinearColor(0.03f, 0.03f, 0.08f, 0.85f), X, Y, BoxW, 76.0f);
 	DrawRect(FLinearColor(1.0f, 0.15f, 0.8f, 0.95f), X, Y, 4.0f, 76.0f);
 	DrawText(Header + TEXT("   (") + EnvInfo + TEXT(")"), FLinearColor(0.1f, 0.95f, 1.0f), X + 12, Y + 10, nullptr, 1.05f);
-	DrawText(Objective, FLinearColor(0.95f, 0.97f, 1.0f), X + 12, Y + 36, nullptr, 1.05f);
+	DrawText(Objective, FLinearColor(0.95f, 0.97f, 1.0f), X + 12, Y + 36, nullptr, 1.0f);
 }
 
 void AHGHUD::DrawDialogueAndVehicle(float ScreenW, float ScreenH)
@@ -609,23 +622,24 @@ void AHGHUD::DrawDialogueAndVehicle(float ScreenW, float ScreenH)
 		DrawText(RadioTitle, FLinearColor(1.0f, 0.52f, 0.16f), VX + 14, VY + 36, nullptr, 0.98f);
 	}
 
-	// Ollama Hinglish Dialogue Box above bottom-center
+	// Built-in Hinglish Dialogue Box above bottom-center (with 4 reply choices!)
 	if (GetWorld()->GetTimeSeconds() <= PC->GetDialogueExpireTime() && !PC->GetDialogueLine().IsEmpty())
 	{
-		const float DX = ScreenW * 0.5f - 320.0f;
-		const float DY = ScreenH - 182.0f;
-		DrawRect(FLinearColor(0.06f, 0.08f, 0.13f, 0.92f), DX, DY, 640.0f, 74.0f);
-		const FString Tag = PC->WasDialogueFromOllama() ? TEXT("Ollama Live Hinglish") : TEXT("Offline Hinglish Fallback");
-		DrawText(FString::Printf(TEXT("%s  [%s]"), *PC->GetDialogueSpeaker(), *Tag),
-			FLinearColor(1.0f, 0.52f, 0.16f), DX + 14, DY + 8, nullptr, 1.02f);
-		DrawText(PC->GetDialogueLine(), FLinearColor(0.95f, 0.96f, 0.98f), DX + 14, DY + 32, nullptr, 1.0f);
+		const float DX = ScreenW * 0.5f - 360.0f;
+		const float DY = ScreenH - 208.0f;
+		DrawRect(FLinearColor(0.05f, 0.07f, 0.13f, 0.94f), DX, DY, 720.0f, 96.0f);
+		DrawRect(FLinearColor(0.10f, 0.95f, 1.0f, 0.95f), DX, DY, 4.0f, 96.0f);
+		DrawText(PC->GetDialogueSpeaker(), FLinearColor(1.0f, 0.62f, 0.18f), DX + 14, DY + 8, nullptr, 1.05f);
+		DrawText(PC->GetDialogueLine(), FLinearColor(0.95f, 0.96f, 0.98f), DX + 14, DY + 34, nullptr, 0.98f);
+		DrawText(TEXT("[1] Greet   [2] Ask Work   [3] Ask Directions (GPS)   [4] Ask News"),
+			FLinearColor(0.15f, 0.92f, 1.0f), DX + 14, DY + 66, nullptr, 0.90f);
 	}
 }
 
 void AHGHUD::DrawAITelemetryStrip(float ScreenW, float ScreenH)
 {
-	// Compact live AI telemetry for judges in bottom-center-right (leaves bottom-right corner clear for KP watermark)
-	const float X = ScreenW - 430.0f;
+	// Step 4: NEVER show "Ollama Offline" to normal players — keep Ollama status strictly inside [F8] Demo Panel.
+	const float X = ScreenW - 410.0f;
 	const float Y = ScreenH - 96.0f;
 
 	int32 TrafficCount = 0;
@@ -634,20 +648,146 @@ void AHGHUD::DrawAITelemetryStrip(float ScreenW, float ScreenH)
 	int32 PedCount = 0;
 	if (UHGPedestrianSubsystem* Ped = GetWorld()->GetSubsystem<UHGPedestrianSubsystem>()) PedCount = Ped->GetActivePedestrianCount();
 
-	FString WantedTxt = TEXT("AI Director: Calm");
+	FString WantedTxt = TEXT("City calm. No active alerts.");
 	if (UHGWantedDirectorSubsystem* Wanted = GetWorld()->GetSubsystem<UHGWantedDirectorSubsystem>())
 	{
 		WantedTxt = Wanted->GetDirectorDecisionSummary();
 	}
 
-	FString OllamaTxt = TEXT("Ollama: Offline");
-	if (UHGOllamaDialogueSubsystem* Ollama = GetGameInstance()->GetSubsystem<UHGOllamaDialogueSubsystem>())
+	DrawRect(FLinearColor(0.05f, 0.07f, 0.11f, 0.78f), X, Y, 325.0f, 68.0f);
+	DrawText(FString::Printf(TEXT("Traffic: %d | Crowd: %d | [M] Map"), TrafficCount, PedCount),
+		FLinearColor(0.75f, 0.85f, 0.96f), X + 10, Y + 10, nullptr, 0.90f);
+	DrawText(WantedTxt, FLinearColor(1.0f, 0.68f, 0.28f), X + 10, Y + 34, nullptr, 0.88f);
+}
+
+void AHGHUD::DrawFullWorldMap(float ScreenW, float ScreenH)
+{
+	AHGPlayerController* PC = Cast<AHGPlayerController>(GetOwningPlayerController());
+	UHGCityDataSubsystem* City = GetWorld() ? GetWorld()->GetSubsystem<UHGCityDataSubsystem>() : nullptr;
+	if (!PC || !City) return;
+
+	// Full-screen dim backdrop + bordered interactive map viewport
+	DrawRect(FLinearColor(0.01f, 0.01f, 0.04f, 0.92f), 0, 0, ScreenW, ScreenH);
+	const float MapW = FMath::Max(400.0f, ScreenW - 120.0f);
+	const float MapH = FMath::Max(300.0f, ScreenH - 160.0f);
+	const float MapX = (ScreenW - MapW) * 0.5f;
+	const float MapY = (ScreenH - MapH) * 0.5f;
+	DrawRect(FLinearColor(0.06f, 0.07f, 0.14f, 0.98f), MapX, MapY, MapW, MapH);
+	DrawLine(MapX, MapY, MapX + MapW, MapY, FLinearColor(0.10f, 0.95f, 1.0f), 2.5f);
+	DrawLine(MapX, MapY + MapH, MapX + MapW, MapY + MapH, FLinearColor(1.0f, 0.15f, 0.80f), 2.5f);
+	DrawLine(MapX, MapY, MapX, MapY + MapH, FLinearColor(0.10f, 0.95f, 1.0f), 2.0f);
+	DrawLine(MapX + MapW, MapY, MapX + MapW, MapY + MapH, FLinearColor(1.0f, 0.15f, 0.80f), 2.0f);
+
+	const FVector2D CenterCm = PC->GetWorldMapCenterCm();
+	const float Zoom = FMath::Max(PC->GetWorldMapZoom(), 0.15f);
+	const float CmPerPx = 650.0f / Zoom;
+	const float HalfWorldX = (MapW * 0.5f) * CmPerPx;
+	const float HalfWorldY = (MapH * 0.5f) * CmPerPx;
+	const FBox2D ViewBox(CenterCm - FVector2D(HalfWorldX, HalfWorldY), CenterCm + FVector2D(HalfWorldX, HalfWorldY));
+
+	auto ToPx = [&](const FVector2D& W2D) -> FVector2D
 	{
-		OllamaTxt = TEXT("Ollama: ") + Ollama->GetLastStatusText();
+		return FVector2D(
+			MapX + MapW * 0.5f + (W2D.X - CenterCm.X) / CmPerPx,
+			MapY + MapH * 0.5f + (W2D.Y - CenterCm.Y) / CmPerPx);
+	};
+	auto InMap = [&](const FVector2D& P) -> bool
+	{
+		return P.X >= MapX && P.X <= MapX + MapW && P.Y >= MapY && P.Y <= MapY + MapH;
+	};
+
+	// Forests
+	for (const FHGWaterPolygon& Poly : City->GetForestPolygons())
+	{
+		if (Poly.Points.Num() < 2) continue;
+		const FVector2D C = ToPx(Poly.Points[0]);
+		if (!InMap(C)) continue;
+		for (int32 i = 0; i < Poly.Points.Num(); ++i)
+		{
+			const FVector2D A = ToPx(Poly.Points[i]);
+			const FVector2D B = ToPx(Poly.Points[(i + 1) % Poly.Points.Num()]);
+			if (InMap(A) && InMap(B)) DrawLine(A.X, A.Y, B.X, B.Y, FLinearColor(0.14f, 0.42f, 0.22f, 0.7f), 1.5f);
+		}
 	}
 
-	DrawRect(FLinearColor(0.05f, 0.07f, 0.11f, 0.78f), X, Y, 345.0f, 68.0f);
-	DrawText(FString::Printf(TEXT("Traffic AI: %d | StateTree Peds: %d | %s"), TrafficCount, PedCount, *OllamaTxt),
-		FLinearColor(0.75f, 0.85f, 0.96f), X + 10, Y + 10, nullptr, 0.88f);
-	DrawText(WantedTxt, FLinearColor(1.0f, 0.68f, 0.28f), X + 10, Y + 34, nullptr, 0.88f);
+	// Water polygons (Jheel & dams)
+	for (const FHGWaterPolygon& Poly : City->GetWaterPolygons())
+	{
+		for (int32 i = 0; i < Poly.Points.Num(); ++i)
+		{
+			const FVector2D A = ToPx(Poly.Points[i]);
+			const FVector2D B = ToPx(Poly.Points[(i + 1) % Poly.Points.Num()]);
+			if (InMap(A) && InMap(B)) DrawLine(A.X, A.Y, B.X, B.Y, FLinearColor(0.15f, 0.65f, 1.0f, 0.9f), 2.5f);
+		}
+	}
+
+	// Rivers
+	for (const TArray<FVector2D>& Riv : City->GetMinimapRivers())
+	{
+		for (int32 i = 1; i < Riv.Num(); ++i)
+		{
+			const FVector2D A = ToPx(Riv[i - 1]), B = ToPx(Riv[i]);
+			if (InMap(A) && InMap(B)) DrawLine(A.X, A.Y, B.X, B.Y, FLinearColor(0.12f, 0.55f, 0.92f, 0.85f), 2.0f);
+		}
+	}
+
+	// OSM Roads (AABB-culled)
+	const TArray<TArray<FVector2D>>& Roads = City->GetMinimapRoads();
+	const TArray<FBox2D>& Bounds = City->GetMinimapRoadBounds();
+	for (int32 r = 0; r < Roads.Num(); ++r)
+	{
+		if (Bounds.IsValidIndex(r) && !ViewBox.Intersect(Bounds[r])) continue;
+		const TArray<FVector2D>& Poly = Roads[r];
+		for (int32 i = 1; i < Poly.Num(); ++i)
+		{
+			const FVector2D A = ToPx(Poly[i - 1]), B = ToPx(Poly[i]);
+			if (InMap(A) && InMap(B)) DrawLine(A.X, A.Y, B.X, B.Y, FLinearColor(0.58f, 0.64f, 0.78f, 0.75f), 1.3f);
+		}
+	}
+
+	// Active A* GPS route line
+	for (int32 i = 1; i < GpsRoute.Num(); ++i)
+	{
+		const FVector2D A = ToPx(FVector2D(GpsRoute[i - 1].X, GpsRoute[i - 1].Y));
+		const FVector2D B = ToPx(FVector2D(GpsRoute[i].X, GpsRoute[i].Y));
+		if (InMap(A) && InMap(B)) DrawLine(A.X, A.Y, B.X, B.Y, FLinearColor(1.0f, 0.22f, 0.85f, 0.95f), 3.0f);
+	}
+
+	// Landmark markers + names
+	for (const FHGLandmark& Lm : City->GetLandmarks())
+	{
+		const FVector2D P = ToPx(FVector2D(Lm.Location.X, Lm.Location.Y));
+		if (!InMap(P)) continue;
+		DrawRect(FLinearColor(1.0f, 0.78f, 0.16f, 0.95f), P.X - 4, P.Y - 4, 8, 8);
+		DrawText(Lm.Name, FLinearColor(0.98f, 0.92f, 0.72f), P.X + 8, P.Y - 7, nullptr, 0.88f);
+	}
+
+	// Custom GPS pin
+	FVector GpsLoc; FString GpsLbl;
+	if (PC->GetCustomGpsTarget(GpsLoc, GpsLbl))
+	{
+		const FVector2D GP = ToPx(FVector2D(GpsLoc.X, GpsLoc.Y));
+		if (InMap(GP))
+		{
+			DrawRect(FLinearColor(0.10f, 0.95f, 1.0f, 1.0f), GP.X - 6, GP.Y - 6, 12, 12);
+			DrawText(TEXT("GPS: ") + GpsLbl, FLinearColor(0.10f, 0.95f, 1.0f), GP.X + 10, GP.Y - 8, nullptr, 0.92f);
+		}
+	}
+
+	// Player indicator
+	if (APawn* P = PC->GetPawn())
+	{
+		const FVector2D PP = ToPx(FVector2D(P->GetActorLocation().X, P->GetActorLocation().Y));
+		if (InMap(PP))
+		{
+			DrawRect(FLinearColor(0.2f, 1.0f, 0.4f, 1.0f), PP.X - 6, PP.Y - 6, 12, 12);
+			DrawText(TEXT("YOU"), FLinearColor(0.2f, 1.0f, 0.4f), PP.X + 9, PP.Y - 8, nullptr, 0.9f);
+		}
+	}
+
+	// Header & Footer controls bar
+	DrawText(FString::Printf(TEXT("HAZARIBAGH 2172 — FULL MAP   (Zoom %.2fx)   © OpenStreetMap contributors"), Zoom),
+		FLinearColor(0.10f, 0.95f, 1.0f), MapX, MapY - 36, nullptr, 1.25f);
+	DrawText(TEXT("[WASD / Arrows / Right-Drag] Pan   |   [Wheel / +/-] Zoom   |   [Left-Click] Set GPS   |   [Enter] Fast Travel to Landmark   |   [M / Esc] Close"),
+		FLinearColor(0.88f, 0.92f, 0.98f), MapX, MapY + MapH + 14, nullptr, 0.95f);
 }

@@ -149,12 +149,32 @@ void AHGPlayerController::AdvanceVoxelVisualTestStep()
 		CamRot = FRotator(-24.0f, 115.0f, 0.0f);
 		TestHour = 10.5f;
 	}
-	else
+	else if (VoxelTestStepIndex == 5)
 	{
 		PendingScreenshotFilename = TEXT("voxel_aerial_city.png");
 		TargetLoc = FVector(-68000.0f, 5000.0f, 34000.0f);
 		CamRot = FRotator(-40.0f, 8.0f, 0.0f);
 		TestHour = 13.0f;
+	}
+	else if (VoxelTestStepIndex == 6)
+	{
+		PendingScreenshotFilename = TEXT("voxel_map_full.png");
+		TargetLoc = FVector(-35973.0f, 16832.0f, 95.0f);
+		CamRot = FRotator(-6.0f, 21.3f, 0.0f);
+		TestHour = 21.0f;
+		if (!bWorldMapOpen) ToggleWorldMap();
+		SettleDelay = 1.0f;
+	}
+	else
+	{
+		PendingScreenshotFilename = TEXT("voxel_dialogue_offline.png");
+		if (bWorldMapOpen) ToggleWorldMap();
+		TargetLoc = FVector(-35973.0f, 16832.0f, 95.0f);
+		CamRot = FRotator(-6.0f, 21.3f, 0.0f);
+		TestHour = 22.5f;
+		StartNPCDialogue(TEXT("bhola_chacha"), TEXT("Bhola Chacha"), TEXT("Chaiwala"));
+		ChooseNPCDialogueOption(2); // Directions (pins GPS landmark!)
+		SettleDelay = 1.0f;
 	}
 
 	if (Env)
@@ -166,7 +186,7 @@ void AHGPlayerController::AdvanceVoxelVisualTestStep()
 
 	if (P)
 	{
-		if (VoxelTestStepIndex >= 4)
+		if (VoxelTestStepIndex == 4 || VoxelTestStepIndex == 5)
 		{
 			P->SetActorHiddenInGame(true);
 			if (AHGPlayerCharacter* PCChar = Cast<AHGPlayerCharacter>(P))
@@ -303,7 +323,7 @@ void AHGPlayerController::OnVisualScreenshotCaptured(int32 Width, int32 Height, 
 	IFileManager::Get().MakeDirectory(*FPaths::GetPath(OutPath), true);
 	FFileHelper::SaveArrayToFile(PngBytes, *OutPath);
 
-	if (bRunVoxelVisualTest && VoxelTestStepIndex < 5)
+	if (bRunVoxelVisualTest && VoxelTestStepIndex < 7)
 	{
 		VoxelTestStepIndex++;
 		FTimerHandle NextTimer;
@@ -360,6 +380,15 @@ void AHGPlayerController::BuildRuntimeEnhancedInput()
 	IA_DemoPanel = MakeAction(EInputActionValueType::Boolean);
 	IA_CameraView = MakeAction(EInputActionValueType::Boolean);
 	IA_ReplayCall = MakeAction(EInputActionValueType::Boolean);
+	IA_WorldMap = MakeAction(EInputActionValueType::Boolean);
+	IA_MapZoomIn = MakeAction(EInputActionValueType::Boolean);
+	IA_MapZoomOut = MakeAction(EInputActionValueType::Boolean);
+	IA_MapClick = MakeAction(EInputActionValueType::Boolean);
+	IA_MapFastTravel = MakeAction(EInputActionValueType::Boolean);
+	IA_Dlg1 = MakeAction(EInputActionValueType::Boolean);
+	IA_Dlg2 = MakeAction(EInputActionValueType::Boolean);
+	IA_Dlg3 = MakeAction(EInputActionValueType::Boolean);
+	IA_Dlg4 = MakeAction(EInputActionValueType::Boolean);
 
 	// On-Foot WASD (Swizzle Y for Forward/Backward, Negate for Back/Left)
 	{
@@ -418,6 +447,17 @@ void AHGPlayerController::BuildRuntimeEnhancedInput()
 	IMC_Global->MapKey(IA_DemoPanel, EKeys::F8);
 	IMC_Global->MapKey(IA_CameraView, EKeys::V); // v1.1: FPP / TPP toggle works on foot AND in vehicles
 	IMC_Global->MapKey(IA_ReplayCall, EKeys::T); // v1.1: replay last phone call / briefing
+	IMC_Global->MapKey(IA_WorldMap, EKeys::M);   // v1.2: full interactive Hazaribagh map
+	IMC_Global->MapKey(IA_MapZoomIn, EKeys::MouseScrollUp);
+	IMC_Global->MapKey(IA_MapZoomIn, EKeys::Equals);
+	IMC_Global->MapKey(IA_MapZoomOut, EKeys::MouseScrollDown);
+	IMC_Global->MapKey(IA_MapZoomOut, EKeys::Hyphen);
+	IMC_Global->MapKey(IA_MapClick, EKeys::LeftMouseButton);
+	IMC_Global->MapKey(IA_MapFastTravel, EKeys::Enter);
+	IMC_Global->MapKey(IA_Dlg1, EKeys::One);
+	IMC_Global->MapKey(IA_Dlg2, EKeys::Two);
+	IMC_Global->MapKey(IA_Dlg3, EKeys::Three);
+	IMC_Global->MapKey(IA_Dlg4, EKeys::Four);
 }
 
 void AHGPlayerController::SetupInputComponent()
@@ -453,6 +493,15 @@ void AHGPlayerController::SetupInputComponent()
 		EIC->BindAction(IA_DemoPanel, ETriggerEvent::Started, this, &AHGPlayerController::OnDemoPanelToggle);
 		EIC->BindAction(IA_CameraView, ETriggerEvent::Started, this, &AHGPlayerController::OnToggleCameraView);
 		EIC->BindAction(IA_ReplayCall, ETriggerEvent::Started, this, &AHGPlayerController::OnReplayCall);
+		EIC->BindAction(IA_WorldMap, ETriggerEvent::Started, this, &AHGPlayerController::OnToggleWorldMap);
+		EIC->BindAction(IA_MapZoomIn, ETriggerEvent::Started, this, &AHGPlayerController::OnMapZoomIn);
+		EIC->BindAction(IA_MapZoomOut, ETriggerEvent::Started, this, &AHGPlayerController::OnMapZoomOut);
+		EIC->BindAction(IA_MapClick, ETriggerEvent::Started, this, &AHGPlayerController::OnMapClick);
+		EIC->BindAction(IA_MapFastTravel, ETriggerEvent::Started, this, &AHGPlayerController::OnMapFastTravel);
+		EIC->BindAction(IA_Dlg1, ETriggerEvent::Started, this, &AHGPlayerController::OnDialogueChoice1);
+		EIC->BindAction(IA_Dlg2, ETriggerEvent::Started, this, &AHGPlayerController::OnDialogueChoice2);
+		EIC->BindAction(IA_Dlg3, ETriggerEvent::Started, this, &AHGPlayerController::OnDialogueChoice3);
+		EIC->BindAction(IA_Dlg4, ETriggerEvent::Started, this, &AHGPlayerController::OnDialogueChoice4);
 	}
 }
 
@@ -966,8 +1015,210 @@ void AHGPlayerController::OnQuickSave()
 
 void AHGPlayerController::OnPausePressed()
 {
+	if (bWorldMapOpen)
+	{
+		ToggleWorldMap();
+		return;
+	}
 	TogglePauseMenu();
 }
+
+void AHGPlayerController::ToggleWorldMap()
+{
+	if (!bIsInGameplay || bIsPaused) return;
+	bWorldMapOpen = !bWorldMapOpen;
+	bMapDragging = false;
+	if (bWorldMapOpen)
+	{
+		if (APawn* P = GetPawn())
+		{
+			WorldMapCenterCm = FVector2D(P->GetActorLocation().X, P->GetActorLocation().Y);
+		}
+		ApplyMenuInputMode(true);
+		ShowToastBanner(TEXT("Map: Drag/WASD pan | Wheel/+/- zoom | Click GPS pin | [Enter] Fast Travel | [M] Close"));
+	}
+	else
+	{
+		ApplyMenuInputMode(bDemoPanelOpen);
+	}
+}
+
+void AHGPlayerController::SetCustomGpsTarget(const FVector& WorldLoc, const FString& Label)
+{
+	bHasCustomGpsTarget = true;
+	CustomGpsTargetLoc = WorldLoc;
+	CustomGpsTargetLabel = Label;
+}
+
+void AHGPlayerController::ClearCustomGpsTarget()
+{
+	bHasCustomGpsTarget = false;
+	CustomGpsTargetLabel.Empty();
+}
+
+bool AHGPlayerController::GetCustomGpsTarget(FVector& OutLoc, FString& OutLabel) const
+{
+	if (!bHasCustomGpsTarget) return false;
+	OutLoc = CustomGpsTargetLoc;
+	OutLabel = CustomGpsTargetLabel;
+	return true;
+}
+
+bool AHGPlayerController::TryFastTravelToLandmark(const FString& LandmarkName, const FVector& WorldLoc)
+{
+	UWorld* World = GetWorld();
+	if (!World) return false;
+	if (UHGWantedDirectorSubsystem* Wanted = World->GetSubsystem<UHGWantedDirectorSubsystem>(); Wanted && Wanted->GetWantedStars() > 0)
+	{
+		ShowToastBanner(TEXT("Cannot Fast Travel while Wanted! Lose the police first."));
+		return false;
+	}
+	if (UHGStorySubsystem* Story = World->GetSubsystem<UHGStorySubsystem>(); Story && Story->IsMissionActive())
+	{
+		ShowToastBanner(TEXT("Cannot Fast Travel during an active Story Mission."));
+		return false;
+	}
+	if (APawn* P = GetPawn())
+	{
+		const FVector Dest(WorldLoc.X, WorldLoc.Y, 96.0f);
+		if (AHGVehicleBase* V = Cast<AHGVehicleBase>(P))
+		{
+			V->ResetPhysicsUprightZeroVelocity(FVector(WorldLoc.X, WorldLoc.Y, 6.0f), P->GetActorRotation().Yaw);
+			V->SetPlayerControls(0.0f, 0.0f, false);
+		}
+		else
+		{
+			P->SetActorLocationAndRotation(Dest, P->GetActorRotation(), false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		if (AHGCityLoader* Loader = Cast<AHGCityLoader>(UGameplayStatics::GetActorOfClass(World, AHGCityLoader::StaticClass())))
+		{
+			Loader->ForceStreamAroundLocation(Dest);
+		}
+		if (bWorldMapOpen) ToggleWorldMap();
+		ShowToastBanner(FString::Printf(TEXT("Fast Traveled to %s!"), *LandmarkName));
+		return true;
+	}
+	return false;
+}
+
+void AHGPlayerController::OnToggleWorldMap() { ToggleWorldMap(); }
+void AHGPlayerController::OnMapZoomIn() { if (bWorldMapOpen) WorldMapZoom = FMath::Clamp(WorldMapZoom * 1.25f, 0.15f, 6.0f); }
+void AHGPlayerController::OnMapZoomOut() { if (bWorldMapOpen) WorldMapZoom = FMath::Clamp(WorldMapZoom / 1.25f, 0.15f, 6.0f); }
+
+void AHGPlayerController::OnMapClick()
+{
+	if (!bWorldMapOpen || !GetWorld()) return;
+	float MX = 0.0f, MY = 0.0f;
+	if (!GetMousePosition(MX, MY)) return;
+	int32 VW = 1280, VH = 720;
+	GetViewportSize(VW, VH);
+	const float MapW = FMath::Max(400.0f, VW - 120.0f);
+	const float MapH = FMath::Max(300.0f, VH - 160.0f);
+	const float MapX = (VW - MapW) * 0.5f;
+	const float MapY = (VH - MapH) * 0.5f;
+	if (MX < MapX || MX > MapX + MapW || MY < MapY || MY > MapY + MapH) return;
+
+	// Inverse of DrawFullWorldMap projection (ScaleCmPerPx = 650 / WorldMapZoom)
+	const float CmPerPx = 650.0f / FMath::Max(WorldMapZoom, 0.15f);
+	const float DX = (MX - (MapX + MapW * 0.5f)) * CmPerPx;
+	const float DY = (MY - (MapY + MapH * 0.5f)) * CmPerPx;
+	const FVector ClickedWorld(WorldMapCenterCm.X + DX, WorldMapCenterCm.Y + DY, 0.0f);
+
+	// Snap to landmark if click is within 45 px of one
+	FString PinLabel = TEXT("GPS Waypoint");
+	FVector PinLoc = ClickedWorld;
+	if (UHGCityDataSubsystem* City = GetWorld()->GetSubsystem<UHGCityDataSubsystem>())
+	{
+		float BestDistSq = (45.0f * CmPerPx) * (45.0f * CmPerPx);
+		for (const FHGLandmark& Lm : City->GetLandmarks())
+		{
+			const float D2 = FVector::DistSquared2D(Lm.Location, ClickedWorld);
+			if (D2 < BestDistSq)
+			{
+				BestDistSq = D2;
+				PinLoc = Lm.Location;
+				PinLabel = Lm.Name;
+			}
+		}
+	}
+	SetCustomGpsTarget(PinLoc, PinLabel);
+	ShowToastBanner(FString::Printf(TEXT("GPS set to: %s  (press [Enter] to Fast Travel if landmark)"), *PinLabel));
+}
+
+void AHGPlayerController::OnMapFastTravel()
+{
+	if (!bWorldMapOpen || !bHasCustomGpsTarget || !GetWorld()) return;
+	if (UHGCityDataSubsystem* City = GetWorld()->GetSubsystem<UHGCityDataSubsystem>())
+	{
+		for (const FHGLandmark& Lm : City->GetLandmarks())
+		{
+			if (FVector::DistSquared2D(Lm.Location, CustomGpsTargetLoc) < 12000.0f * 12000.0f)
+			{
+				TryFastTravelToLandmark(Lm.Name, Lm.Location);
+				return;
+			}
+		}
+	}
+	ShowToastBanner(TEXT("Click near a named landmark first to Fast Travel."));
+}
+
+void AHGPlayerController::StartNPCDialogue(const FString& NpcId, const FString& NpcName, const FString& NpcRole)
+{
+	ActiveNpcId = NpcId;
+	ActiveNpcName = NpcName;
+	ActiveNpcRole = NpcRole;
+	bDialogueChoicesActive = true;
+	ChooseNPCDialogueOption(0); // Immediate contextual greeting
+}
+
+void AHGPlayerController::ChooseNPCDialogueOption(int32 ChoiceIdx)
+{
+	if (!bDialogueChoicesActive && ActiveNpcId.IsEmpty()) return;
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	FString District = TEXT("Hazaribagh");
+	if (UHGCityDataSubsystem* City = World->GetSubsystem<UHGCityDataSubsystem>())
+	{
+		if (APawn* P = GetPawn()) District = City->GetNearestDistrictName(P->GetActorLocation());
+	}
+	int32 Stars = 0;
+	if (UHGWantedDirectorSubsystem* Wanted = World->GetSubsystem<UHGWantedDirectorSubsystem>()) Stars = Wanted->GetWantedStars();
+	int32 Hour = 10;
+	FString WeatherName = TEXT("Clear");
+	if (UHGEnvironmentSubsystem* Env = World->GetSubsystem<UHGEnvironmentSubsystem>())
+	{
+		Hour = FMath::FloorToInt(Env->GetTimeOfDay());
+		WeatherName = (Env->GetWeather() == EHGWeatherType::Rain) ? TEXT("Rain") : (Env->GetWeather() == EHGWeatherType::Fog ? TEXT("Fog") : TEXT("Clear"));
+	}
+	bool bMissionActive = false;
+	if (UHGStorySubsystem* Story = World->GetSubsystem<UHGStorySubsystem>()) bMissionActive = Story->IsMissionActive();
+
+	const EHGDialogueChoice Choice = static_cast<EHGDialogueChoice>(FMath::Clamp(ChoiceIdx, 0, 3));
+	if (UHGOllamaDialogueSubsystem* Dlg = GetGameInstance()->GetSubsystem<UHGOllamaDialogueSubsystem>())
+	{
+		FString SuggestedLandmark;
+		Dlg->RequestNPCDialogueChoice(ActiveNpcId, ActiveNpcName, ActiveNpcRole, Choice, District, Stars, Hour, WeatherName, bMissionActive, SuggestedLandmark);
+		if (!SuggestedLandmark.IsEmpty())
+		{
+			if (UHGCityDataSubsystem* City = World->GetSubsystem<UHGCityDataSubsystem>())
+			{
+				bool bFound = false;
+				const FVector Loc = City->GetLandmarkLocation(SuggestedLandmark, bFound);
+				if (bFound)
+				{
+					SetCustomGpsTarget(Loc, SuggestedLandmark);
+					ShowToastBanner(FString::Printf(TEXT("GPS pinned by %s: %s"), *ActiveNpcName, *SuggestedLandmark));
+				}
+			}
+		}
+	}
+}
+
+void AHGPlayerController::OnDialogueChoice1() { if (bIsInGameplay && GetWorld() && GetWorld()->GetTimeSeconds() <= DialogueExpireWorldTime) ChooseNPCDialogueOption(0); }
+void AHGPlayerController::OnDialogueChoice2() { if (bIsInGameplay && GetWorld() && GetWorld()->GetTimeSeconds() <= DialogueExpireWorldTime) ChooseNPCDialogueOption(1); }
+void AHGPlayerController::OnDialogueChoice3() { if (bIsInGameplay && GetWorld() && GetWorld()->GetTimeSeconds() <= DialogueExpireWorldTime) ChooseNPCDialogueOption(2); }
+void AHGPlayerController::OnDialogueChoice4() { if (bIsInGameplay && GetWorld() && GetWorld()->GetTimeSeconds() <= DialogueExpireWorldTime) ChooseNPCDialogueOption(3); }
 
 void AHGPlayerController::OnDemoPanelToggle()
 {
@@ -977,6 +1228,34 @@ void AHGPlayerController::OnDemoPanelToggle()
 void AHGPlayerController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	if (bWorldMapOpen)
+	{
+		// Pan world map with right-mouse drag or WASD / Arrow keys.
+		const float PanCmPerSec = (18000.0f / FMath::Max(WorldMapZoom, 0.15f));
+		if (IsInputKeyDown(EKeys::W) || IsInputKeyDown(EKeys::Up))    WorldMapCenterCm.Y -= PanCmPerSec * DeltaTime;
+		if (IsInputKeyDown(EKeys::S) || IsInputKeyDown(EKeys::Down))  WorldMapCenterCm.Y += PanCmPerSec * DeltaTime;
+		if (IsInputKeyDown(EKeys::A) || IsInputKeyDown(EKeys::Left))  WorldMapCenterCm.X -= PanCmPerSec * DeltaTime;
+		if (IsInputKeyDown(EKeys::D) || IsInputKeyDown(EKeys::Right)) WorldMapCenterCm.X += PanCmPerSec * DeltaTime;
+
+		float MX = 0.0f, MY = 0.0f;
+		if (IsInputKeyDown(EKeys::RightMouseButton) && GetMousePosition(MX, MY))
+		{
+			if (bMapDragging)
+			{
+				const float CmPerPx = 650.0f / FMath::Max(WorldMapZoom, 0.15f);
+				WorldMapCenterCm.X -= (MX - LastMapMousePos.X) * CmPerPx;
+				WorldMapCenterCm.Y -= (MY - LastMapMousePos.Y) * CmPerPx;
+			}
+			bMapDragging = true;
+			LastMapMousePos = FVector2D(MX, MY);
+		}
+		else
+		{
+			bMapDragging = false;
+		}
+		WorldMapCenterCm.X = FMath::Clamp(WorldMapCenterCm.X, -2500000.0, 2500000.0);
+		WorldMapCenterCm.Y = FMath::Clamp(WorldMapCenterCm.Y, -2500000.0, 2500000.0);
+	}
 	if (bRunStep1DriveTest)
 	{
 		TickStep1DriveTest(DeltaTime);

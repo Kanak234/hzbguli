@@ -314,6 +314,8 @@ TSharedRef<SWidget> UHGSettingsWidget::RebuildWidget()
 	Box->AddChildToVerticalBox(SummaryText);
 
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("CYCLE GRAPHICS PRESET (LOW / MED / HIGH / EPIC)"))->OnClicked.AddDynamic(this, &UHGSettingsWidget::OnCycleGraphics);
+	HGUIStyle::MakeStyledButton(this, Box, TEXT("CYCLE RENDER SCALE (65% / 75% / 85% / 100%)"))->OnClicked.AddDynamic(this, &UHGSettingsWidget::OnCycleRenderScale);
+	HGUIStyle::MakeStyledButton(this, Box, TEXT("CYCLE FPS LIMIT (30 / 60 / 120 / UNCAPPED)"))->OnClicked.AddDynamic(this, &UHGSettingsWidget::OnCycleFpsLimit);
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("TOGGLE VSYNC"))->OnClicked.AddDynamic(this, &UHGSettingsWidget::OnToggleVSync);
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("CYCLE MASTER & RADIO VOLUME"))->OnClicked.AddDynamic(this, &UHGSettingsWidget::OnCycleVolume);
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("CYCLE MOUSE SENSITIVITY"))->OnClicked.AddDynamic(this, &UHGSettingsWidget::OnCycleSens);
@@ -332,9 +334,12 @@ void UHGSettingsWidget::LoadFromGameInstance(bool bFromPause)
 		const int32 Q = FMath::Clamp(GI->UserSettings.GraphicsPreset, 0, 3);
 		if (SummaryText)
 		{
+			const FString FpsStr = (GI->UserSettings.FrameRateLimit > 0)
+				? FString::Printf(TEXT("%d"), GI->UserSettings.FrameRateLimit) : TEXT("Uncapped");
 			SummaryText->SetText(FText::FromString(FString::Printf(
-				TEXT("Graphics: %s | VSync: %s | Volume: %.0f%% | Mouse Sens: %.1fx | Invert Y: %s"),
-				Names[Q], GI->UserSettings.bVSync ? TEXT("ON") : TEXT("OFF"),
+				TEXT("Graphics: %s | Scale: %.0f%% | FPS Cap: %s | VSync: %s | Vol: %.0f%% | Sens: %.1fx | InvY: %s"),
+				Names[Q], GI->UserSettings.RenderScalePercent, *FpsStr,
+				GI->UserSettings.bVSync ? TEXT("ON") : TEXT("OFF"),
 				GI->UserSettings.MasterVolume * 100.0f,
 				GI->UserSettings.MouseSensitivity,
 				GI->UserSettings.bInvertY ? TEXT("YES") : TEXT("NO"))));
@@ -348,6 +353,33 @@ void UHGSettingsWidget::OnCycleGraphics()
 	{
 		FHGUserSettingsData S = GI->UserSettings;
 		S.GraphicsPreset = (S.GraphicsPreset + 1) % 4;
+		S.RenderScalePercent = (S.GraphicsPreset == 0) ? 65.0f : (S.GraphicsPreset == 1 ? 80.0f : 100.0f);
+		GI->ApplyAndSaveSettings(S);
+		LoadFromGameInstance(bOpenedFromPause);
+	}
+}
+void UHGSettingsWidget::OnCycleRenderScale()
+{
+	if (auto* GI = Cast<UHGGameInstance>(GetGameInstance()))
+	{
+		FHGUserSettingsData S = GI->UserSettings;
+		if (S.RenderScalePercent < 70.0f) S.RenderScalePercent = 75.0f;
+		else if (S.RenderScalePercent < 80.0f) S.RenderScalePercent = 85.0f;
+		else if (S.RenderScalePercent < 95.0f) S.RenderScalePercent = 100.0f;
+		else S.RenderScalePercent = 65.0f;
+		GI->ApplyAndSaveSettings(S);
+		LoadFromGameInstance(bOpenedFromPause);
+	}
+}
+void UHGSettingsWidget::OnCycleFpsLimit()
+{
+	if (auto* GI = Cast<UHGGameInstance>(GetGameInstance()))
+	{
+		FHGUserSettingsData S = GI->UserSettings;
+		if (S.FrameRateLimit == 30) S.FrameRateLimit = 60;
+		else if (S.FrameRateLimit == 60) S.FrameRateLimit = 120;
+		else if (S.FrameRateLimit == 120) S.FrameRateLimit = 0;
+		else S.FrameRateLimit = 30;
 		GI->ApplyAndSaveSettings(S);
 		LoadFromGameInstance(bOpenedFromPause);
 	}
@@ -543,6 +575,7 @@ TSharedRef<SWidget> UHGDemoPanelWidget::RebuildWidget()
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("START AUTO-TAXI JOB"))->OnClicked.AddDynamic(this, &UHGDemoPanelWidget::OnJobAutoTaxi);
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("START BARA BAZAR DELIVERY"))->OnClicked.AddDynamic(this, &UHGDemoPanelWidget::OnJobDelivery);
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("START HAZARIBAGH STREET RACE"))->OnClicked.AddDynamic(this, &UHGDemoPanelWidget::OnJobRace);
+	HGUIStyle::MakeStyledButton(this, Box, TEXT("TOGGLE OPTIONAL OLLAMA (DEMO ONLY, OFF DEFAULT)"))->OnClicked.AddDynamic(this, &UHGDemoPanelWidget::OnToggleOllama);
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("RE-PROBE OLLAMA (localhost:11434)"))->OnClicked.AddDynamic(this, &UHGDemoPanelWidget::OnProbeOllama);
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("CLOSE [F8]"), FLinearColor(0.35f, 0.14f, 0.18f, 1.0f))->OnClicked.AddDynamic(this, &UHGDemoPanelWidget::OnClosePanel);
 
@@ -582,4 +615,5 @@ void UHGDemoPanelWidget::OnJobAutoTaxi() { if (auto* A = GetWorld()->GetSubsyste
 void UHGDemoPanelWidget::OnJobDelivery() { if (auto* A = GetWorld()->GetSubsystem<UHGFreeRoamActivitySubsystem>()) A->StartDeliveryJob(); }
 void UHGDemoPanelWidget::OnJobRace()     { if (auto* A = GetWorld()->GetSubsystem<UHGFreeRoamActivitySubsystem>()) A->StartStreetRace(); }
 void UHGDemoPanelWidget::OnProbeOllama() { if (auto* O = GetGameInstance()->GetSubsystem<UHGOllamaDialogueSubsystem>()) O->ProbeOllamaAsync(); RefreshDemoState(); }
+void UHGDemoPanelWidget::OnToggleOllama() { if (auto* O = GetGameInstance()->GetSubsystem<UHGOllamaDialogueSubsystem>()) O->SetOllamaEnabled(!O->IsOllamaEnabled()); RefreshDemoState(); }
 void UHGDemoPanelWidget::OnClosePanel()  { if (auto* PC = Cast<AHGPlayerController>(GetOwningPlayer())) PC->ToggleDemoPanel(); }

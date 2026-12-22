@@ -132,6 +132,11 @@ public:
 
 	// Direct low-level Chaos input hook (used by parked/reset states and automation checks).
 	void SetDriveInputs(float Throttle, float Steering, float Brake, bool bHandbrake);
+	// v1.2 Step 2: AI traffic & police move via smooth kinematic lane-following (zero spins/flips).
+	// Full Chaos physics is re-enabled automatically the moment a player enters via TryEnterVehicle().
+	void SetKinematicAIMode(bool bEnable);
+	bool IsInKinematicAIMode() const { return bKinematicAIMode; }
+	void SetKinematicSpeedKmh(float InSpeedKmh) { KinematicSpeedKmh = InSpeedKmh; }
 	void SoundHorn();
 	void SetSirenActive(bool bActive);
 
@@ -266,4 +271,6 @@ protected:
 	bool bDesiredHandbrake = false;  // Space key
 	float ReverseHoldTimer = 0.0f;   // brief stop-hold dwell before engaging reverse gear
 	bool bPlayerDriveActive = false; // true while player or driving test owns controls
+	bool bKinematicAIMode = false;   // true while traffic/police lane follower drives this vehicle
+	float KinematicSpeedKmh = 0.0f;  // current speed reported by kinematic follower
 };

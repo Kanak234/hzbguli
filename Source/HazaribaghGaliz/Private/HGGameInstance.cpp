@@ -12,6 +12,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Engine/Texture2D.h"
+#include "HAL/PlatformMemory.h"
+#include "HAL/IConsoleManager.h"
 #include "TextureResource.h"
 
 void UHGGameInstance::Init()
@@ -23,21 +25,62 @@ void UHGGameInstance::Init()
 	KPLogoTexture = LoadPNGFromDataDir(TEXT("T_KP_LogoMark.png"));
 	SplashTexture = LoadPNGFromDataDir(TEXT("T_Splash_Hazaribagh.png"));
 
-	// Load persisted settings from slot 99 if present
+	// Load persisted settings from slot 99 if present; otherwise auto-detect preset for this PC!
 	if (UGameplayStatics::DoesSaveGameExist(TEXT("HG_Settings"), 0))
 	{
 		if (UHGSaveGame* SettingsSave = Cast<UHGSaveGame>(UGameplayStatics::LoadGameFromSlot(TEXT("HG_Settings"), 0)))
 		{
 			UserSettings = SettingsSave->Settings;
-			// v1.1 migration: saves from v1.0 had VSync off (tearing = perceived flicker). Turn it on once.
 			if (UserSettings.SettingsVersion < 2)
 			{
 				UserSettings.bVSync = true;
 				UserSettings.SettingsVersion = 2;
 			}
+			if (UserSettings.SettingsVersion < 3)
+			{
+				// v1.2 migration: Ollama OFF by default; clamp render scale cleanly.
+				UserSettings.bEnableOllama = false;
+				if (UserSettings.RenderScalePercent < 55.0f || UserSettings.RenderScalePercent > 100.0f)
+				{
+					UserSettings.RenderScalePercent = (UserSettings.GraphicsPreset == 0) ? 65.0f : (UserSettings.GraphicsPreset == 1 ? 80.0f : 100.0f);
+				}
+				UserSettings.SettingsVersion = 3;
+			}
 		}
 	}
-	UserSettings.SettingsVersion = 2;
+	else
+	{
+		// First launch auto-detect based on physical RAM & GPU adapter.
+		const FPlatformMemoryStats Mem = FPlatformMemory::GetStats();
+		const float RamGB = static_cast<float>(Mem.TotalPhysical) / (1024.0f * 1024.0f * 1024.0f);
+		const FString GpuName = FPlatformMisc::GetPrimaryGPUBrand();
+		const bool bIntegrated = GpuName.Contains(TEXT("Intel")) || GpuName.Contains(TEXT("UHD")) ||
+			GpuName.Contains(TEXT("Iris")) || GpuName.Contains(TEXT("Radeon(TM) Graphics")) || RamGB < 10.0f;
+		if (bIntegrated)
+		{
+			UserSettings.GraphicsPreset = 0;
+			UserSettings.RenderScalePercent = 65.0f;
+			UserSettings.FrameRateLimit = 30;
+		}
+		else if (RamGB < 15.0f)
+		{
+			UserSettings.GraphicsPreset = 1;
+			UserSettings.RenderScalePercent = 80.0f;
+			UserSettings.FrameRateLimit = 60;
+		}
+		else
+		{
+			UserSettings.GraphicsPreset = 2;
+			UserSettings.RenderScalePercent = 100.0f;
+			UserSettings.FrameRateLimit = 60;
+		}
+		UserSettings.bEnableOllama = false;
+		UserSettings.bVSync = true;
+		UserSettings.SettingsVersion = 3;
+		UE_LOG(LogHG, Log, TEXT("First-launch auto-detect: RAM=%.1fGB GPU=%s -> Preset=%d Scale=%.0f%% FPS=%d"),
+			RamGB, *GpuName, UserSettings.GraphicsPreset, UserSettings.RenderScalePercent, UserSettings.FrameRateLimit);
+	}
+	UserSettings.SettingsVersion = 3;
 	ApplyAndSaveSettings(UserSettings);
 }
 
@@ -151,18 +194,40 @@ FString UHGGameInstance::GetSaveSlotSummary(int32 SlotIndex) const
 void UHGGameInstance::ApplyAndSaveSettings(const FHGUserSettingsData& NewSettings)
 {
 	UserSettings = NewSettings;
+	UserSettings.GraphicsPreset = FMath::Clamp(UserSettings.GraphicsPreset, 0, 3);
+	UserSettings.RenderScalePercent = FMath::Clamp(UserSettings.RenderScalePercent, 60.0f, 100.0f);
 
 	if (UGameUserSettings* GUS = GEngine ? GEngine->GetGameUserSettings() : nullptr)
 	{
-		const int32 Q = FMath::Clamp(UserSettings.GraphicsPreset, 0, 3);
+		const int32 Q = UserSettings.GraphicsPreset;
 		GUS->SetOverallScalabilityLevel(Q);
-		if (GUS->ScalabilityQuality.ResolutionQuality < 50.0f)
-		{
-			GUS->ScalabilityQuality.ResolutionQuality = 100.0f;
-		}
+		// v1.2 FIX: Respect user/preset RenderScale (60..100%) instead of forcing 100% when <50%.
+		GUS->ScalabilityQuality.ResolutionQuality = UserSettings.RenderScalePercent;
 		GUS->SetVSyncEnabled(UserSettings.bVSync);
-		GUS->SetFrameRateLimit(60.0f);
+		GUS->SetFrameRateLimit(static_cast<float>(UserSettings.FrameRateLimit));
 		GUS->ApplySettings(false);
+
+		// Explicitly toggle Lumen, VSM, Volumetric Fog, and ScreenPercentage for real Low-end wins.
+		if (IConsoleVariable* CVarSP = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")))
+		{
+			CVarSP->Set(UserSettings.RenderScalePercent, ECVF_SetByGameSetting);
+		}
+		if (IConsoleVariable* CVarGI = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DynamicGlobalIlluminationMethod")))
+		{
+			CVarGI->Set(Q >= 2 ? 1 : 0, ECVF_SetByGameSetting);
+		}
+		if (IConsoleVariable* CVarRefl = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ReflectionMethod")))
+		{
+			CVarRefl->Set(Q >= 2 ? 1 : (Q == 1 ? 2 : 0), ECVF_SetByGameSetting);
+		}
+		if (IConsoleVariable* CVarVSM = IConsoleManager::Get().FindConsoleVariable(TEXT("r.Shadow.Virtual.Enable")))
+		{
+			CVarVSM->Set(Q >= 2 ? 1 : 0, ECVF_SetByGameSetting);
+		}
+		if (IConsoleVariable* CVarVFog = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VolumetricFog")))
+		{
+			CVarVFog->Set(Q >= 2 ? 1 : 0, ECVF_SetByGameSetting);
+		}
 	}
 
 	if (UHGSaveGame* SettingsSave = Cast<UHGSaveGame>(UGameplayStatics::CreateSaveGameObject(UHGSaveGame::StaticClass())))
