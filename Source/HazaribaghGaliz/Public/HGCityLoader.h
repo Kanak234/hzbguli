@@ -9,6 +9,7 @@
 
 class UBoxComponent;
 class UHierarchicalInstancedStaticMeshComponent;
+class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UPointLightComponent;
 class UDirectionalLightComponent;
@@ -131,6 +132,13 @@ protected:
 	void ProcessStreamingQueue(int32 MaxSectorsThisFrame);
 	void AddNeonDetailsForSector(FHGVoxelRegionSlot& Slot, const FIntPoint& RegionCoord);
 	TArray<FIntPoint> PendingSectorQueue;
+
+	// v1.2.1 flying traffic above the rooftops: scenery only (instanced boxes, no physics, no collision).
+	// FLOW: Tick() -> UpdateSkyTraffic() moves 28 cars on straight sky lanes that wrap around the camera.
+	void UpdateSkyTraffic(float DeltaTime, const FVector& FocusLoc);
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> SkyCarParts; // body, underglow, tail light, head light
+	float SkyTrafficTime = 0.0f;
 	float LampUpdateAccumSec = 0.0f;
 	bool bMacroBuildingsBuilt = false;
 

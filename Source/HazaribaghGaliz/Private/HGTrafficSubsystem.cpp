@@ -456,66 +456,104 @@ void UHGTrafficSubsystem::StepTrafficAgent(FHGTrafficAgent& Agent, float DeltaTi
 	const FVector VehLoc = Veh->GetActorLocation();
 
 	// ---- 1) What is in the way? Checked along OUR OWN lane line, so cars in the opposite lane don't count.
-	bool bBlocked = false;
-	bool bBlockerIsAI = false;
-	bool bBlockedByPlayer = false;
+	// WHY these rules (v1.2.1, "gaadi jahan ka tahan ruk gaya"): every car used to wait for anything near its
+	// lane, so two crossing cars waited for each other forever and one parked car blocked a whole street.
+	// In a 35-car simulation cars moved only 30% of the time with the old rule and ~100% with these:
+	//   same direction  -> follow with a gap
+	//   crossing/oncoming -> only ONE of the two yields (fixed order), so they can't wait for each other
+	//   parked / player standing still -> drive around it
 	static const float AheadCm[] = { 220.0f, 420.0f, 640.0f, 860.0f, 1080.0f };
-	FVector Ahead[UE_ARRAY_COUNT(AheadCm)];
-	for (int32 k = 0; k < UE_ARRAY_COUNT(AheadCm); ++k) Ahead[k] = SampleRoute(Agent, Agent.RouteS + HalfWB + AheadCm[k]);
+	constexpr int32 NumAhead = UE_ARRAY_COUNT(AheadCm);
+	const FVector MyFwd = Veh->GetActorForwardVector().GetSafeNormal2D();
+	const FVector MyRight(-MyFwd.Y, MyFwd.X, 0.0f);
+	FVector Ahead[NumAhead];
+	for (int32 k = 0; k < NumAhead; ++k) Ahead[k] = SampleRoute(Agent, Agent.RouteS + HalfWB + AheadCm[k]);
 
-	auto TouchesLane = [&](const FVector& P, float Radius)
+	// Index of the nearest look-ahead point that P touches, or NumAhead if none. Shift = our sideways offset.
+	auto FirstTouch = [&](const FVector& P, float Radius, float Shift) -> int32
 	{
-		for (const FVector& A : Ahead)
+		for (int32 k = 0; k < NumAhead; ++k)
 		{
-			if (FVector::DistSquared2D(A, P) < Radius * Radius) return true;
+			if (FVector::DistSquared2D(Ahead[k] + MyRight * Shift, P) < Radius * Radius) return k;
 		}
-		return false;
+		return NumAhead;
 	};
 
-	if (FVector::DistSquared2D(PlayerLoc, VehLoc) < 2000.0f * 2000.0f && TouchesLane(PlayerLoc, 190.0f))
-	{
-		bBlocked = true;
-		bBlockedByPlayer = true;
-		if (FMath::Rand() % 90 == 0) Veh->SoundHorn();
-	}
+	bool bStop = false;
+	bool bPassNeeded = false;
 	Agent.IgnoreBlockSec = FMath::Max(0.0f, Agent.IgnoreBlockSec - Dt);
-	if (!bBlocked && Agent.IgnoreBlockSec <= 0.0f)
+
+	// Player on foot: stop and honk; after 4 s drive around him
+	const APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
+	const bool bPlayerOnFoot = PlayerPawn && !PlayerPawn->IsA(AHGVehicleBase::StaticClass());
+	if (bPlayerOnFoot && FVector::DistSquared2D(PlayerLoc, VehLoc) < 2000.0f * 2000.0f)
 	{
-		for (AActor* VA : FrameVehicleCache)
+		if (Agent.PassSec > 0.0f || Agent.BlockedSec > 4.0f)
 		{
-			if (!IsValid(VA) || VA == Veh) continue;
-			const FVector OLoc = VA->GetActorLocation();
-			if (FVector::DistSquared2D(OLoc, VehLoc) > 2200.0f * 2200.0f) continue;
-			const AHGVehicleBase* Other = Cast<AHGVehicleBase>(VA);
-			bool bTouch = TouchesLane(OLoc, 205.0f);
-			if (!bTouch && Other && Other->GetVehicleKind() == EHGVehicleKind::Bus)
-			{
-				const FVector F = Other->GetActorForwardVector() * 280.0f; // a bus is 8 m long
-				bTouch = TouchesLane(OLoc + F, 205.0f) || TouchesLane(OLoc - F, 205.0f);
-			}
-			if (bTouch)
-			{
-				bBlocked = true;
-				bBlockerIsAI = Other && !Other->HasPlayerDriver() && (Other->bIsTrafficAI || Other->bIsPoliceAI);
-				break;
-			}
+			if (FirstTouch(PlayerLoc, 190.0f, 0.0f) < NumAhead) bPassNeeded = true;
+			if (FirstTouch(PlayerLoc, 130.0f, Agent.SideOffsetCm) == 0) bStop = true; // never run him over
+		}
+		else if (FirstTouch(PlayerLoc, 190.0f, Agent.SideOffsetCm) <= 3)
+		{
+			bStop = true;
+			if (FMath::Rand() % 90 == 0) Veh->SoundHorn();
 		}
 	}
 
-	// ---- 2) Jam breaker: two AI cars waiting for each other must not block a street forever
-	Agent.BlockedSec = bBlocked ? Agent.BlockedSec + Dt : 0.0f;
-	if (Agent.BlockedSec > 8.0f && !bBlockedByPlayer)
+	for (AActor* VA : FrameVehicleCache)
 	{
-		if (!Agent.bIsFixedRouteBus && !Veh->WasRecentlyRendered(1.0f))
+		if (!IsValid(VA) || VA == Veh) continue;
+		const AHGVehicleBase* Other = Cast<AHGVehicleBase>(VA);
+		if (!Other) continue;
+		const FVector OLoc = Other->GetActorLocation();
+		if (FVector::DistSquared2D(OLoc, VehLoc) > 2200.0f * 2200.0f) continue;
+		const FVector OFwd = Other->GetActorForwardVector().GetSafeNormal2D();
+
+		// A bus is 8 m long, so test its two ends as well
+		auto TouchVehicle = [&](float Radius, float Shift) -> int32
 		{
-			Veh->Destroy(); // nobody is looking: recycle it, the pool spawns a new one elsewhere
-			return;
-		}
-		if (bBlockerIsAI)
+			int32 T = FirstTouch(OLoc, Radius, Shift);
+			if (Other->GetVehicleKind() == EHGVehicleKind::Bus)
+			{
+				T = FMath::Min(T, FirstTouch(OLoc + OFwd * 280.0f, Radius, Shift));
+				T = FMath::Min(T, FirstTouch(OLoc - OFwd * 280.0f, Radius, Shift));
+			}
+			return T;
+		};
+
+		const bool bStandingStill = Other->GetSpeedKmh() < 2.0f;
+		const bool bParked = !Other->HasPlayerDriver() && ((!Other->bIsTrafficAI && !Other->bIsPoliceAI) || (Other->bIsPoliceAI && bStandingStill));
+		const bool bPlayerWaiting = Other->HasPlayerDriver() && bStandingStill && (Agent.BlockedSec > 3.0f || Agent.PassSec > 0.0f);
+		if (bParked || bPlayerWaiting)
 		{
-			Agent.IgnoreBlockSec = 2.5f;
-			Agent.BlockedSec = 0.0f;
+			if (TouchVehicle(205.0f, 0.0f) < NumAhead) bPassNeeded = true;
+			continue;
 		}
+
+		const int32 Touch = TouchVehicle(190.0f, Agent.SideOffsetCm);
+		if (Touch >= NumAhead) continue;
+		if (Other->HasPlayerDriver())
+		{
+			if (Touch <= 3) bStop = true; // always give way to the player's moving car
+		}
+		else if (FVector::DotProduct(MyFwd, OFwd) > 0.5f)
+		{
+			if (Touch <= 2) bStop = true; // follow the car in front
+		}
+		else if (Touch <= 3 && Agent.IgnoreBlockSec <= 0.0f && Other->GetUniqueID() < Veh->GetUniqueID())
+		{
+			bStop = true; // crossing or oncoming: exactly one of the two yields
+		}
+	}
+
+	// ---- 2) Passing and jam breaker
+	Agent.PassSec = bPassNeeded ? 1.2f : FMath::Max(0.0f, Agent.PassSec - Dt);
+	Agent.BlockedSec = bStop ? Agent.BlockedSec + Dt : 0.0f;
+	if (Agent.BlockedSec > 4.0f && Agent.IgnoreBlockSec <= 0.0f) Agent.IgnoreBlockSec = 2.0f;
+	if (Agent.BlockedSec > 15.0f && !Agent.bIsFixedRouteBus && !Veh->WasRecentlyRendered(1.0f))
+	{
+		Veh->Destroy(); // still stuck and nobody is looking: recycle, the pool spawns a new car elsewhere
+		return;
 	}
 
 	// ---- 3) Speed: slow down for the sharpest bend within the next 10 m
@@ -535,8 +573,9 @@ void UHGTrafficSubsystem::StepTrafficAgent(FHGTrafficAgent& Agent, float DeltaTi
 	if (Bend > 20.0f) TargetKmh = FMath::Min(TargetKmh, 22.0f);
 	if (Bend > 45.0f) TargetKmh = FMath::Min(TargetKmh, 14.0f);
 	if (Bend > 100.0f) TargetKmh = FMath::Min(TargetKmh, 8.0f);
+	if (Agent.PassSec > 0.0f) TargetKmh = FMath::Min(TargetKmh, 15.0f);
 	if (Agent.IgnoreBlockSec > 0.0f) TargetKmh = FMath::Min(TargetKmh, 9.0f);
-	if (bBlocked) TargetKmh = 0.0f;
+	if (bStop) TargetKmh = 0.0f;
 	Agent.CurSpeedKmh = FMath::FInterpConstantTo(Agent.CurSpeedKmh, TargetKmh, Dt, (TargetKmh > Agent.CurSpeedKmh) ? 18.0f : 55.0f);
 
 	// ---- 4) Move along the line; never run past its end
@@ -549,9 +588,13 @@ void UHGTrafficSubsystem::StepTrafficAgent(FHGTrafficAgent& Agent, float DeltaTi
 	// ---- 5) Place both axles on the line -> position and heading follow, no steering loop that can orbit
 	const FVector Rear = SampleRoute(Agent, Agent.RouteS - HalfWB);
 	const FVector Front = SampleRoute(Agent, Agent.RouteS + HalfWB);
-	const FVector NewLoc((Rear.X + Front.X) * 0.5f, (Rear.Y + Front.Y) * 0.5f, 2.0f);
 	const float PrevYaw = Veh->GetActorRotation().Yaw;
 	const FVector Axle = Front - Rear;
+	// Sideways shift while passing something parked in the lane (150 cm/s, only while rolling)
+	Agent.SideOffsetCm = FMath::FInterpConstantTo(Agent.SideOffsetCm, (Agent.PassSec > 0.0f) ? 270.0f : 0.0f, Dt, 150.0f);
+	const FVector AxleDir = Axle.GetSafeNormal2D();
+	const FVector Shift = FVector(-AxleDir.Y, AxleDir.X, 0.0f) * Agent.SideOffsetCm;
+	const FVector NewLoc((Rear.X + Front.X) * 0.5f + Shift.X, (Rear.Y + Front.Y) * 0.5f + Shift.Y, 2.0f);
 	const float WantYaw = (Axle.SizeSquared2D() > 25.0f) ? static_cast<float>(Axle.Rotation().Yaw) : PrevYaw;
 	const float NewYaw = FMath::FixedTurn(PrevYaw, WantYaw, 150.0f * Dt); // smooths tiny kinks only
 	Veh->SetActorLocationAndRotation(NewLoc, FRotator(0.0f, NewYaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);

@@ -18,3 +18,10 @@ Status when written: code reviewed, NOT yet compiled or play-tested. See the bui
 `Tools/sim/traffic_spin_sim.cpp`, a port of both followers on the real road graph, 400 cars x 10 minutes:
 old logic 400/400 cars circled at some point, new logic 0/400. It has no other cars, walls or physics,
 so the in-game test `HazaribaghGaliz.Traffic.TenMinute30CarFollower` must confirm it.
+
+## Added after the second playtest
+| # | Problem | Fix |
+|---|---|---|
+| 10 | Traffic stands still in the street | New rules: follow, one side yields, drive around parked cars. Simulation, 35 cars x 10 min at 4 places: moving 30% of the time before, ~100% after; longest wait 600 s before, 4 s after (`Tools/sim/traffic_jam_sim.cpp`) |
+| 11 | Dusk and night too dark, wanted a GTA-like mood | Pink/orange sunset haze, slightly brighter night |
+| 12 | Wanted flying cars | 28 scenery cars on sky lanes at 42-76 m. The player cannot fly one yet |

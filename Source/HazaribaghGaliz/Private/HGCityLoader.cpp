@@ -8,6 +8,8 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -135,12 +137,72 @@ void AHGCityLoader::Tick(float DeltaTime)
 
 	UpdateStreamingRegions(FocusLoc, ActiveRegionRadius);
 	ProcessStreamingQueue(1);
+	UpdateSkyTraffic(DeltaTime, FocusLoc);
 
 	LampUpdateAccumSec += DeltaTime;
 	if (LampUpdateAccumSec >= 0.2f)
 	{
 		LampUpdateAccumSec = 0.0f;
 		UpdateNightStreetlampLights(FocusLoc);
+	}
+}
+
+void AHGCityLoader::UpdateSkyTraffic(float DeltaTime, const FVector& FocusLoc)
+{
+	constexpr int32 NumCars = 28;
+	if (!VoxelCubeMesh || NeonMaterials.Num() < 3) return;
+
+	if (SkyCarParts.Num() == 0)
+	{
+		UMaterialInterface* BodyMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Voxel/Materials/MV_CharacterBlock.MV_CharacterBlock"));
+		UMaterialInterface* Mats[4] = { BodyMat, NeonMaterials[0], NeonMaterials[1], NeonMaterials[2] };
+		for (int32 Part = 0; Part < 4; ++Part)
+		{
+			UInstancedStaticMeshComponent* Comp = NewObject<UInstancedStaticMeshComponent>(this);
+			Comp->SetupAttachment(RootScene);
+			Comp->SetStaticMesh(VoxelCubeMesh);
+			if (Mats[Part]) Comp->SetMaterial(0, Mats[Part]);
+			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Comp->SetCastShadow(false);
+			for (int32 i = 0; i < NumCars; ++i) Comp->AddInstance(FTransform::Identity);
+			Comp->RegisterComponent();
+			SkyCarParts.Add(Comp);
+		}
+		if (BodyMat)
+		{
+			if (UMaterialInstanceDynamic* Dyn = SkyCarParts[0]->CreateAndSetMaterialInstanceDynamicFromMaterial(0, BodyMat))
+			{
+				Dyn->SetVectorParameterValue(TEXT("BlockTint"), FLinearColor(0.05f, 0.05f, 0.12f));
+			}
+		}
+	}
+
+	SkyTrafficTime += DeltaTime;
+	// Keeps a coordinate within half a range of the camera; the jump happens ~500 m away, out of notice
+	auto WrapNear = [](double Value, double Center, double Range)
+	{
+		return Value + FMath::RoundToDouble((Center - Value) / Range) * Range;
+	};
+
+	for (int32 i = 0; i < NumCars; ++i)
+	{
+		const uint32 H = HGVoxelCityHelper::Hash2D(i, 71, 2172);
+		const bool bAlongX = (i % 2) == 0;
+		const double Dir = ((i / 2) % 2 == 0) ? 1.0 : -1.0;
+		const double Speed = 1700.0 + (H % 900u);                                   // 61-94 km/h
+		const double Lane = ((i / 4) - 3) * 14000.0 + Dir * 700.0;                  // sky lanes 140 m apart
+		const double Along = (H % 110000u) + Dir * Speed * SkyTrafficTime;
+		const double Alt = 4200.0 + (i % 5) * 850.0 + 60.0 * FMath::Sin(SkyTrafficTime * 0.7 + i); // 42-76 m, gentle bob
+		const FVector Loc = bAlongX
+			? FVector(WrapNear(Along, FocusLoc.X, 110000.0), WrapNear(Lane, FocusLoc.Y, 98000.0), Alt)
+			: FVector(WrapNear(Lane, FocusLoc.X, 98000.0), WrapNear(Along, FocusLoc.Y, 110000.0), Alt);
+		const FVector Fwd = bAlongX ? FVector(Dir, 0.0, 0.0) : FVector(0.0, Dir, 0.0);
+		const FRotator Rot = Fwd.Rotation();
+		const bool bLast = (i == NumCars - 1);
+		SkyCarParts[0]->UpdateInstanceTransform(i, FTransform(Rot, Loc, FVector(4.4, 1.9, 0.9)), true, bLast, true);
+		SkyCarParts[1]->UpdateInstanceTransform(i, FTransform(Rot, Loc - FVector(0, 0, 55), FVector(3.6, 1.5, 0.14)), true, bLast, true);
+		SkyCarParts[2]->UpdateInstanceTransform(i, FTransform(Rot, Loc - Fwd * 225.0, FVector(0.14, 1.7, 0.25)), true, bLast, true);
+		SkyCarParts[3]->UpdateInstanceTransform(i, FTransform(Rot, Loc + Fwd * 225.0, FVector(0.14, 1.5, 0.20)), true, bLast, true);
 	}
 }
 
@@ -1121,7 +1183,7 @@ void AHGCityLoader::UpdateNightStreetlampLights(const FVector& FocusLoc)
 	// v1.2.1: soft shadowless fill so walls in shadow stay readable (they were pure black by day)
 	for (UDirectionalLightComponent* Fill : ShadowFillLights)
 	{
-		if (Fill) Fill->SetIntensity(FMath::Lerp(1800.0f, 240.0f, NightFactor));
+		if (Fill) Fill->SetIntensity(FMath::Lerp(1800.0f, 300.0f, NightFactor));
 	}
 
 	if (NightFactor <= 0.05f)

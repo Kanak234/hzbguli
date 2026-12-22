@@ -26,6 +26,8 @@ struct FHGTrafficAgent
 	TArray<int32> RecentNodes;   // last 24 nodes, so cars don't circle one small block or roundabout
 	TArray<int32> BusPlan;       // remaining A* nodes to the next bus stop (planned once per stop)
 	float BlockedSec = 0.0f;     // how long something has been in the way
+	float PassSec = 0.0f;        // > 0 while driving around something parked in our lane
+	float SideOffsetCm = 0.0f;   // current sideways shift to the right (0 = in lane, 270 = passing)
 	float IgnoreBlockSec = 0.0f; // jam breaker: creep on for a moment after a long AI-vs-AI block
 	// Real spin detector: net turn >= 360 deg while staying inside a 12 m circle
 	float AccumYaw = 0.0f;
