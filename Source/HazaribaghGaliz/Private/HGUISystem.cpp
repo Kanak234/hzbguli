@@ -547,8 +547,11 @@ TSharedRef<SWidget> UHGDemoPanelWidget::RebuildWidget()
 	PSlot->SetPosition(FVector2D(-420.0f, 155.0f));
 	PSlot->SetSize(FVector2D(396.0f, 560.0f));
 
+	// v1.2.1: scrollable, the lower buttons used to run off the bottom of the screen
+	UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
+	Panel->SetContent(Scroll);
 	UVerticalBox* Box = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	Panel->SetContent(Box);
+	Scroll->AddChild(Box);
 
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("SIMULATOR DEMO PANEL [F8]"), 18, FLinearColor(1.0f, 0.48f, 0.10f)));
 	LiveReadoutText = HGUIStyle::MakeText(this, TEXT(""), 12, FLinearColor(0.75f, 0.90f, 0.98f));

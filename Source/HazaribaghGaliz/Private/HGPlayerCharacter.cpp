@@ -47,6 +47,9 @@ AHGPlayerCharacter::AHGPlayerCharacter()
 	CameraBoom->bUsePawnControlRotation = true;
 	CameraBoom->bEnableCameraLag = true;
 	CameraBoom->CameraLagSpeed = 12.0f;
+	// v1.2.1: without a cap the camera slid across the whole city after fast travel, and the sector streamer
+	// (which follows the camera) unloaded the destination again -> "adhoora shehar" for several seconds.
+	CameraBoom->CameraLagMaxDistance = 250.0f;
 
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);

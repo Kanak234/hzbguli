@@ -11,6 +11,7 @@ class UBoxComponent;
 class UHierarchicalInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UPointLightComponent;
+class UDirectionalLightComponent;
 class UStaticMesh;
 
 /**
@@ -236,6 +237,10 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UHierarchicalInstancedStaticMeshComponent> NightStarHISM;
+
+	// v1.2.1: shadowless fill lights so the shadow side of buildings is never pure black
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UDirectionalLightComponent>> ShadowFillLights;
 
 	// Pooled warm amber streetlamp PointLights dynamically snapped to nearest active lamps at night
 	UPROPERTY(Transient)

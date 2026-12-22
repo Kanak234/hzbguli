@@ -1118,6 +1118,12 @@ void AHGCityLoader::UpdateNightStreetlampLights(const FVector& FocusLoc)
 	if (NightStarHISM) NightStarHISM->SetVisibility(bShowMoonAndStars);
 	if (SkyCloudHISM) SkyCloudHISM->SetVisibility(!bShowMoonAndStars);
 
+	// v1.2.1: soft shadowless fill so walls in shadow stay readable (they were pure black by day)
+	for (UDirectionalLightComponent* Fill : ShadowFillLights)
+	{
+		if (Fill) Fill->SetIntensity(FMath::Lerp(1800.0f, 240.0f, NightFactor));
+	}
+
 	if (NightFactor <= 0.05f)
 	{
 		for (UPointLightComponent* PL : StreetlampLightPool)
@@ -1309,7 +1315,11 @@ void AHGCityLoader::AddNeonDetailsForSector(FHGVoxelRegionSlot& Slot, const FInt
 		Comp->SetupAttachment(RootScene);
 		Comp->SetStaticMesh(VoxelCubeMesh);
 		Comp->SetMaterial(0, NeonMaterials[c]);
-		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		// v1.2.1: signs stop the CAMERA only (it used to slide inside big neon boards and fill the screen).
+		// Players and cars still pass, so nobody gets stuck on a sign.
+		Comp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Comp->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Comp->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
 		Comp->SetCastShadow(false);
 		Comp->SetCullDistances(22000.0f, 25000.0f);
 		Comp->AddInstances(PerColor[c], false); // added BEFORE register -> tree built once at registration
@@ -1752,11 +1762,22 @@ void AHGCityLoader::PopulateRegionHISMs(FHGVoxelRegionSlot& Slot, const FIntPoin
 	if (NonCollidingLampProps.Num() > 0)
 	{
 		TArray<FTransform> LampPoleXf, LampHeadXf;
+		// v1.2.1: slim 25 cm poles with a flat lamp head (were 1 m thick pillars). Each lamp is stored as its
+		// pole cells followed by its head cell, so the head can be pulled in to touch its own pole.
+		FVector LastPole = FVector::ZeroVector;
 		for (const FHGVoxelPropCell& P : NonCollidingLampProps)
 		{
-			const FTransform T(FRotator::ZeroRotator, FVector(P.X * 100.0f + 50.0f, P.Y * 100.0f + 50.0f, (P.Z - 1) * 100.0f + 50.0f), FVector::OneVector);
-			if (P.BlockType == static_cast<uint8>(EHGVoxelBlock::StreetlightLamp)) LampHeadXf.Add(T);
-			else LampPoleXf.Add(T);
+			const FVector Cell(P.X * 100.0f + 50.0f, P.Y * 100.0f + 50.0f, (P.Z - 1) * 100.0f + 50.0f);
+			if (P.BlockType == static_cast<uint8>(EHGVoxelBlock::StreetlightLamp))
+			{
+				const FVector Head(FMath::Lerp(LastPole.X, Cell.X, 0.55), FMath::Lerp(LastPole.Y, Cell.Y, 0.55), 390.0);
+				LampHeadXf.Emplace(FRotator::ZeroRotator, Head, FVector(0.95f, 0.95f, 0.22f));
+			}
+			else
+			{
+				LastPole = Cell;
+				LampPoleXf.Emplace(FRotator::ZeroRotator, Cell, FVector(0.25f, 0.25f, 1.0f));
+			}
 		}
 		auto SpawnLampHISM = [&](EHGVoxelBlock BType, const TArray<FTransform>& Xfs, bool bCollide)
 		{
@@ -1989,6 +2010,28 @@ void AHGCityLoader::SpawnAtmosphereAndLighting()
 		PPV->Settings.ColorContrast = FVector4(1.01f, 1.01f, 1.01f, 1.0f);
 		PPV->Settings.bOverride_ColorSaturation = true;
 		PPV->Settings.ColorSaturation = FVector4(1.02f, 1.02f, 1.02f, 1.0f);
+	}
+
+	// v1.2.1: two weak, shadowless fill lights from opposite corners. Together they reach all four wall
+	// directions, so doors and windows stay visible on the shadow side at any time of day.
+	// They are components of this actor (not ADirectionalLight actors), so the environment subsystem never
+	// mistakes them for the sun. Intensity is driven in UpdateNightStreetlampLights().
+	if (ShadowFillLights.Num() == 0)
+	{
+		for (float FillYaw : { 135.0f, -45.0f })
+		{
+			UDirectionalLightComponent* Fill = NewObject<UDirectionalLightComponent>(this);
+			Fill->SetupAttachment(RootScene);
+			Fill->SetMobility(EComponentMobility::Movable);
+			Fill->SetRelativeRotation(FRotator(-25.0f, FillYaw, 0.0f));
+			Fill->SetCastShadows(false);
+			Fill->SetAtmosphereSunLight(false);
+			Fill->SetLightColor(FLinearColor(0.70f, 0.74f, 1.0f));
+			Fill->SetIntensity(1800.0f);
+			Fill->SetSpecularScale(0.0f);
+			Fill->RegisterComponent();
+			ShadowFillLights.Add(Fill);
+		}
 	}
 
 	// 18 pooled warm amber streetlamp PointLights snapped cleanly onto active sector bulbs at night

@@ -235,7 +235,7 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 		if (USkyLightComponent* SC = SkyLightActor->GetLightComponent())
 		{
 			// Crisp daylight sky fill without whiteout; deep indigo night matching HG 2172 logo
-			SC->SetIntensity(FMath::Lerp(1.85f, 0.55f, NightGlow));
+			SC->SetIntensity(FMath::Lerp(2.60f, 0.95f, NightGlow)); // v1.2.1: 1.85/0.55 left shadows black
 		}
 	}
 

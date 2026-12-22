@@ -248,6 +248,8 @@ void UHGStorySubsystem::SetupCurrentStage()
 		{
 			V->ResetPhysicsUprightZeroVelocity(VehSpawn, VehYaw);
 			StageVehicle = V;
+			// v1.2.1 FIX: beacon + GPS must point at the CAR. They stayed on the landmark, e.g. ~49 m away in M01.
+			ActiveObjectiveLocation = V->GetActorLocation();
 		}
 	}
 	else if (Stage.Type == EHGMissionStageType::NeutralizeTargets)
@@ -297,6 +299,12 @@ void UHGStorySubsystem::Tick(float DeltaTime)
 	if (!M.Stages.IsValidIndex(CurrentStageIdx)) return;
 
 	const FHGMissionStage& Stage = M.Stages[CurrentStageIdx];
+
+	// v1.2.1: "get in the vehicle" objective follows the real vehicle, even if something pushed it
+	if (Stage.Type == EHGMissionStageType::EnterVehicle && StageVehicle.IsValid())
+	{
+		ActiveObjectiveLocation = StageVehicle->GetActorLocation();
+	}
 
 	// v1.1: TalkNPC objective follows the actual NPC (he may have wandered from the landmark)
 	if (Stage.Type == EHGMissionStageType::TalkNPC && !Stage.NpcId.IsEmpty())
