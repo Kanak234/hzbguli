@@ -123,6 +123,17 @@ protected:
 	void OnQuickSave();
 	void OnPausePressed();
 	void OnDemoPanelToggle();
+	void OnToggleCameraView(); // v1.1 [V] FPP <-> TPP (on foot and in vehicles)
+	void OnReplayCall();       // v1.1 [T] replay the contact's phone call / mission briefing
+
+	// v1.1: Pitch limits per mode so the camera can never swing under the car / through the ground.
+	void ApplyCameraPitchLimits(bool bInVehicle, bool bFirstPerson);
+
+	// v1.1: Remembered camera preference per mode (TPP default for both)
+	bool bPreferVehicleFPP = false;
+	bool bPreferFootFPP = false;
+	float CurrentVehicleSteer = 0.0f;
+	bool bVehicleHandbrakeHeld = false; // v1.1.1: Space held? Throttle input must not override it
 
 	TWeakObjectPtr<AHGPlayerCharacter> CachedPlayerChar;
 	TWeakObjectPtr<AHGVehicleBase> CachedVehicle;
@@ -169,6 +180,8 @@ protected:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_QuickSave;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Pause;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_DemoPanel;
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_CameraView; // v1.1 [V]
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_ReplayCall; // v1.1 [T]
 
 	// UI Widget instances
 	UPROPERTY(Transient) TObjectPtr<UHGSplashWidget> SplashWidget;

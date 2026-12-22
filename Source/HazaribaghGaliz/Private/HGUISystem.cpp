@@ -130,15 +130,15 @@ TSharedRef<SWidget> UHGMainMenuWidget::RebuildWidget()
 	BoxSlot->SetPosition(FVector2D(90.0f, 90.0f));
 	BoxSlot->SetSize(FVector2D(520.0f, 640.0f));
 
-	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("HAZARIBAGH GALIZ"), 40, FLinearColor(1.0f, 0.48f, 0.10f)));
-	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("HACK CITY AI · Team Wanted Level AI · Open-World City Simulator"), 14, FLinearColor(0.75f, 0.82f, 0.92f)));
+	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("HAZARIBAGH GALIZ 2172"), 40, FLinearColor(1.0f, 0.48f, 0.10f)));
+	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("HACK CITY AI · Team Wanted Level AI · Neon voxel open world, Neo-Hazaribagh 2172"), 14, FLinearColor(0.75f, 0.82f, 0.92f)));
 	StatusSummaryText = HGUIStyle::MakeText(this, TEXT("Ready in Hazaribagh (OSM Road Graph + AI Director)"), 13, FLinearColor(0.45f, 0.90f, 0.65f));
 	Box->AddChildToVerticalBox(StatusSummaryText);
 
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("PLAY SIMULATOR / FREE ROAM MODE"), FLinearColor(0.92f, 0.40f, 0.08f, 1.0f))->OnClicked.AddDynamic(this, &UHGMainMenuWidget::OnClickFreeRoam);
-	HGUIStyle::MakeStyledButton(this, Box, TEXT("STORY MODE (NEW CAMPAIGN · 5 CHAPTERS / 28 MISSIONS)"))->OnClicked.AddDynamic(this, &UHGMainMenuWidget::OnClickStoryNew);
+	HGUIStyle::MakeStyledButton(this, Box, TEXT("STORY MODE (NEW CAMPAIGN · 6 CHAPTERS / 36 MISSIONS)"))->OnClicked.AddDynamic(this, &UHGMainMenuWidget::OnClickStoryNew);
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("CONTINUE STORY"))->OnClicked.AddDynamic(this, &UHGMainMenuWidget::OnClickStoryContinue);
-	HGUIStyle::MakeStyledButton(this, Box, TEXT("CHAPTER & MISSION SELECT (28 MISSIONS)"))->OnClicked.AddDynamic(this, &UHGMainMenuWidget::OnClickMissionSelect);
+	HGUIStyle::MakeStyledButton(this, Box, TEXT("CHAPTER & MISSION SELECT (36 MISSIONS)"))->OnClicked.AddDynamic(this, &UHGMainMenuWidget::OnClickMissionSelect);
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("LOAD SAVE SLOT 1"))->OnClicked.AddDynamic(this, &UHGMainMenuWidget::OnClickLoadSlot1);
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("SETTINGS (GRAPHICS / AUDIO / CONTROLS)"))->OnClicked.AddDynamic(this, &UHGMainMenuWidget::OnClickSettings);
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("CREDITS & OSM ATTRIBUTION"))->OnClicked.AddDynamic(this, &UHGMainMenuWidget::OnClickCredits);
@@ -183,13 +183,27 @@ void UHGMainMenuWidget::OnClickFreeRoam()
 }
 void UHGMainMenuWidget::OnClickStoryNew()
 {
-	if (AHGPlayerController* PC = Cast<AHGPlayerController>(GetOwningPlayer())) PC->StartStoryMode(0);
+	// v1.1 GTA-IV flow: new campaign = clean progress + drop into the city; Bhola Chacha phones within a
+	// few seconds and the GPS leads to M01. (Old: instant teleport into M01 with a 5 s toast.)
+	if (UWorld* World = GetWorld())
+	{
+		if (UHGStorySubsystem* Story = World->GetSubsystem<UHGStorySubsystem>()) Story->ResetCampaignProgress();
+	}
+	if (AHGPlayerController* PC = Cast<AHGPlayerController>(GetOwningPlayer()))
+	{
+		PC->StartFreeRoamSimulator();
+		PC->ShowToastBanner(TEXT("Neo-Hazaribagh 2172. Jugaad-Phone pe call aane wala hai..."));
+	}
 }
 void UHGMainMenuWidget::OnClickStoryContinue()
 {
-	int32 ResumeIdx = 0;
-	if (UHGGameInstance* GI = Cast<UHGGameInstance>(GetGameInstance())) ResumeIdx = GI->PendingMissionIndex;
-	if (AHGPlayerController* PC = Cast<AHGPlayerController>(GetOwningPlayer())) PC->StartStoryMode(ResumeIdx);
+	// v1.1: continue = back into the city; the Story Director offers the next unfinished mission
+	// (phone call + marker + GPS). Mission Select still jumps straight into any mission.
+	if (AHGPlayerController* PC = Cast<AHGPlayerController>(GetOwningPlayer()))
+	{
+		PC->StartFreeRoamSimulator();
+		PC->ShowToastBanner(TEXT("Story jaari — magenta GPS line follow karo. [T] call dobara suno"));
+	}
 }
 void UHGMainMenuWidget::OnClickMissionSelect()
 {
@@ -411,7 +425,7 @@ TSharedRef<SWidget> UHGMissionSelectWidget::RebuildWidget()
 	UCanvasPanelSlot* HSlot = Root->AddChildToCanvas(Header);
 	HSlot->SetPosition(FVector2D(80, 40));
 	HSlot->SetSize(FVector2D(760, 110));
-	Header->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("STORY MODE — 5 CHAPTERS / 28 MISSIONS (~11.5 HOURS)"), 26, FLinearColor(1.0f, 0.48f, 0.10f)));
+	Header->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("STORY MODE — 6 CHAPTERS / 36 MISSIONS (~15.5 HOURS) · NEO-HAZARIBAGH 2172"), 26, FLinearColor(1.0f, 0.48f, 0.10f)));
 	HGUIStyle::MakeStyledButton(this, Header, TEXT("BACK TO MAIN MENU"))->OnClicked.AddDynamic(this, &UHGMissionSelectWidget::OnClickBack);
 
 	MissionListBox = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
@@ -477,7 +491,7 @@ TSharedRef<SWidget> UHGCreditsWidget::RebuildWidget()
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("Created by: Kanak Prabhakar (Team Wanted Level AI — HACK CITY AI)"), 18));
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("Engine: Unreal Engine 5.8 (Nanite, Lumen, World Partition, Chaos Vehicles, StateTree, LiDAR Point Cloud)"), 15));
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("Map & Road Graph Data: © OpenStreetMap contributors — Open Database License (ODbL 1.0)"), 16, FLinearColor(0.45f, 0.85f, 1.0f)));
-	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("All characters, factions, vehicles, radio stations, and audio are 100% original fictional works."), 15));
+	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("All characters, factions (Koyla Combine, DRISHTI), vehicles, radio stations, and audio are 100% original fictional works."), 15));
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("BACK"))->OnClicked.AddDynamic(this, &UHGCreditsWidget::OnClickBack);
 
 	return Super::RebuildWidget();

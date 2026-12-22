@@ -40,6 +40,7 @@ void AHGPlayerController::BeginPlay()
 	Super::BeginPlay();
 
 	CachedPlayerChar = Cast<AHGPlayerCharacter>(GetPawn());
+	ApplyCameraPitchLimits(false, false); // v1.1: safe on-foot pitch range from the very first frame
 
 	if (UHGGameInstance* GI = Cast<UHGGameInstance>(GetGameInstance()))
 	{
@@ -349,6 +350,8 @@ void AHGPlayerController::BuildRuntimeEnhancedInput()
 	IA_QuickSave = MakeAction(EInputActionValueType::Boolean);
 	IA_Pause = MakeAction(EInputActionValueType::Boolean);
 	IA_DemoPanel = MakeAction(EInputActionValueType::Boolean);
+	IA_CameraView = MakeAction(EInputActionValueType::Boolean);
+	IA_ReplayCall = MakeAction(EInputActionValueType::Boolean);
 
 	// On-Foot WASD (Swizzle Y for Forward/Backward, Negate for Back/Left)
 	{
@@ -374,6 +377,7 @@ void AHGPlayerController::BuildRuntimeEnhancedInput()
 		IMC_OnFoot->MapKey(IA_Sprint, EKeys::LeftShift);
 		IMC_OnFoot->MapKey(IA_Attack, EKeys::LeftMouseButton);
 		IMC_OnFoot->MapKey(IA_SwapWeapon, EKeys::Q);
+		IMC_OnFoot->MapKey(IA_SwapWeapon, EKeys::G); // v1.1: alternate holster key (Q or G)
 		IMC_OnFoot->MapKey(IA_Interact, EKeys::E);
 		IMC_OnFoot->MapKey(IA_VehicleToggle, EKeys::F);
 	}
@@ -404,6 +408,8 @@ void AHGPlayerController::BuildRuntimeEnhancedInput()
 	IMC_Global->MapKey(IA_QuickSave, EKeys::F5);
 	IMC_Global->MapKey(IA_Pause, EKeys::Escape);
 	IMC_Global->MapKey(IA_DemoPanel, EKeys::F8);
+	IMC_Global->MapKey(IA_CameraView, EKeys::V); // v1.1: FPP / TPP toggle works on foot AND in vehicles
+	IMC_Global->MapKey(IA_ReplayCall, EKeys::T); // v1.1: replay last phone call / briefing
 }
 
 void AHGPlayerController::SetupInputComponent()
@@ -437,6 +443,8 @@ void AHGPlayerController::SetupInputComponent()
 		EIC->BindAction(IA_QuickSave, ETriggerEvent::Started, this, &AHGPlayerController::OnQuickSave);
 		EIC->BindAction(IA_Pause, ETriggerEvent::Started, this, &AHGPlayerController::OnPausePressed);
 		EIC->BindAction(IA_DemoPanel, ETriggerEvent::Started, this, &AHGPlayerController::OnDemoPanelToggle);
+		EIC->BindAction(IA_CameraView, ETriggerEvent::Started, this, &AHGPlayerController::OnToggleCameraView);
+		EIC->BindAction(IA_ReplayCall, ETriggerEvent::Started, this, &AHGPlayerController::OnReplayCall);
 	}
 }
 
@@ -444,14 +452,27 @@ void AHGPlayerController::PossessVehicle(AHGVehicleBase* Vehicle)
 {
 	if (!Vehicle) return;
 	CachedVehicle = Vehicle;
+	CurrentVehicleSteer = 0.0f;
+	bVehicleHandbrakeHeld = false;
 	Possess(Vehicle);
+
+	// v1.1.1 FIX ("W se gaadi aage nahi jaati, apni jagah gol ghoomti hai"): parked / AI / just-recovered
+	// cars carry handbrake = ON and brake = 1 (see ResetPhysicsUprightZeroVelocity, ExitVehicle, traffic
+	// stops). Release everything the moment the player takes the wheel.
+	Vehicle->SetDriveInputs(0.0f, 0.0f, 0.0f, false);
+
+	// v1.1 FIX: start every drive with the camera BEHIND and slightly ABOVE the car (never inheriting
+	// whatever on-foot pitch the player had), in the remembered FPP/TPP mode, with safe pitch limits.
+	Vehicle->SetFirstPersonView(bPreferVehicleFPP);
+	Vehicle->SnapChaseCameraBehind(this);
+	ApplyCameraPitchLimits(true, bPreferVehicleFPP);
 
 	if (UEnhancedInputLocalPlayerSubsystem* Sub = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 	{
 		Sub->RemoveMappingContext(IMC_OnFoot);
 		Sub->AddMappingContext(IMC_Vehicle, 1);
 	}
-	ShowToastBanner(FString::Printf(TEXT("Entered %s — [R] Radio | [H] Horn | [F] Exit"), *Vehicle->GetVehicleDisplayName()));
+	ShowToastBanner(FString::Printf(TEXT("Entered %s — [V] FPP/TPP | [R] Radio | [H] Horn | [F] Exit"), *Vehicle->GetVehicleDisplayName()));
 }
 
 void AHGPlayerController::PossessPlayerCharacter(AHGPlayerCharacter* PlayerChar)
@@ -460,6 +481,8 @@ void AHGPlayerController::PossessPlayerCharacter(AHGPlayerCharacter* PlayerChar)
 	CachedVehicle.Reset();
 	CachedPlayerChar = PlayerChar;
 	Possess(PlayerChar);
+	PlayerChar->SetFirstPersonView(bPreferFootFPP);
+	ApplyCameraPitchLimits(false, bPreferFootFPP);
 
 	if (UEnhancedInputLocalPlayerSubsystem* Sub = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 	{
@@ -703,12 +726,78 @@ void AHGPlayerController::OnLook(const FInputActionValue& Val)
 	const FVector2D Axis = Val.Get<FVector2D>();
 	if (CachedVehicle.IsValid() && GetPawn() == CachedVehicle.Get())
 	{
-		AddYawInput(Axis.X);
-		AddPitchInput(Axis.Y);
+		float Sens = 1.0f;
+		if (const UHGGameInstance* GI = Cast<UHGGameInstance>(GetGameInstance()))
+		{
+			Sens = GI->UserSettings.MouseSensitivity;
+		}
+		if (CachedVehicle->IsFirstPersonView())
+		{
+			// FPP: look around inside the cabin (offset from the car's heading)
+			CachedVehicle->AddCockpitLook(Axis.X * Sens, -Axis.Y * Sens);
+		}
+		else
+		{
+			// TPP: orbit the chase camera; pitch is clamped by ApplyCameraPitchLimits()
+			CachedVehicle->NotifyPlayerLookInput();
+			AddYawInput(Axis.X * Sens);
+			AddPitchInput(Axis.Y * Sens);
+		}
 	}
 	else if (CachedPlayerChar.IsValid())
 	{
 		CachedPlayerChar->LookInput(Axis);
+	}
+}
+
+void AHGPlayerController::ApplyCameraPitchLimits(bool bInVehicle, bool bFirstPerson)
+{
+	if (!PlayerCameraManager) return;
+	if (bInVehicle && !bFirstPerson)
+	{
+		// Chase cam: -50 (look down) .. +8 (barely above horizon). The camera can't drop below the car.
+		PlayerCameraManager->ViewPitchMin = -50.0f;
+		PlayerCameraManager->ViewPitchMax = 8.0f;
+	}
+	else if (bFirstPerson)
+	{
+		PlayerCameraManager->ViewPitchMin = -80.0f;
+		PlayerCameraManager->ViewPitchMax = 80.0f;
+	}
+	else
+	{
+		// On-foot over-shoulder: allow looking up at buildings, but not flipping under the ground.
+		PlayerCameraManager->ViewPitchMin = -70.0f;
+		PlayerCameraManager->ViewPitchMax = 45.0f;
+	}
+}
+
+void AHGPlayerController::OnReplayCall()
+{
+	if (!bIsInGameplay || bIsPaused) return;
+	if (UHGStorySubsystem* Story = GetWorld()->GetSubsystem<UHGStorySubsystem>())
+	{
+		Story->ReplayLastCall();
+	}
+}
+
+void AHGPlayerController::OnToggleCameraView()
+{
+	if (!bIsInGameplay || bIsPaused) return;
+	if (CachedVehicle.IsValid() && GetPawn() == CachedVehicle.Get())
+	{
+		bPreferVehicleFPP = !bPreferVehicleFPP;
+		CachedVehicle->SetFirstPersonView(bPreferVehicleFPP);
+		if (!bPreferVehicleFPP) CachedVehicle->SnapChaseCameraBehind(this);
+		ApplyCameraPitchLimits(true, bPreferVehicleFPP);
+		ShowToastBanner(bPreferVehicleFPP ? TEXT("Camera: FPP (driver seat)") : TEXT("Camera: TPP (chase)"));
+	}
+	else if (CachedPlayerChar.IsValid() && GetPawn() == CachedPlayerChar.Get())
+	{
+		bPreferFootFPP = !bPreferFootFPP;
+		CachedPlayerChar->SetFirstPersonView(bPreferFootFPP);
+		ApplyCameraPitchLimits(false, bPreferFootFPP);
+		ShowToastBanner(bPreferFootFPP ? TEXT("Camera: FPP") : TEXT("Camera: TPP"));
 	}
 }
 
@@ -751,7 +840,9 @@ void AHGPlayerController::OnSwapWeapon()
 	if (bIsInGameplay && CachedPlayerChar.IsValid() && GetPawn() == CachedPlayerChar.Get())
 	{
 		CachedPlayerChar->ToggleWeapon();
-		ShowToastBanner(FString::Printf(TEXT("Weapon: %s"), *CachedPlayerChar->GetEquippedWeaponName()));
+		ShowToastBanner(CachedPlayerChar->IsWeaponDrawn()
+			? TEXT("Bijli EMP Pistol nikali — careful, gunshots alert witnesses. [Q] chhupao")
+			: TEXT("Gun holstered (chhupa di). Ab haath se ladoge. [Q] nikalo"));
 	}
 }
 
@@ -786,7 +877,18 @@ void AHGPlayerController::OnVehicleThrottle(const FInputActionValue& Val)
 		// Reverse throttle when already stopped/slow
 		const float FinalThrottle = (T < 0.0f && CachedVehicle->GetSpeedKmh() < 5.0f) ? T : Forward;
 		const float FinalBrake = (T < 0.0f && CachedVehicle->GetSpeedKmh() >= 5.0f) ? Brake : 0.0f;
-		CachedVehicle->SetDriveInputs(FinalThrottle, 0.0f, FinalBrake, false);
+		// v1.1 FIX: pass the CURRENT steering value. The old code passed 0 here, so every frame W was held
+		// the steering got reset to straight -> car twitched / refused to turn while accelerating.
+		if (UChaosVehicleMovementComponent* M = CachedVehicle->GetVehicleMovementComponent())
+		{
+			M->SetThrottleInput(FMath::Clamp(FinalThrottle, -1.0f, 1.0f));
+			M->SetBrakeInput(FMath::Clamp(FinalBrake, 0.0f, 1.0f));
+			M->SetSteeringInput(CurrentVehicleSteer);
+			// v1.1.1 FIX: handbrake follows ONLY the Space key. Without this line a car that was parked with
+			// the handbrake on never released it -> rear wheels locked, W did nothing, car pivoted in place.
+			M->SetHandbrakeInput(bVehicleHandbrakeHeld);
+			if (FMath::Abs(FinalThrottle) > 0.02f) M->SetSleeping(false);
+		}
 	}
 }
 
@@ -794,9 +896,10 @@ void AHGPlayerController::OnVehicleSteer(const FInputActionValue& Val)
 {
 	if (CachedVehicle.IsValid() && GetPawn() == CachedVehicle.Get())
 	{
+		CurrentVehicleSteer = FMath::Clamp(Val.Get<float>(), -1.0f, 1.0f);
 		if (UChaosVehicleMovementComponent* M = CachedVehicle->GetVehicleMovementComponent())
 		{
-			M->SetSteeringInput(Val.Get<float>());
+			M->SetSteeringInput(CurrentVehicleSteer);
 		}
 	}
 }
@@ -805,6 +908,7 @@ void AHGPlayerController::OnVehicleHandbrakePressed()
 {
 	if (CachedVehicle.IsValid() && GetPawn() == CachedVehicle.Get())
 	{
+		bVehicleHandbrakeHeld = true;
 		if (UChaosVehicleMovementComponent* M = CachedVehicle->GetVehicleMovementComponent()) M->SetHandbrakeInput(true);
 	}
 }
@@ -813,6 +917,7 @@ void AHGPlayerController::OnVehicleHandbrakeReleased()
 {
 	if (CachedVehicle.IsValid() && GetPawn() == CachedVehicle.Get())
 	{
+		bVehicleHandbrakeHeld = false;
 		if (UChaosVehicleMovementComponent* M = CachedVehicle->GetVehicleMovementComponent()) M->SetHandbrakeInput(false);
 	}
 }

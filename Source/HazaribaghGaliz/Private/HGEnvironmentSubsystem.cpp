@@ -13,6 +13,9 @@
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "DrawDebugHelpers.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 void UHGEnvironmentSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
@@ -64,7 +67,12 @@ void UHGEnvironmentSubsystem::Tick(float DeltaTime)
 	if (!bTimePaused)
 	{
 		TimeOfDayHours = FMath::Fmod(TimeOfDayHours + DeltaTime * DayNightSpeedHoursPerSec, 24.0f);
-		ApplyLightingAndAtmosphere();
+		float Delta = FMath::Abs(TimeOfDayHours - LastAppliedHours);
+		Delta = FMath::Min(Delta, 24.0f - Delta); // wrap at midnight
+		if (Delta >= 0.02f)
+		{
+			ApplyLightingAndAtmosphere();
+		}
 	}
 
 	DrawRainOverlayIfRaining(DeltaTime);
@@ -126,6 +134,7 @@ float UHGEnvironmentSubsystem::GetTrafficWeatherSpeedMultiplier() const
 
 void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 {
+	LastAppliedHours = TimeOfDayHours;
 	// Convert 24h clock into solar pitch angle (-180 deg midnight -> -90 noon -> 0 sunset)
 	const float NormalizedDay = TimeOfDayHours / 24.0f;
 	const float SunPitch = (NormalizedDay * 360.0f) - 90.0f;
@@ -152,6 +161,7 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 				// High overhead moonlight so walls aren't blasted with harsh sideways shadows at night
 				LightComp->SetAtmosphereSunLight(false);
 				SunLightActor->SetActorRotation(FRotator(-74.0f, 135.0f, 0.0f));
+				Color = FLinearColor(0.42f, 0.36f, 0.95f); // v1.1: violet-blue 2172 moonlight
 			}
 
 			if (CurrentWeather == EHGWeatherType::Rain)
@@ -177,10 +187,17 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 			float Density = 0.00018f;
 			FLinearColor FogColor(0.68f, 0.78f, 0.92f);
 
-			if (!bIsDaytime)
+			if (bIsDaytime)
 			{
-				FogColor = FLinearColor(0.05f, 0.11f, 0.28f);
-				Density = 0.0014f;
+				// v1.1 2172: faint teal smog haze over the voxel skyline in daytime
+				FogColor = FLinearColor(0.55f, 0.72f, 0.78f);
+				Density = 0.00035f;
+			}
+			else
+			{
+				// v1.1 2172 night: deep violet smog that the cyan/magenta neon glows through
+				FogColor = FLinearColor(0.16f, 0.05f, 0.26f);
+				Density = 0.0016f;
 			}
 			if (CurrentWeather == EHGWeatherType::Rain)
 			{
@@ -225,9 +242,32 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 
 	if (PostProcessVol.IsValid())
 	{
-		// Adapt EV100 smoothly from balanced daylight (6.8-9.4) to atmospheric crisp night (5.6-9.8)
-		PostProcessVol->Settings.AutoExposureMinBrightness = FMath::Lerp(6.8f, 5.6f, NightGlow);
-		PostProcessVol->Settings.AutoExposureMaxBrightness = FMath::Lerp(9.4f, 9.8f, NightGlow);
+		// v1.1 anti-flicker: narrow exposure window (+-0.45 EV around the old midpoints) and slow
+		// adaptation. The old 2.6-4.2 EV range let auto-exposure "pump" every time a bright sector
+		// streamed in or a neon sign entered the frame -> whole screen brightness flickering.
+		const float DayMid = 8.1f, NightMid = 7.4f;
+		const float Mid = FMath::Lerp(DayMid, NightMid, NightGlow);
+		FPostProcessSettings& PP = PostProcessVol->Settings;
+		PP.AutoExposureMinBrightness = Mid - 0.45f;
+		PP.AutoExposureMaxBrightness = Mid + 0.45f;
+		PP.bOverride_AutoExposureSpeedUp = true;
+		PP.AutoExposureSpeedUp = 0.8f;
+		PP.bOverride_AutoExposureSpeedDown = true;
+		PP.AutoExposureSpeedDown = 0.6f;
+
+		// v1.1 "2172" grade: stronger bloom so neon glows, slight lens fringe, vignette, teal-magenta split.
+		PP.bOverride_BloomIntensity = true;
+		PP.BloomIntensity = FMath::Lerp(0.55f, 1.25f, NightGlow);
+		PP.bOverride_SceneFringeIntensity = true;
+		PP.SceneFringeIntensity = 0.35f;
+		PP.bOverride_VignetteIntensity = true;
+		PP.VignetteIntensity = 0.38f;
+		PP.bOverride_ColorGainShadows = true;
+		PP.ColorGainShadows = FVector4(0.92f, 0.96f, 1.10f, 1.0f);   // cool teal shadows
+		PP.bOverride_ColorGainHighlights = true;
+		PP.ColorGainHighlights = FVector4(1.06f, 0.97f, 1.04f, 1.0f); // warm magenta highlights
+		PP.bOverride_ColorSaturation = true;
+		PP.ColorSaturation = FVector4(1.12f, 1.12f, 1.12f, 1.0f);
 	}
 
 	if (!VoxelWorldMPC)
@@ -242,26 +282,56 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 
 void UHGEnvironmentSubsystem::DrawRainOverlayIfRaining(float DeltaTime)
 {
-	if (CurrentWeather != EHGWeatherType::Rain)
+	UWorld* World = GetWorld();
+	const bool bRaining = (CurrentWeather == EHGWeatherType::Rain);
+	if (!bRaining)
 	{
+		if (RainHolderActor) RainHolderActor->SetActorHiddenInGame(true);
 		return;
 	}
-	UWorld* World = GetWorld();
-	APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(World, 0);
-	if (!World || !PlayerPawn)
+	APlayerController* PC = World ? UGameplayStatics::GetPlayerController(World, 0) : nullptr;
+	if (!PC || !PC->PlayerCameraManager) return;
+
+	// Lazy-create: one holder actor + one ISM with 90 thin 1.3 m streaks (one draw call).
+	if (!RainHolderActor)
 	{
-		return;
+		FActorSpawnParameters P;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		RainHolderActor = World->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, P);
+		if (!RainHolderActor) return;
+		USceneComponent* Root = NewObject<USceneComponent>(RainHolderActor);
+		RainHolderActor->SetRootComponent(Root);
+		Root->RegisterComponent();
+		RainISM = NewObject<UInstancedStaticMeshComponent>(RainHolderActor);
+		RainISM->SetupAttachment(Root);
+		if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"))) RainISM->SetStaticMesh(Cube);
+		RainISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		RainISM->SetCastShadow(false);
+		if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Voxel/Materials/MV_CharacterBlock.MV_CharacterBlock")))
+		{
+			if (UMaterialInstanceDynamic* Dyn = RainISM->CreateAndSetMaterialInstanceDynamicFromMaterial(0, Base))
+			{
+				Dyn->SetVectorParameterValue(TEXT("BlockTint"), FLinearColor(0.55f, 0.75f, 1.0f));
+			}
+		}
+		RainISM->RegisterComponent();
+		RainOffsets.Reset();
+		for (int32 i = 0; i < 90; ++i)
+		{
+			const FVector Off(FMath::FRandRange(-1600.f, 1600.f), FMath::FRandRange(-1600.f, 1600.f), FMath::FRandRange(-200.f, 1200.f));
+			RainOffsets.Add(Off);
+			RainISM->AddInstance(FTransform(FRotator(0.f, 0.f, 8.f), Off, FVector(0.012f, 0.012f, 1.3f)));
+		}
 	}
 
-	// Lightweight atmospheric rain streaks around the active player camera (zero GC pressure)
-	const FVector Center = PlayerPawn->GetActorLocation();
-	for (int32 i = 0; i < 48; ++i)
+	RainHolderActor->SetActorHiddenInGame(false);
+	RainHolderActor->SetActorLocation(PC->PlayerCameraManager->GetCameraLocation());
+	// Fall at ~12 m/s, wrap back to the top -> continuous rain around the camera
+	for (int32 i = 0; i < RainOffsets.Num(); ++i)
 	{
-		const float Rx = FMath::FRandRange(-1600.0f, 1600.0f);
-		const float Ry = FMath::FRandRange(-1600.0f, 1600.0f);
-		const float Rz = FMath::FRandRange(100.0f, 1200.0f);
-		const FVector Top = Center + FVector(Rx, Ry, Rz);
-		const FVector Bot = Top + FVector(-25.0f, 0.0f, -135.0f);
-		DrawDebugLine(World, Top, Bot, FColor(175, 205, 235, 160), false, 0.05f, 0, 1.1f);
+		RainOffsets[i].Z -= 1200.0f * DeltaTime;
+		if (RainOffsets[i].Z < -250.0f) RainOffsets[i].Z += 1450.0f;
+		RainISM->UpdateInstanceTransform(i, FTransform(FRotator(0.f, 0.f, 8.f), RainOffsets[i], FVector(0.012f, 0.012f, 1.3f)),
+			false, i == RainOffsets.Num() - 1, true);
 	}
 }

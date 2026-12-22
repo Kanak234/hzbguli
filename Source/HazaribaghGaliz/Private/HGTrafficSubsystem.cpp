@@ -58,6 +58,13 @@ void UHGTrafficSubsystem::Tick(float DeltaTime)
 	APawn* Player = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
 	const FVector PlayerLoc = Player ? Player->GetActorLocation() : FVector::ZeroVector;
 
+	{
+		TArray<AActor*> Found;
+		UGameplayStatics::GetAllActorsOfClass(GetWorld(), AHGVehicleBase::StaticClass(), Found);
+		FrameVehicleCache.Reset(Found.Num());
+		for (AActor* A : Found) FrameVehicleCache.Add(A);
+	}
+
 	for (int32 i = Agents.Num() - 1; i >= 0; --i)
 	{
 		if (!Agents[i].Vehicle.IsValid() || Agents[i].Vehicle->HasPlayerDriver())
@@ -103,8 +110,11 @@ void UHGTrafficSubsystem::MaintainTrafficPool()
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding;
 
+	// v1.1 perf: max 2 new Chaos vehicles per 0.8 s refresh (each spawn creates a physics body +
+	// wheel setup; 10+ in one frame was a visible hitch every time the pool refilled).
 	int32 Attempts = 0;
-	while (Agents.Num() < DesiredTraffic && Attempts++ < 36)
+	int32 SpawnedThisRefresh = 0;
+	while (Agents.Num() < DesiredTraffic && SpawnedThisRefresh < 2 && Attempts++ < 36)
 	{
 		const bool bSpawnBus = (Agents.Num() == 0 && FixedBusRouteNodes.Num() > 1);
 		int32 StartNode = INDEX_NONE;
@@ -132,7 +142,9 @@ void UHGTrafficSubsystem::MaintainTrafficPool()
 		const float EdgeT = bSpawnBus ? 0.0f : FMath::FRandRange(0.0f, 0.75f);
 		const FVector EdgePos = FMath::Lerp(Nodes[StartNode].Location, Nodes[NextNode].Location, EdgeT);
 		const FVector SegDir = (Nodes[NextNode].Location - Nodes[StartNode].Location).GetSafeNormal2D();
-		const FVector LaneOffset = FVector(-SegDir.Y, SegDir.X, 0.0f) * 85.0f;
+		// v1.1: Indian LEFT-hand lane. UE axes are X-forward / Y-right, so LEFT of SegDir = (Dir.Y, -Dir.X).
+		// (Old code used (-Dir.Y, Dir.X), which is actually the RIGHT side.) Same 160 cm as steering below.
+		const FVector LaneOffset = FVector(SegDir.Y, -SegDir.X, 0.0f) * 160.0f;
 
 		// Downward 140cm sweep to guarantee flat open asphalt clear of sidewalks, props, and buildings
 		FHitResult RoadHit;
@@ -147,13 +159,14 @@ void UHGTrafficSubsystem::MaintainTrafficPool()
 		if (RoadHit.ImpactPoint.Z > 6.0f || RoadHit.ImpactPoint.Z < -12.0f) continue;
 
 		const FVector SpawnLoc(RawX, RawY, RoadHit.ImpactPoint.Z + 2.0f);
-		if (!bSpawnBus && FVector::DistSquared2D(SpawnLoc, PlayerLoc) < 1600.0f * 1600.0f) continue;
+		// v1.1: never pop a car into existence within 45 m of the player
+		if (!bSpawnBus && FVector::DistSquared2D(SpawnLoc, PlayerLoc) < 4500.0f * 4500.0f) continue;
 
 		// Reject spawn spots within 900 cm of ANY existing parked or driving vehicle
 		TArray<AActor*> ExistingVehicles;
 		UGameplayStatics::GetAllActorsOfClass(World, AHGVehicleBase::StaticClass(), ExistingVehicles);
 		bool bNearOtherVehicle = false;
-		for (AActor* ExActor : ExistingVehicles)
+		for (AActor* ExActor : ExistingVehicles) // (only runs on refresh ticks, max 36 attempts)
 		{
 			if (ExActor && FVector::DistSquared2D(SpawnLoc, ExActor->GetActorLocation()) < 900.0f * 900.0f)
 			{
@@ -193,6 +206,7 @@ void UHGTrafficSubsystem::MaintainTrafficPool()
 			Agent.bIsFixedRouteBus = bSpawnBus;
 			Agent.DesiredSpeedKmh = City->GetRoadEdges()[FirstEdgeIdx].SpeedKmh;
 			Agents.Add(Agent);
+			++SpawnedThisRefresh;
 		}
 	}
 }
@@ -202,7 +216,9 @@ void UHGTrafficSubsystem::StepTrafficAgent(FHGTrafficAgent& Agent, float DeltaTi
 	UHGCityDataSubsystem* City = GetWorld()->GetSubsystem<UHGCityDataSubsystem>();
 	const UHGEnvironmentSubsystem* Env = GetWorld()->GetSubsystem<UHGEnvironmentSubsystem>();
 	AHGVehicleBase* Veh = Agent.Vehicle.Get();
-	if (!City || !Veh || !City->GetRoadNodes().IsValidIndex(Agent.NextNodeIdx)) return;
+	if (!City || !Veh) return;
+	const TArray<FHGRoadNode>& Nodes = City->GetRoadNodes();
+	if (!Nodes.IsValidIndex(Agent.NextNodeIdx)) return;
 
 	// Hold AI traffic gently braked for 0.55s at startup so Frame-0 loading hitches settle cleanly
 	if (GetWorld()->GetTimeSeconds() < 0.55f)
@@ -219,26 +235,58 @@ void UHGTrafficSubsystem::StepTrafficAgent(FHGTrafficAgent& Agent, float DeltaTi
 	}
 
 	const FVector VehLoc = Veh->GetActorLocation();
-	const FVector TargetNodeLoc = City->GetRoadNodes()[Agent.NextNodeIdx].Location;
 
-	// Left-hand Indian traffic lane offset (+160 cm to the left of road centerline)
-	const FVector SegDir = (TargetNodeLoc - VehLoc).GetSafeNormal2D();
-	const FVector LeftVec(-SegDir.Y, SegDir.X, 0.0f);
-	const FVector LaneTarget = TargetNodeLoc + LeftVec * 160.0f;
+	// ===================== v1.1 FIX: "gaadiyan apne aap gol gol ghoom rahi hain" =====================
+	// ROOT CAUSE (old code): lane target = node + 1.6 m "left" where "left" was computed from the
+	// CAR->NODE direction. As the car moved the target rotated with it, and with steering clamped to
+	// 0.30 the turning circle (~8-10 m) could never reach the 5.5 m arrival radius -> endless orbit.
+	// NEW: (1) lane offset from the fixed EDGE direction (prev node -> next node) so the target is a
+	// fixed point; (2) pure-pursuit look-ahead along the lane; (3) "passed the node" check;
+	// (4) orbit watchdog; (5) slow down for sharp heading errors instead of clamping steer.
+	const FVector NodeB = Nodes[Agent.NextNodeIdx].Location;
+	const FVector NodeA = Nodes.IsValidIndex(Agent.CurrentNodeIdx) ? Nodes[Agent.CurrentNodeIdx].Location : VehLoc;
+	FVector EdgeDir = (NodeB - NodeA).GetSafeNormal2D();
+	if (EdgeDir.IsNearlyZero()) EdgeDir = (NodeB - VehLoc).GetSafeNormal2D();
+	const FVector LeftLane(EdgeDir.Y, -EdgeDir.X, 0.0f); // true LEFT (Indian traffic)
+	const FVector LaneA = NodeA + LeftLane * 160.0f;
+	const FVector LaneB = NodeB + LeftLane * 160.0f;
 
-	const float DistToNode = FVector::Dist2D(VehLoc, LaneTarget);
-	if (DistToNode < 550.0f)
+	const float DistToNode = FVector::Dist2D(VehLoc, LaneB);
+	const bool bPassedNode = FVector::DotProduct(VehLoc - LaneB, EdgeDir) > 0.0f; // already beyond B along the edge
+
+	// Orbit watchdog
+	if (DistToNode < Agent.BestDistToNodeCm - 50.0f)
 	{
-		// Pause briefly at intersections or bus stops
-		if (City->GetRoadNodes()[Agent.NextNodeIdx].bIsIntersection && (FMath::Rand() % 3 == 0))
+		Agent.BestDistToNodeCm = DistToNode;
+		Agent.NoProgressSec = 0.0f;
+	}
+	else
+	{
+		Agent.NoProgressSec += DeltaTime;
+	}
+
+	if (DistToNode < 600.0f || bPassedNode || Agent.NoProgressSec > 4.0f)
+	{
+		// Pause briefly at intersections or bus stops (not when we got here via the watchdog)
+		if (Nodes[Agent.NextNodeIdx].bIsIntersection && Agent.NoProgressSec <= 4.0f && (FMath::Rand() % 3 == 0))
 		{
 			Agent.StopTimerSec = Agent.bIsFixedRouteBus ? 2.5f : 1.4f;
 		}
 		PickNextEdgeForAgent(Agent);
+		Agent.BestDistToNodeCm = BIG_NUMBER;
+		Agent.NoProgressSec = 0.0f;
+		return; // steer toward the new edge next frame
 	}
+
+	// Pure pursuit: project the car onto the lane segment, aim 9 m further along it (clamped at B).
+	const float SegLen = FVector::Dist2D(LaneA, LaneB);
+	const float Along = FMath::Clamp(FVector::DotProduct(VehLoc - LaneA, EdgeDir), 0.0f, SegLen);
+	const float AimAlong = FMath::Min(Along + 900.0f, SegLen);
+	const FVector AimPoint = LaneA + EdgeDir * AimAlong;
 
 	// Obstacle / Player reaction check (brake and honk if player blocks forward cone)
 	const FVector Fwd = Veh->GetActorForwardVector().GetSafeNormal2D();
+	const FVector Right = Veh->GetActorRightVector().GetSafeNormal2D();
 	const FVector ToPlayer = PlayerLoc - VehLoc;
 	const float PlayerDist = ToPlayer.Size2D();
 	const bool bPlayerAhead = (PlayerDist < 1200.0f) && (FVector::DotProduct(Fwd, ToPlayer.GetSafeNormal2D()) > 0.72f);
@@ -253,30 +301,34 @@ void UHGTrafficSubsystem::StepTrafficAgent(FHGTrafficAgent& Agent, float DeltaTi
 		return;
 	}
 
-	// Wide forward-cone radar against ALL vehicles (parked & moving) to prevent intersection ramming & pileups
-	TArray<AActor*> AllVehicles;
-	UGameplayStatics::GetAllActorsOfClass(GetWorld(), AHGVehicleBase::StaticClass(), AllVehicles);
-	for (AActor* VA : AllVehicles)
+	// Forward radar against ALL vehicles (cached once per frame).
+	// v1.1: only vehicles roughly IN OUR LANE count (lateral offset < 2.4 m). The old 0.58 cone also
+	// caught cars on the opposite lane / side street, so two cars facing each other froze forever.
+	for (AActor* VA : FrameVehicleCache)
 	{
 		if (!VA || VA == Veh) continue;
 		const FVector ToOther = VA->GetActorLocation() - VehLoc;
-		const float DistSq = ToOther.SizeSquared2D();
-		if (DistSq > 100.0f && DistSq < 1550.0f * 1550.0f)
+		const float Ahead = FVector::DotProduct(ToOther, Fwd);
+		if (Ahead < 100.0f || Ahead > 1400.0f) continue;
+		const float Lateral = FMath::Abs(FVector::DotProduct(ToOther, Right));
+		if (Lateral < 240.0f)
 		{
-			if (FVector::DotProduct(Fwd, ToOther.GetSafeNormal2D()) > 0.58f)
-			{
-				Veh->SetDriveInputs(0.0f, 0.0f, 1.0f, true);
-				return;
-			}
+			Veh->SetDriveInputs(0.0f, 0.0f, 1.0f, false);
+			return;
 		}
 	}
 
+	// Heading error (deg) to the aim point; positive = target to the right
+	const FVector ToAim = (AimPoint - VehLoc).GetSafeNormal2D();
+	const float HeadingErrDeg = FMath::RadiansToDegrees(FMath::Atan2(FVector::DotProduct(Right, ToAim), FVector::DotProduct(Fwd, ToAim)));
+	const float AbsErr = FMath::Abs(HeadingErrDeg);
+
 	const float WeatherMult = Env ? Env->GetTrafficWeatherSpeedMultiplier() : 1.0f;
 	float TargetKmh = FMath::Min(Agent.DesiredSpeedKmh * WeatherMult, 32.0f);
-	if (DistToNode < 950.0f)
-	{
-		TargetKmh = FMath::Min(TargetKmh, 20.0f); // Slow cleanly entering Jhanda Chowk / intersections
-	}
+	if (DistToNode < 950.0f) TargetKmh = FMath::Min(TargetKmh, 20.0f); // intersections
+	if (AbsErr > 25.0f) TargetKmh = FMath::Min(TargetKmh, 12.0f);     // sharp turn -> slow first
+	if (AbsErr > 70.0f) TargetKmh = FMath::Min(TargetKmh, 7.0f);
+
 	const float CurKmh = Veh->GetSpeedKmh();
 	if (CurKmh < 1.8f)
 	{
@@ -285,6 +337,8 @@ void UHGTrafficSubsystem::StepTrafficAgent(FHGTrafficAgent& Agent, float DeltaTi
 		{
 			Agent.StuckTimerSec = 0.0f;
 			PickNextEdgeForAgent(Agent);
+			Agent.BestDistToNodeCm = BIG_NUMBER;
+			Agent.NoProgressSec = 0.0f;
 		}
 	}
 	else
@@ -292,14 +346,14 @@ void UHGTrafficSubsystem::StepTrafficAgent(FHGTrafficAgent& Agent, float DeltaTi
 		Agent.StuckTimerSec = 0.0f;
 	}
 
-	const float Throttle = (CurKmh < TargetKmh) ? 0.52f : 0.06f;
+	float Throttle = (CurKmh < TargetKmh) ? 0.52f : 0.0f;
+	float Brake = (CurKmh > TargetKmh + 6.0f) ? 0.5f : 0.0f;
 
-	const FVector ToLane = (LaneTarget - VehLoc).GetSafeNormal2D();
-	const float DotRight = FVector::DotProduct(Veh->GetActorRightVector().GetSafeNormal2D(), ToLane);
-	const float SteerLimit = (CurKmh > 16.0f) ? 0.30f : 0.45f;
-	const float Steer = FMath::Clamp(DotRight * 1.15f, -SteerLimit, SteerLimit);
+	// Proportional steering: full lock at 35 deg error; less authority at speed for stability.
+	const float SteerLimit = (CurKmh > 22.0f) ? 0.55f : 1.0f;
+	const float Steer = FMath::Clamp(HeadingErrDeg / 35.0f, -SteerLimit, SteerLimit);
 
-	Veh->SetDriveInputs(Throttle, Steer, 0.0f, false);
+	Veh->SetDriveInputs(Throttle, Steer, Brake, false);
 }
 
 void UHGTrafficSubsystem::AdoptTrafficVehicle(AHGVehicleBase* Veh, int32 StartNodeIdx, int32 NextNodeIdx, bool bAsFixedBus)
@@ -359,14 +413,29 @@ void UHGTrafficSubsystem::PickNextEdgeForAgent(FHGTrafficAgent& Agent)
 		}
 	}
 
-	// Prefer continuing forward rather than immediate U-turn
+	// Prefer continuing forward rather than immediate U-turn.
+	// v1.1: also reject turns sharper than ~110 deg when a gentler option exists (hairpins made cars
+	// overshoot and circle back).
 	const TArray<int32>& Out = Nodes[Agent.CurrentNodeIdx].OutgoingEdgeIndices;
+	const FVector InDir = Nodes.IsValidIndex(PrevNode)
+		? (Nodes[Agent.CurrentNodeIdx].Location - Nodes[PrevNode].Location).GetSafeNormal2D()
+		: FVector::ZeroVector;
 	TArray<int32> Candidates;
 	for (int32 EIdx : Out)
 	{
-		if (Edges[EIdx].ToNodeIdx != PrevNode)
+		if (Edges[EIdx].ToNodeIdx == PrevNode) continue;
+		if (!InDir.IsNearlyZero() && Nodes.IsValidIndex(Edges[EIdx].ToNodeIdx))
 		{
-			Candidates.Add(EIdx);
+			const FVector OutDir = (Nodes[Edges[EIdx].ToNodeIdx].Location - Nodes[Agent.CurrentNodeIdx].Location).GetSafeNormal2D();
+			if (FVector::DotProduct(InDir, OutDir) < -0.35f) continue;
+		}
+		Candidates.Add(EIdx);
+	}
+	if (Candidates.Num() == 0)
+	{
+		for (int32 EIdx : Out)
+		{
+			if (Edges[EIdx].ToNodeIdx != PrevNode) Candidates.Add(EIdx);
 		}
 	}
 	const int32 ChosenEdgeIdx = (Candidates.Num() > 0)

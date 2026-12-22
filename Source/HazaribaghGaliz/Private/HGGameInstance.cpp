@@ -29,8 +29,15 @@ void UHGGameInstance::Init()
 		if (UHGSaveGame* SettingsSave = Cast<UHGSaveGame>(UGameplayStatics::LoadGameFromSlot(TEXT("HG_Settings"), 0)))
 		{
 			UserSettings = SettingsSave->Settings;
+			// v1.1 migration: saves from v1.0 had VSync off (tearing = perceived flicker). Turn it on once.
+			if (UserSettings.SettingsVersion < 2)
+			{
+				UserSettings.bVSync = true;
+				UserSettings.SettingsVersion = 2;
+			}
 		}
 	}
+	UserSettings.SettingsVersion = 2;
 	ApplyAndSaveSettings(UserSettings);
 }
 
@@ -135,7 +142,7 @@ FString UHGGameInstance::GetSaveSlotSummary(int32 SlotIndex) const
 	}
 	if (UHGSaveGame* Loaded = Cast<UHGSaveGame>(UGameplayStatics::LoadGameFromSlot(SlotName, 0)))
 	{
-		return FString::Printf(TEXT("Mission %d/28 | Rs %d | %s"),
+		return FString::Printf(TEXT("Mission %d/36 | Rs %d | %s"),
 			Loaded->CurrentMissionIndex + 1, Loaded->PlayerCashINR, *Loaded->SaveTimestamp);
 	}
 	return TEXT("Saved Game");

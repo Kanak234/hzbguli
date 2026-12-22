@@ -64,9 +64,9 @@ FString UHGRadioSubsystem::GetCurrentStationTitle() const
 {
 	switch (CurrentStation)
 	{
-	case EHGRadioStation::JheelFM:    return TEXT("91.4 Jheel FM");
-	case EHGRadioStation::GaliBeats:  return TEXT("104.2 Gali Beats");
-	case EHGRadioStation::CanaryRock: return TEXT("88.8 Canary Rock");
+	case EHGRadioStation::JheelFM:    return TEXT("91.4 Jheel NeuroFM"); // v1.1 2172 rebrand
+	case EHGRadioStation::GaliBeats:  return TEXT("104.2 Gali Synthwave");
+	case EHGRadioStation::CanaryRock: return TEXT("88.8 Canary Chrome Rock");
 	default:                          return TEXT("Radio Off");
 	}
 }
@@ -75,9 +75,9 @@ FString UHGRadioSubsystem::GetCurrentTrackSubtitle() const
 {
 	switch (CurrentStation)
 	{
-	case EHGRadioStation::JheelFM:    return TEXT("RJ Naina: \"Shaam ki Hawa, Jheel Kinare\" (Original Lo-Fi)");
-	case EHGRadioStation::GaliBeats:  return TEXT("MC Hazaribagh: \"Gali Mein Bhaukal\" (Original Synth Beat)");
-	case EHGRadioStation::CanaryRock: return TEXT("Canary Echoes: \"Hilltop Overdrive\" (Original Riff)");
+	case EHGRadioStation::JheelFM:    return TEXT("Naina live: \"Combine Ka Kaccha Chittha\" + neon lo-fi (pirate netcast)");
+	case EHGRadioStation::GaliBeats:  return TEXT("MC Hazaribagh: \"2172 Gali Mein Bhaukal\" (Original Synthwave)");
+	case EHGRadioStation::CanaryRock: return TEXT("Canary Echoes: \"Relay Tower Overdrive\" (Original Riff)");
 	default:                          return TEXT("");
 	}
 }

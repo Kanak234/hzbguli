@@ -15,6 +15,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SpotLightComponent.h"
+#include "Engine/OverlapResult.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -101,6 +102,13 @@ AHGVehicleBase::AHGVehicleBase()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
+	// v1.1.1 safety: the car body must NEVER be turned by the mouse/camera. APawn defaults can make a
+	// possessed pawn copy the controller yaw; on a physics car that teleports the chassis every frame
+	// (spinning in place). Only the wheels/physics steer the car; the camera uses control rotation alone.
+	bUseControllerRotationYaw = false;
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationRoll = false;
+
 	// Setup Chaos vehicle skeletal mesh physics collision
 	if (USkeletalMeshComponent* SkelMesh = GetMesh())
 	{
@@ -114,6 +122,9 @@ AHGVehicleBase::AHGVehicleBase()
 		SkelMesh->SetCollisionProfileName(TEXT("Vehicle"));
 		SkelMesh->SetNotifyRigidBodyCollision(true);
 		SkelMesh->OnComponentHit.AddDynamic(this, &AHGVehicleBase::OnVehicleHit);
+		// v1.1: Characters must never "step up" onto a car body. Why: the CharacterMovement step-up let
+		// the player/NPC capsule climb a bumper, and the car then appeared to fall onto the character.
+		SkelMesh->CanCharacterStepUpOn = ECB_No;
 	}
 
 	// Seed default Chaos torque, steering, and wheel setups in constructor before initial physics registration
@@ -149,16 +160,39 @@ AHGVehicleBase::AHGVehicleBase()
 	}
 
 	// Third-person chase camera mounted behind vehicle
+	// v1.1 FIX (camera under the car): the arm PIVOT now sits ~1.5 m above the chassis root instead of
+	// at road level. Why: the spring-arm collision probe starts at its pivot; at Z~0 it began inside the
+	// road voxel blocks, immediately "hit" them and collapsed the camera to the pivot = under the car.
+	// Inherit pitch/roll OFF so a bumpy road or a nose-dive never swings the camera below the ground.
 	SpringArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("SpringArm"));
 	SpringArm->SetupAttachment(RootComponent);
+	SpringArm->SetRelativeLocation(FVector(0.0f, 0.0f, 150.0f));
 	SpringArm->TargetArmLength = 520.0f;
-	SpringArm->SocketOffset = FVector(0.0f, 0.0f, 155.0f);
+	SpringArm->SocketOffset = FVector(0.0f, 0.0f, 40.0f);
 	SpringArm->bUsePawnControlRotation = true;
+	SpringArm->bInheritPitch = true;   // pitch comes from the (clamped) control rotation only
+	SpringArm->bInheritRoll = false;   // never roll the camera with the chassis
+	SpringArm->bDoCollisionTest = true;
+	SpringArm->ProbeSize = 16.0f;
+	SpringArm->ProbeChannel = ECC_Camera;
 	SpringArm->bEnableCameraLag = true;
 	SpringArm->CameraLagSpeed = 8.0f;
+	SpringArm->bEnableCameraRotationLag = true;
+	SpringArm->CameraRotationLagSpeed = 10.0f;
 
 	ChaseCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("ChaseCamera"));
-	ChaseCamera->SetupAttachment(SpringArm);
+	ChaseCamera->SetupAttachment(SpringArm, USpringArmComponent::SocketName);
+	ChaseCamera->bUsePawnControlRotation = false;
+
+	// v1.1 NEW: First-person cockpit camera at the driver's eye. Starts inactive (TPP default).
+	// Rotation is driven manually in UpdatePlayerCameraRig() as "vehicle heading + mouse look offset",
+	// so steering turns the view with the car (control rotation alone would leave the view behind).
+	CockpitCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("CockpitCamera"));
+	CockpitCamera->SetupAttachment(RootComponent);
+	CockpitCamera->SetRelativeLocation(FVector(30.0f, 0.0f, 135.0f));
+	CockpitCamera->bUsePawnControlRotation = false;
+	CockpitCamera->SetFieldOfView(95.0f);
+	CockpitCamera->SetAutoActivate(false);
 
 	// Police strobe lights (activated only on PoliceCruiser)
 	PoliceBeaconRed = CreateDefaultSubobject<UPointLightComponent>(TEXT("PoliceBeaconRed"));
@@ -257,6 +291,12 @@ void AHGVehicleBase::UpdateDriverAndLightVisuals()
 	if (DriverRoot)
 	{
 		DriverRoot->SetVisibility(DriverState > 0, true);
+		// v1.1: the propagate above would re-show the head in FPP -> keep it hidden for the player's own view.
+		if (bFirstPersonView && DriverState == 2)
+		{
+			if (DriverHeadMesh) DriverHeadMesh->SetVisibility(false);
+			if (DriverCapMesh) DriverCapMesh->SetVisibility(false);
+		}
 	}
 
 	auto TintMesh = [](UStaticMeshComponent* Comp, const FLinearColor& Col)
@@ -326,12 +366,23 @@ void AHGVehicleBase::Tick(float DeltaTime)
 		PoliceBeaconBlue->SetIntensity(bRedPhase ? 0.0f : 18000.0f);
 	}
 
-	// 2-second auto-righting recovery onto nearest road lane if flipped or knocked airborne
-	const FRotator CurRot = GetActorRotation();
-	FVector Loc = GetActorLocation();
+	// v1.1: Player camera upkeep (chase recentre + cockpit look). Only matters while the player drives.
+	if (HasPlayerDriver())
+	{
+		UpdatePlayerCameraRig(DeltaTime);
+	}
 
-	// Active gyroscopic anti-roll / anti-pitch stabilizer (prevents bikes/autos from nose-diving under hard braking)
-	if (FMath::Abs(CurRot.Pitch) > 14.0f || FMath::Abs(CurRot.Roll) > 14.0f)
+	const FRotator CurRot = GetActorRotation();
+	const FVector Loc = GetActorLocation();
+
+	// Anti-roll / anti-pitch stabilizer.
+	// v1.1 FIX (cars spinning / jittering): the old code TELEPORTED the rotation back to +-12 deg every
+	// frame once tilt passed 14 deg. A per-frame teleport fights the Chaos solver, so cars wobbled,
+	// lost grip and spun in circles. Now: (1) above 18 deg we only damp roll/pitch angular velocity
+	// (physics-friendly), (2) a hard snap happens only in a genuine near-flip (> 40 deg).
+	const float AbsPitch = FMath::Abs(CurRot.Pitch);
+	const float AbsRoll = FMath::Abs(CurRot.Roll);
+	if (AbsPitch > 18.0f || AbsRoll > 18.0f)
 	{
 		if (USkeletalMeshComponent* Skel = GetMesh())
 		{
@@ -339,65 +390,207 @@ void AHGVehicleBase::Tick(float DeltaTime)
 			{
 				const FVector WorldAng = Skel->GetPhysicsAngularVelocityInDegrees();
 				const FVector LocalAng = GetActorTransform().InverseTransformVectorNoScale(WorldAng);
-				const FVector SafeWorldAng = GetActorTransform().TransformVectorNoScale(FVector(LocalAng.X * 0.15f, LocalAng.Y * 0.15f, LocalAng.Z));
+				// keep yaw rate (steering), damp roll (X) and pitch (Y) spin
+				const FVector SafeWorldAng = GetActorTransform().TransformVectorNoScale(FVector(LocalAng.X * 0.35f, LocalAng.Y * 0.35f, LocalAng.Z));
 				Skel->SetPhysicsAngularVelocityInDegrees(SafeWorldAng);
 			}
 		}
-		const FRotator StabilizedRot(FMath::Clamp(CurRot.Pitch, -12.0f, 12.0f), CurRot.Yaw, FMath::Clamp(CurRot.Roll, -12.0f, 12.0f));
-		SetActorRotation(StabilizedRot, ETeleportType::TeleportPhysics);
+		if (AbsPitch > 40.0f || AbsRoll > 40.0f)
+		{
+			const FRotator StabilizedRot(FMath::Clamp(CurRot.Pitch, -15.0f, 15.0f), CurRot.Yaw, FMath::Clamp(CurRot.Roll, -15.0f, 15.0f));
+			SetActorRotation(StabilizedRot, ETeleportType::TeleportPhysics);
+		}
 	}
 
+	// Auto-righting recovery onto the nearest road lane if flipped or knocked airborne.
 	const float UpZ = GetActorUpVector().Z;
-	const bool bOutOfBoundsZ = (Loc.Z > 120.0f || Loc.Z < -25.0f);
+	const bool bOutOfBoundsZ = (Loc.Z > 140.0f || Loc.Z < -25.0f);
 
 	if (UpZ < 0.85f || bOutOfBoundsZ)
 	{
 		FlipAccumSec += DeltaTime;
-		const float TriggerTime = bOutOfBoundsZ ? 0.65f : 2.0f;
+		const float TriggerTime = bOutOfBoundsZ ? 0.8f : 2.0f;
 		if (FlipAccumSec >= TriggerTime)
 		{
-			FlipAccumSec = 0.0f;
-			FVector SafeLoc(Loc.X, Loc.Y, 4.0f);
-			float SafeYaw = CurRot.Yaw;
-			if (UWorld* World = GetWorld())
+			RecoveryRetryTimer -= DeltaTime;
+			if (RecoveryRetryTimer <= 0.0f)
 			{
-				if (const UHGCityDataSubsystem* City = World->GetSubsystem<UHGCityDataSubsystem>())
+				FVector SafeLoc;
+				float SafeYaw = CurRot.Yaw;
+				if (FindSafeRecoverySpot(Loc, SafeLoc, SafeYaw))
 				{
-					const int32 NearestNode = City->FindNearestRoadNode(Loc);
-					const TArray<FHGRoadNode>& Nodes = City->GetRoadNodes();
-					if (Nodes.IsValidIndex(NearestNode))
-					{
-						SafeLoc = Nodes[NearestNode].Location;
-						if (Nodes[NearestNode].OutgoingEdgeIndices.Num() > 0)
-						{
-							const int32 NextN = City->GetRoadEdges()[Nodes[NearestNode].OutgoingEdgeIndices[0]].ToNodeIdx;
-							if (Nodes.IsValidIndex(NextN))
-							{
-								const FVector SegDir = (Nodes[NextN].Location - SafeLoc).GetSafeNormal2D();
-								SafeYaw = SegDir.Rotation().Yaw;
-								SafeLoc += FVector(-SegDir.Y, SegDir.X, 0.0f) * 85.0f;
-							}
-						}
-					}
-				}
-				FHitResult GroundHit;
-				FCollisionQueryParams QP;
-				QP.AddIgnoredActor(this);
-				if (World->LineTraceSingleByChannel(GroundHit, FVector(SafeLoc.X, SafeLoc.Y, 600.0f), FVector(SafeLoc.X, SafeLoc.Y, -300.0f), ECC_WorldStatic, QP))
-				{
-					SafeLoc.Z = GroundHit.ImpactPoint.Z + 2.0f;
+					ResetPhysicsUprightZeroVelocity(SafeLoc, SafeYaw);
+					RecoveryRetryTimer = 0.0f;
 				}
 				else
 				{
-					SafeLoc.Z = 2.0f;
+					// Every candidate spot is occupied (player standing there / other car). Wait and retry
+					// instead of teleporting onto someone.
+					RecoveryRetryTimer = 1.0f;
 				}
 			}
-			ResetPhysicsUprightZeroVelocity(SafeLoc, SafeYaw);
 		}
 	}
 	else
 	{
 		FlipAccumSec = 0.0f;
+		RecoveryRetryTimer = 0.0f;
+	}
+}
+
+bool AHGVehicleBase::IsSpotClearForVehicle(const FVector& SpotLoc) const
+{
+	UWorld* World = GetWorld();
+	if (!World) return false;
+
+	// Rule 1: never within 7 m of the player pawn (on foot OR in another car).
+	if (APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(World, 0))
+	{
+		if (PlayerPawn != this && FVector::DistSquared2D(PlayerPawn->GetActorLocation(), SpotLoc) < 700.0f * 700.0f)
+		{
+			return false;
+		}
+	}
+
+	// Rule 2: no pawn or vehicle body inside a 3.2 m sphere at chassis height.
+	TArray<FOverlapResult> Overlaps;
+	FCollisionObjectQueryParams ObjParams;
+	ObjParams.AddObjectTypesToQuery(ECC_Pawn);
+	ObjParams.AddObjectTypesToQuery(ECC_Vehicle);
+	ObjParams.AddObjectTypesToQuery(ECC_PhysicsBody);
+	FCollisionQueryParams QP(SCENE_QUERY_STAT(HGVehRecoveryOverlap), false, this);
+	World->OverlapMultiByObjectType(Overlaps, SpotLoc + FVector(0.0f, 0.0f, 90.0f), FQuat::Identity, ObjParams,
+		FCollisionShape::MakeSphere(320.0f), QP);
+	for (const FOverlapResult& O : Overlaps)
+	{
+		if (O.GetActor() && O.GetActor() != this)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+bool AHGVehicleBase::FindSafeRecoverySpot(const FVector& FromLoc, FVector& OutLoc, float& OutYaw) const
+{
+	UWorld* World = GetWorld();
+	const UHGCityDataSubsystem* City = World ? World->GetSubsystem<UHGCityDataSubsystem>() : nullptr;
+	if (!World)
+	{
+		return false;
+	}
+
+	// Candidate list: nearest road node + its neighbours (each with left-lane offset), then the car's own
+	// XY. The first candidate that passes IsSpotClearForVehicle() wins.
+	TArray<TPair<FVector, float>> Candidates;
+	if (City)
+	{
+		const TArray<FHGRoadNode>& Nodes = City->GetRoadNodes();
+		const TArray<FHGRoadEdge>& Edges = City->GetRoadEdges();
+		const int32 NearestNode = City->FindNearestRoadNode(FromLoc);
+		if (Nodes.IsValidIndex(NearestNode))
+		{
+			const FHGRoadNode& N = Nodes[NearestNode];
+			for (int32 EIdx : N.OutgoingEdgeIndices)
+			{
+				if (!Edges.IsValidIndex(EIdx)) continue;
+				const int32 NextN = Edges[EIdx].ToNodeIdx;
+				if (!Nodes.IsValidIndex(NextN)) continue;
+				const FVector SegDir = (Nodes[NextN].Location - N.Location).GetSafeNormal2D();
+				// Indian LEFT-hand lane: UE is X-forward / Y-right, so "left" of SegDir is (Dir.Y, -Dir.X).
+				const FVector LeftLane(SegDir.Y, -SegDir.X, 0.0f);
+				const float Yaw = SegDir.Rotation().Yaw;
+				Candidates.Emplace(N.Location + LeftLane * 160.0f + SegDir * 600.0f, Yaw);
+				Candidates.Emplace(FMath::Lerp(N.Location, Nodes[NextN].Location, 0.5f) + LeftLane * 160.0f, Yaw);
+				if (Candidates.Num() >= 8) break;
+			}
+		}
+	}
+	Candidates.Emplace(FVector(FromLoc.X, FromLoc.Y, 0.0f), GetActorRotation().Yaw);
+
+	FCollisionQueryParams QP(SCENE_QUERY_STAT(HGVehRecoveryGround), false, this);
+	for (const TPair<FVector, float>& C : Candidates)
+	{
+		FVector Spot = C.Key;
+		FHitResult GroundHit;
+		if (World->LineTraceSingleByChannel(GroundHit, FVector(Spot.X, Spot.Y, 600.0f), FVector(Spot.X, Spot.Y, -300.0f), ECC_WorldStatic, QP))
+		{
+			// Reject rooftops / building blocks: street level is ~Z 0 in the flat voxel city.
+			if (GroundHit.ImpactPoint.Z > 15.0f) continue;
+			Spot.Z = GroundHit.ImpactPoint.Z + 2.0f;
+		}
+		else
+		{
+			Spot.Z = 2.0f;
+		}
+		if (IsSpotClearForVehicle(Spot))
+		{
+			OutLoc = Spot;
+			OutYaw = C.Value;
+			return true;
+		}
+	}
+	return false;
+}
+
+void AHGVehicleBase::UpdatePlayerCameraRig(float DeltaTime)
+{
+	TimeSinceLookInputSec += DeltaTime;
+	AController* PC = GetController();
+	if (!PC) return;
+
+	if (bFirstPersonView)
+	{
+		// Cockpit: view = vehicle heading (yaw only, no chassis roll) + mouse look offset.
+		// When the player stops looking around, the offset eases back to straight ahead.
+		if (TimeSinceLookInputSec > 1.5f)
+		{
+			CockpitLookOffset = FMath::RInterpTo(CockpitLookOffset, FRotator::ZeroRotator, DeltaTime, 2.5f);
+		}
+		if (CockpitCamera)
+		{
+			const FRotator Heading(GetActorRotation().Pitch * 0.5f, GetActorRotation().Yaw, 0.0f);
+			CockpitCamera->SetWorldRotation(Heading + CockpitLookOffset);
+		}
+		return;
+	}
+
+	// Chase cam: GTA-style auto recentre behind the car once the player stops moving the mouse and
+	// the car is actually driving. Pitch eases to a pleasant -12 deg (looking slightly DOWN at the car).
+	if (TimeSinceLookInputSec > 1.2f && GetSpeedKmh() > 8.0f)
+	{
+		const FRotator Cur = PC->GetControlRotation();
+		const FRotator Desired(-12.0f, GetActorRotation().Yaw, 0.0f);
+		PC->SetControlRotation(FMath::RInterpTo(Cur, Desired, DeltaTime, 2.2f));
+	}
+}
+
+void AHGVehicleBase::SetFirstPersonView(bool bFirstPerson)
+{
+	bFirstPersonView = bFirstPerson;
+	CockpitLookOffset = FRotator::ZeroRotator;
+	if (ChaseCamera) ChaseCamera->SetActive(!bFirstPerson);
+	if (CockpitCamera) CockpitCamera->SetActive(bFirstPerson);
+
+	// Hide the seated driver's head/cap in FPP so the cockpit camera never looks through our own head.
+	const bool bShowHead = !bFirstPerson;
+	if (DriverHeadMesh) DriverHeadMesh->SetVisibility(bShowHead && DriverRoot && DriverRoot->IsVisible());
+	if (DriverCapMesh) DriverCapMesh->SetVisibility(bShowHead && DriverRoot && DriverRoot->IsVisible());
+}
+
+void AHGVehicleBase::AddCockpitLook(float YawDelta, float PitchDelta)
+{
+	TimeSinceLookInputSec = 0.0f;
+	CockpitLookOffset.Yaw = FMath::Clamp(CockpitLookOffset.Yaw + YawDelta, -120.0f, 120.0f);
+	CockpitLookOffset.Pitch = FMath::Clamp(CockpitLookOffset.Pitch + PitchDelta, -35.0f, 25.0f);
+}
+
+void AHGVehicleBase::SnapChaseCameraBehind(AController* InController)
+{
+	TimeSinceLookInputSec = 10.0f;
+	if (InController)
+	{
+		InController->SetControlRotation(FRotator(-12.0f, GetActorRotation().Yaw, 0.0f));
 	}
 }
 
@@ -494,8 +687,19 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 		WheelOffsetR = FVector(-285.0f, 108.0f, 52.0f);
 		FallbackScale = FVector(8.2f, 2.4f, 2.7f);
 		SpringArm->TargetArmLength = 880.0f;
-		SpringArm->SocketOffset = FVector(0.0f, 0.0f, 260.0f);
 		break;
+	}
+
+	// v1.1: Chase-camera pivot height per body (roof height + margin) so the probe always starts in open
+	// air above the vehicle. Bus is tall, bike is low. Flow: used by SpringArm every frame.
+	{
+		float PivotZ = 150.0f;
+		float SocketZ = 40.0f;
+		if (VehicleKind == EHGVehicleKind::Bike) { PivotZ = 130.0f; SocketZ = 35.0f; }
+		else if (VehicleKind == EHGVehicleKind::AutoRickshaw) { PivotZ = 165.0f; SocketZ = 35.0f; }
+		else if (VehicleKind == EHGVehicleKind::Bus) { PivotZ = 300.0f; SocketZ = 70.0f; }
+		SpringArm->SetRelativeLocation(FVector(0.0f, 0.0f, PivotZ));
+		SpringArm->SocketOffset = FVector(0.0f, 0.0f, SocketZ);
 	}
 
 	// Position interior seats, steering control, driver seat pose, and headlight/taillight bars per vehicle archetype
@@ -537,6 +741,13 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 	default: // SUV & PoliceCruiser (Indian right-hand drive +Y driver side)
 		SetupSeatAndLights(FVector(16, 32, 62), FVector(-64, 0, 62), true, FVector(46, 32, 86), FVector(16, 32, 74), FVector(168, 0, 66), FVector(-168, 0, 66), 0.92f);
 		break;
+	}
+
+	// v1.1: FPP cockpit camera = seated driver's eye (driver head block sits +56 above DriverRoot).
+	// +12 forward so the camera is just in front of the (hidden in FPP) head block, never inside it.
+	if (CockpitCamera && DriverRoot)
+	{
+		CockpitCamera->SetRelativeLocation(DriverRoot->GetRelativeLocation() + FVector(12.0f, 0.0f, 60.0f));
 	}
 
 	if (USkeletalMesh* LoadedSkel = LoadObject<USkeletalMesh>(nullptr, *AssetPath))
@@ -582,6 +793,11 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 		SteerData->AddKey(25.0f, 0.78f);
 		SteerData->AddKey(70.0f, 0.42f);
 		SteerData->AddKey(120.0f, 0.28f);
+
+		// v1.1: Suspension raycasts ignore Pawns. Why: wheels were "driving up" onto the player / police
+		// constable capsules, lifting the chassis so it toppled onto the character. Pawns are still hit
+		// by the chassis body itself (normal collisions), only the wheel traces skip them.
+		MoveComp->WheelTraceCollisionResponses.SetResponse(ECC_Pawn, ECR_Ignore);
 
 		MoveComp->DifferentialSetup.DifferentialType = EVehicleDifferential::AllWheelDrive;
 		MoveComp->TransmissionSetup.bUseAutomaticGears = true;
