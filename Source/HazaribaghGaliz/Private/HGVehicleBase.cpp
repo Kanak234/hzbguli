@@ -27,75 +27,102 @@
 
 UHGVehicleWheel::UHGVehicleWheel()
 {
+	// Base rear wheel aligned with UE 5.8 TP_VehicleAdvSportsWheelRear & Chaos defaults.
+	// Why: old values (Friction 1.25, CorneringStiffness 520) caused severe understeer and slipping.
 	AxleType = EAxleType::Rear;
-	WheelRadius = 35.0f;
-	WheelWidth = 20.0f;
-	FrictionForceMultiplier = 1.25f;
-	CorneringStiffness = 520.0f;
+	WheelRadius = 38.0f;
+	WheelWidth = 26.0f;
+	FrictionForceMultiplier = 3.4f;
+	CorneringStiffness = 1100.0f;
 	MaxSteerAngle = 0.0f;
+	MaxBrakeTorque = 3800.0f;
+	MaxHandBrakeTorque = 6000.0f;
 	bAffectedByEngine = true;
 	bAffectedBySteering = false;
 	bAffectedByBrake = true;
 	bAffectedByHandbrake = true;
 	SuspensionMaxRaise = 10.0f;
 	SuspensionMaxDrop = 10.0f;
-	SuspensionDampingRatio = 0.72f;
+	SuspensionDampingRatio = 0.65f;
 	SpringRate = 280.0f;
 	SpringPreload = 50.0f;
+	SlipThreshold = 100.0f;
+	SkidThreshold = 100.0f;
 }
 
 UHGVehicleSteerWheel::UHGVehicleSteerWheel()
 {
 	AxleType = EAxleType::Front;
-	MaxSteerAngle = 32.0f;
+	FrictionForceMultiplier = 3.0f;
+	CorneringStiffness = 1050.0f;
+	MaxSteerAngle = 40.0f;
+	MaxBrakeTorque = 4500.0f;
 	bAffectedBySteering = true;
 	bAffectedByHandbrake = false;
 }
 
 UHGWheel_AutoR::UHGWheel_AutoR()
 {
-	WheelRadius = 28.0f; WheelWidth = 20.0f;
-	FrictionForceMultiplier = 1.05f; CorneringStiffness = 420.0f;
-	SpringRate = 360.0f; SpringPreload = 55.0f; SuspensionMaxRaise = 8.0f; SuspensionMaxDrop = 8.0f;
-	SuspensionDampingRatio = 0.82f;
+	WheelRadius = 28.0f; WheelWidth = 22.0f;
+	FrictionForceMultiplier = 3.2f; CorneringStiffness = 1000.0f;
+	MaxBrakeTorque = 3200.0f; MaxHandBrakeTorque = 4800.0f;
+	SpringRate = 320.0f; SpringPreload = 50.0f; SuspensionMaxRaise = 8.0f; SuspensionMaxDrop = 8.0f;
+	SuspensionDampingRatio = 0.70f;
 }
 UHGWheel_AutoF::UHGWheel_AutoF()
 {
-	AxleType = EAxleType::Front; MaxSteerAngle = 28.0f; bAffectedBySteering = true; bAffectedByHandbrake = false;
+	AxleType = EAxleType::Front;
+	FrictionForceMultiplier = 2.9f; CorneringStiffness = 980.0f;
+	MaxSteerAngle = 40.0f; MaxBrakeTorque = 3800.0f;
+	bAffectedBySteering = true; bAffectedByHandbrake = false;
 }
 
 UHGWheel_BikeR::UHGWheel_BikeR()
 {
 	WheelRadius = 30.0f; WheelWidth = 24.0f;
-	FrictionForceMultiplier = 0.92f; CorneringStiffness = 340.0f;
-	SpringRate = 540.0f; SpringPreload = 80.0f; SuspensionMaxRaise = 6.0f; SuspensionMaxDrop = 6.0f;
-	SuspensionDampingRatio = 0.88f;
+	FrictionForceMultiplier = 3.1f; CorneringStiffness = 980.0f;
+	MaxBrakeTorque = 2800.0f; MaxHandBrakeTorque = 4200.0f;
+	SpringRate = 360.0f; SpringPreload = 55.0f; SuspensionMaxRaise = 6.0f; SuspensionMaxDrop = 6.0f;
+	SuspensionDampingRatio = 0.72f;
 }
 UHGWheel_BikeF::UHGWheel_BikeF()
 {
-	AxleType = EAxleType::Front; MaxSteerAngle = 20.0f; bAffectedBySteering = true; bAffectedByHandbrake = false;
+	AxleType = EAxleType::Front;
+	FrictionForceMultiplier = 2.8f; CorneringStiffness = 950.0f;
+	MaxSteerAngle = 36.0f; MaxBrakeTorque = 3200.0f;
+	bAffectedBySteering = true; bAffectedByHandbrake = false;
 }
 
 UHGWheel_SUVR::UHGWheel_SUVR()
 {
-	WheelRadius = 38.0f; WheelWidth = 26.0f;
-	SpringRate = 520.0f; SpringPreload = 90.0f; SuspensionMaxRaise = 10.0f; SuspensionMaxDrop = 10.0f;
-	SuspensionDampingRatio = 0.74f;
+	WheelRadius = 38.0f; WheelWidth = 28.0f;
+	FrictionForceMultiplier = 3.6f; CorneringStiffness = 1150.0f;
+	MaxBrakeTorque = 4800.0f; MaxHandBrakeTorque = 7000.0f;
+	SpringRate = 480.0f; SpringPreload = 85.0f; SuspensionMaxRaise = 10.0f; SuspensionMaxDrop = 10.0f;
+	SuspensionDampingRatio = 0.68f;
 }
 UHGWheel_SUVF::UHGWheel_SUVF()
 {
-	AxleType = EAxleType::Front; MaxSteerAngle = 32.0f; bAffectedBySteering = true; bAffectedByHandbrake = false;
+	AxleType = EAxleType::Front;
+	FrictionForceMultiplier = 3.1f; CorneringStiffness = 1100.0f;
+	MaxSteerAngle = 38.0f; MaxBrakeTorque = 5500.0f;
+	bAffectedBySteering = true; bAffectedByHandbrake = false;
 }
 
 UHGWheel_BusR::UHGWheel_BusR()
 {
-	WheelRadius = 52.0f; WheelWidth = 34.0f;
-	SpringRate = 1400.0f; SpringPreload = 220.0f; SuspensionMaxRaise = 12.0f; SuspensionMaxDrop = 12.0f;
-	SuspensionDampingRatio = 0.78f;
+	WheelRadius = 52.0f; WheelWidth = 36.0f;
+	FrictionForceMultiplier = 3.8f; CorneringStiffness = 1200.0f;
+	MaxBrakeTorque = 9500.0f; MaxHandBrakeTorque = 12000.0f;
+	SpringRate = 1200.0f; SpringPreload = 190.0f; SuspensionMaxRaise = 12.0f; SuspensionMaxDrop = 12.0f;
+	SuspensionDampingRatio = 0.72f;
 }
 UHGWheel_BusF::UHGWheel_BusF()
 {
-	AxleType = EAxleType::Front; MaxSteerAngle = 28.0f; bAffectedBySteering = true; bAffectedByHandbrake = false;
+	AxleType = EAxleType::Front;
+	FrictionForceMultiplier = 3.3f; CorneringStiffness = 1150.0f;
+	MaxSteerAngle = 34.0f; MaxBrakeTorque = 11000.0f;
+	bAffectedBySteering = true; bAffectedByHandbrake = false;
 }
 
 AHGVehicleBase::AHGVehicleBase()
@@ -130,32 +157,52 @@ AHGVehicleBase::AHGVehicleBase()
 	// Seed default Chaos torque, steering, and wheel setups in constructor before initial physics registration
 	if (UChaosWheeledVehicleMovementComponent* MoveComp = Cast<UChaosWheeledVehicleMovementComponent>(GetVehicleMovementComponent()))
 	{
-		// CRITICAL: Allow AI Traffic & Police Chaos vehicles to drive cleanly without a PlayerController possessing them!
+		// Match UE 5.8 TP_VehicleAdvSportsCar baseline setup in constructor.
 		MoveComp->SetRequiresControllerForInputs(false);
 		MoveComp->bReverseAsBrake = true;
+		MoveComp->bThrottleAsBrake = true;
+		MoveComp->bLegacyWheelFrictionPosition = true;
+		MoveComp->DragCoefficient = 0.31f;
 		MoveComp->Mass = 1200.0f;
-		MoveComp->EngineSetup.MaxTorque = 550.0f;
-		MoveComp->EngineSetup.MaxRPM = 6000.0f;
+		MoveComp->EngineSetup.MaxTorque = 650.0f;
+		MoveComp->EngineSetup.MaxRPM = 6500.0f;
 		MoveComp->EngineSetup.EngineIdleRPM = 900.0f;
+		MoveComp->EngineSetup.EngineBrakeEffect = 0.18f;
+		MoveComp->EngineSetup.EngineRevUpMOI = 5.0f;
+		MoveComp->EngineSetup.EngineRevDownRate = 600.0f;
+
+		MoveComp->TransmissionSetup.bUseAutomaticGears = true;
+		MoveComp->TransmissionSetup.bUseAutoReverse = true;
+		MoveComp->TransmissionSetup.FinalRatio = 2.81f;
+		MoveComp->TransmissionSetup.ChangeUpRPM = 5500.0f;
+		MoveComp->TransmissionSetup.ChangeDownRPM = 2000.0f;
+		MoveComp->TransmissionSetup.GearChangeTime = 0.2f;
+		MoveComp->TransmissionSetup.TransmissionEfficiency = 0.9f;
+		MoveComp->TransmissionSetup.ForwardGearRatios = { 4.25f, 2.52f, 1.66f, 1.22f, 1.0f };
+		MoveComp->TransmissionSetup.ReverseGearRatios = { 4.04f };
+
+		MoveComp->SteeringSetup.SteeringType = ESteeringType::Ackermann;
+		MoveComp->SteeringSetup.AngleRatio = 0.7f;
 
 		FRichCurve* TorqueData = MoveComp->EngineSetup.TorqueCurve.GetRichCurve();
-		TorqueData->AddKey(0.0f, 0.55f);
+		TorqueData->AddKey(0.0f, 0.70f);
 		TorqueData->AddKey(2700.0f, 1.0f);
-		TorqueData->AddKey(4800.0f, 0.85f);
-		TorqueData->AddKey(6000.0f, 0.45f);
+		TorqueData->AddKey(5000.0f, 0.88f);
+		TorqueData->AddKey(6500.0f, 0.50f);
 
 		FRichCurve* SteerData = MoveComp->SteeringSetup.SteeringCurve.GetRichCurve();
 		SteerData->AddKey(0.0f, 1.0f);
-		SteerData->AddKey(25.0f, 0.78f);
-		SteerData->AddKey(70.0f, 0.42f);
-		SteerData->AddKey(120.0f, 0.28f);
+		SteerData->AddKey(30.0f, 0.85f);
+		SteerData->AddKey(75.0f, 0.52f);
+		SteerData->AddKey(130.0f, 0.34f);
 
 		MoveComp->WheelSetups.SetNum(4);
 		const FName BoneNames[4] = { TEXT("Wheel_FL"), TEXT("Wheel_FR"), TEXT("Wheel_RL"), TEXT("Wheel_RR") };
 		for (int32 i = 0; i < 4; ++i)
 		{
-			MoveComp->WheelSetups[i].WheelClass = (i < 2) ? UHGVehicleSteerWheel::StaticClass() : UHGVehicleWheel::StaticClass();
+			MoveComp->WheelSetups[i].WheelClass = (i < 2) ? UHGWheel_AutoF::StaticClass() : UHGWheel_AutoR::StaticClass();
 			MoveComp->WheelSetups[i].BoneName = BoneNames[i];
+			MoveComp->WheelSetups[i].AdditionalOffset = FVector::ZeroVector;
 		}
 	}
 
@@ -266,8 +313,27 @@ AHGVehicleBase::AHGVehicleBase()
 void AHGVehicleBase::BeginPlay()
 {
 	Super::BeginPlay();
+	// Only configures physics once: if spawned via SpawnConfiguredVehicle(), VehicleKind is already set.
 	ConfigureVehicleKind(VehicleKind);
 	UpdateDriverAndLightVisuals();
+}
+
+AHGVehicleBase* AHGVehicleBase::SpawnConfiguredVehicle(UWorld* World, const FTransform& Transform, EHGVehicleKind InKind,
+	ESpawnActorCollisionHandlingMethod Handling)
+{
+	if (!World) return nullptr;
+	// Deferred spawn sets VehicleKind BEFORE BeginPlay(), avoiding double RecreatePhysicsState().
+	// Calling ConfigureVehicleKind() right after FinishSpawning guarantees configuration even in
+	// headless test worlds where BeginPlay may not fire automatically; the guard makes BeginPlay a no-op.
+	AHGVehicleBase* Veh = World->SpawnActorDeferred<AHGVehicleBase>(
+		AHGVehicleBase::StaticClass(), Transform, nullptr, nullptr, Handling);
+	if (Veh)
+	{
+		Veh->VehicleKind = InKind;
+		Veh->FinishSpawning(Transform);
+		Veh->ConfigureVehicleKind(InKind);
+	}
+	return Veh;
 }
 
 void AHGVehicleBase::UpdateDriverAndLightVisuals()
@@ -364,6 +430,23 @@ void AHGVehicleBase::Tick(float DeltaTime)
 		const bool bRedPhase = FMath::Sin(SirenFlashTimer) > 0.0f;
 		PoliceBeaconRed->SetIntensity(bRedPhase ? 18000.0f : 0.0f);
 		PoliceBeaconBlue->SetIntensity(bRedPhase ? 0.0f : 18000.0f);
+	}
+
+	// Match UE 5.8 TP_VehicleAdvPawn: 0.0 angular damping on ground so steering turns crisply,
+	// 3.0 only when airborne to prevent wild flips.
+	if (USkeletalMeshComponent* Skel = GetMesh())
+	{
+		if (UChaosWheeledVehicleMovementComponent* MoveComp = Cast<UChaosWheeledVehicleMovementComponent>(GetVehicleMovementComponent()))
+		{
+			const bool bOnGround = MoveComp->IsMovingOnGround();
+			Skel->SetAngularDamping(bOnGround ? 0.0f : 3.0f);
+		}
+	}
+
+	// v1.2: Per-frame player longitudinal state machine (Forward / Brake / StopHold / Reverse) + smooth steering.
+	if (bPlayerDriveActive || HasPlayerDriver())
+	{
+		UpdatePlayerDriveControls(DeltaTime);
 	}
 
 	// v1.1: Player camera upkeep (chase recentre + cockpit look). Only matters while the player drives.
@@ -604,88 +687,136 @@ void AHGVehicleBase::ResetPhysicsUprightZeroVelocity(const FVector& WorldLoc, fl
 		Skel->SetPhysicsLinearVelocity(FVector::ZeroVector);
 		Skel->SetPhysicsAngularVelocityInDegrees(FVector::ZeroVector);
 	}
-	SetDriveInputs(0.0f, 0.0f, 1.0f, true);
+	// v1.2 FIX: With bReverseAsBrake=true, parked cars must hold Brake=0 + Handbrake=true.
+	// The old Brake=1.0 engaged reverse gear and fought the handbrake.
+	DriveState = EHGVehicleDriveState::StoppedHold;
+	ReverseHoldTimer = 0.0f;
+	DesiredDriveAxis = 0.0f;
+	DesiredSteerAxis = 0.0f;
+	SmoothedSteer = 0.0f;
+	bDesiredHandbrake = true;
+	SetDriveInputs(0.0f, 0.0f, 0.0f, true);
 	FlipAccumSec = 0.0f;
 }
 
 void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 {
+	// v1.2 FIX: Avoid rebuilding Chaos physics twice per spawn when already configured for this kind.
+	if (bHasConfiguredPhysics && ConfiguredPhysicsKind == InKind)
+	{
+		return;
+	}
+	bHasConfiguredPhysics = true;
+	ConfiguredPhysicsKind = InKind;
+	ConfigureCallCount++;
 	VehicleKind = InKind;
 
+	// Wheel bone positions live in the imported glTF SkeletalMeshes (Wheel_FL/FR/RL/RR).
+	// These values are actively applied to WheelSetups, wheel classes, and transmission below.
 	FString AssetPath;
 	float ChassisMass = 1200.0f;
-	float MaxTorque = 550.0f;
-	float MaxRPM = 6000.0f;
-	float MaxSteer = 42.0f;
-	float WheelRad = 34.0f;
-	FVector WheelOffsetF(125.0f, 75.0f, 34.0f);
-	FVector WheelOffsetR(-125.0f, 75.0f, 34.0f);
+	float MaxTorque = 650.0f;
+	float MaxRPM = 6500.0f;
+	float FinalRatio = 2.81f;
+	float DragCoeff = 0.31f;
+	float MaxSteerDeg = 40.0f;
+	float FrontWheelRad = 38.0f;
+	float RearWheelRad = 38.0f;
+	FVector CoMOverride(0.0f, 0.0f, 20.0f);
+	FVector InertiaScale(1.8f, 1.8f, 1.0f);
 	FVector FallbackScale(2.8f, 1.6f, 1.2f);
+	TSubclassOf<UChaosVehicleWheel> FrontWheelCls = UHGWheel_AutoF::StaticClass();
+	TSubclassOf<UChaosVehicleWheel> RearWheelCls = UHGWheel_AutoR::StaticClass();
 
 	switch (VehicleKind)
 	{
 	case EHGVehicleKind::AutoRickshaw:
 		AssetPath = TEXT("/Game/Vehicles/SK_AutoRickshaw/SK_AutoRickshaw/SkeletalMeshes/SK_AutoRickshaw.SK_AutoRickshaw");
-		ChassisMass = 1100.0f;
-		MaxTorque = 480.0f;
-		MaxRPM = 5600.0f;
-		MaxSteer = 42.0f; // Tight galiyaan turning radius without rollover
-		WheelRad = 26.0f;
-		WheelOffsetF = FVector(105.0f, 18.0f, 26.0f);
-		WheelOffsetR = FVector(-95.0f, 65.0f, 26.0f);
+		ChassisMass = 950.0f;
+		MaxTorque = 520.0f;
+		MaxRPM = 5800.0f;
+		FinalRatio = 3.20f;
+		DragCoeff = 0.38f;
+		MaxSteerDeg = 40.0f; // Tight galiyaan turning radius
+		FrontWheelRad = 28.0f;
+		RearWheelRad = 28.0f;
+		CoMOverride = FVector(0.0f, 0.0f, 18.0f);
+		InertiaScale = FVector(1.8f, 1.8f, 1.0f);
 		FallbackScale = FVector(2.3f, 1.35f, 1.5f);
+		FrontWheelCls = UHGWheel_AutoF::StaticClass();
+		RearWheelCls = UHGWheel_AutoR::StaticClass();
 		SpringArm->TargetArmLength = 440.0f;
 		break;
 
 	case EHGVehicleKind::Bike:
 		AssetPath = TEXT("/Game/Vehicles/SK_Bike/SK_Bike/SkeletalMeshes/SK_Bike.SK_Bike");
-		ChassisMass = 750.0f;
-		MaxTorque = 260.0f;
+		ChassisMass = 650.0f;
+		MaxTorque = 420.0f;
 		MaxRPM = 8200.0f;
-		MaxSteer = 36.0f;
-		WheelRad = 30.0f;
-		WheelOffsetF = FVector(88.0f, 18.0f, 30.0f);
-		WheelOffsetR = FVector(-88.0f, 18.0f, 30.0f);
+		FinalRatio = 3.10f;
+		DragCoeff = 0.28f;
+		MaxSteerDeg = 36.0f;
+		FrontWheelRad = 30.0f;
+		RearWheelRad = 30.0f;
+		CoMOverride = FVector(0.0f, 0.0f, 12.0f);
+		InertiaScale = FVector(2.2f, 2.2f, 1.0f);
 		FallbackScale = FVector(1.9f, 0.55f, 1.0f);
+		FrontWheelCls = UHGWheel_BikeF::StaticClass();
+		RearWheelCls = UHGWheel_BikeR::StaticClass();
 		SpringArm->TargetArmLength = 390.0f;
 		break;
 
 	case EHGVehicleKind::SUV:
 		AssetPath = TEXT("/Game/Vehicles/SK_DamodarSUV/SK_DamodarSUV/SkeletalMeshes/SK_DamodarSUV.SK_DamodarSUV");
-		ChassisMass = 2200.0f;
-		MaxTorque = 840.0f;
-		MaxRPM = 6400.0f;
-		MaxSteer = 38.0f;
-		WheelRad = 38.0f;
-		WheelOffsetF = FVector(142.0f, 82.0f, 38.0f);
-		WheelOffsetR = FVector(-142.0f, 82.0f, 38.0f);
+		ChassisMass = 1850.0f;
+		MaxTorque = 920.0f;
+		MaxRPM = 6600.0f;
+		FinalRatio = 2.81f;
+		DragCoeff = 0.34f;
+		MaxSteerDeg = 38.0f;
+		FrontWheelRad = 38.0f;
+		RearWheelRad = 38.0f;
+		CoMOverride = FVector(0.0f, 0.0f, 24.0f);
+		InertiaScale = FVector(1.8f, 1.8f, 1.0f);
 		FallbackScale = FVector(3.8f, 1.85f, 1.55f);
+		FrontWheelCls = UHGWheel_SUVF::StaticClass();
+		RearWheelCls = UHGWheel_SUVR::StaticClass();
 		SpringArm->TargetArmLength = 540.0f;
 		break;
 
 	case EHGVehicleKind::PoliceCruiser:
 		AssetPath = TEXT("/Game/Vehicles/SK_PoliceCruiser/SK_PoliceCruiser/SkeletalMeshes/SK_PoliceCruiser.SK_PoliceCruiser");
-		ChassisMass = 2300.0f;
-		MaxTorque = 960.0f; // Interceptor pursuit tuning
-		MaxRPM = 6800.0f;
-		MaxSteer = 38.0f;
-		WheelRad = 38.0f;
-		WheelOffsetF = FVector(142.0f, 82.0f, 38.0f);
-		WheelOffsetR = FVector(-142.0f, 82.0f, 38.0f);
+		ChassisMass = 1850.0f;
+		MaxTorque = 1050.0f; // Interceptor pursuit tuning
+		MaxRPM = 7000.0f;
+		FinalRatio = 2.81f;
+		DragCoeff = 0.31f;
+		MaxSteerDeg = 38.0f;
+		FrontWheelRad = 38.0f;
+		RearWheelRad = 38.0f;
+		CoMOverride = FVector(0.0f, 0.0f, 24.0f);
+		InertiaScale = FVector(1.8f, 1.8f, 1.0f);
 		FallbackScale = FVector(3.8f, 1.85f, 1.55f);
+		FrontWheelCls = UHGWheel_SUVF::StaticClass();
+		RearWheelCls = UHGWheel_SUVR::StaticClass();
 		SpringArm->TargetArmLength = 540.0f;
 		break;
 
 	case EHGVehicleKind::Bus:
 		AssetPath = TEXT("/Game/Vehicles/SK_JheelBus/SK_JheelBus/SkeletalMeshes/SK_JheelBus.SK_JheelBus");
-		ChassisMass = 7500.0f;
-		MaxTorque = 1850.0f;
-		MaxRPM = 3600.0f;
-		MaxSteer = 32.0f;
-		WheelRad = 52.0f;
-		WheelOffsetF = FVector(285.0f, 108.0f, 52.0f);
-		WheelOffsetR = FVector(-285.0f, 108.0f, 52.0f);
+		ChassisMass = 6500.0f;
+		MaxTorque = 2400.0f;
+		MaxRPM = 4000.0f;
+		FinalRatio = 3.40f;
+		DragCoeff = 0.45f;
+		MaxSteerDeg = 34.0f;
+		FrontWheelRad = 52.0f;
+		RearWheelRad = 52.0f;
+		CoMOverride = FVector(0.0f, 0.0f, 35.0f);
+		InertiaScale = FVector(1.9f, 1.9f, 1.0f);
 		FallbackScale = FVector(8.2f, 2.4f, 2.7f);
+		FrontWheelCls = UHGWheel_BusF::StaticClass();
+		RearWheelCls = UHGWheel_BusR::StaticClass();
 		SpringArm->TargetArmLength = 880.0f;
 		break;
 	}
@@ -755,8 +886,9 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 		GetMesh()->SetSkeletalMesh(LoadedSkel);
 		GetMesh()->SetSimulatePhysics(true);
 		GetMesh()->SetCenterOfMass(FVector::ZeroVector); // Prevent double-stacking with Chaos CenterOfMassOverride
-		GetMesh()->SetAngularDamping(5.2f);
-		GetMesh()->SetLinearDamping(0.28f);
+		// Match UE 5.8 TP_VehicleAdvPawn: 0.0 angular damping on ground (3.0 airborne in Tick).
+		GetMesh()->SetAngularDamping(0.0f);
+		GetMesh()->SetLinearDamping(0.05f);
 		FallbackBodyMesh->SetVisibility(false);
 	}
 	else
@@ -766,58 +898,72 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 		FallbackBodyMesh->SetVisibility(true);
 	}
 
-	// Configure Chaos Wheeled Vehicle Movement component with exact per-kind wheel radii & anti-roll tuning
+	// Configure Chaos Wheeled Vehicle Movement component aligned with UE 5.8 TP_VehicleAdvSportsCar.
 	if (UChaosWheeledVehicleMovementComponent* MoveComp = Cast<UChaosWheeledVehicleMovementComponent>(GetVehicleMovementComponent()))
 	{
 		MoveComp->SetRequiresControllerForInputs(false);
 		MoveComp->bReverseAsBrake = true;
+		MoveComp->bThrottleAsBrake = true;
+		MoveComp->bLegacyWheelFrictionPosition = true;
+		MoveComp->DragCoefficient = DragCoeff;
 		MoveComp->SetSleeping(false);
 		MoveComp->bEnableCenterOfMassOverride = true;
-		MoveComp->CenterOfMassOverride = (VehicleKind == EHGVehicleKind::Bike) ? FVector(0.0f, 0.0f, -8.0f) : FVector(0.0f, 0.0f, 8.0f);
-		MoveComp->InertiaTensorScale = (VehicleKind == EHGVehicleKind::Bike) ? FVector(7.5f, 9.5f, 1.0f) : FVector(3.8f, 4.5f, 1.0f);
+		MoveComp->CenterOfMassOverride = CoMOverride;
+		MoveComp->InertiaTensorScale = InertiaScale;
 		MoveComp->Mass = ChassisMass;
+
 		MoveComp->EngineSetup.MaxTorque = MaxTorque;
 		MoveComp->EngineSetup.MaxRPM = MaxRPM;
 		MoveComp->EngineSetup.EngineIdleRPM = 900.0f;
+		MoveComp->EngineSetup.EngineBrakeEffect = 0.18f;
+		MoveComp->EngineSetup.EngineRevUpMOI = 5.0f;
+		MoveComp->EngineSetup.EngineRevDownRate = 600.0f;
 
 		FRichCurve* TorqueData = MoveComp->EngineSetup.TorqueCurve.GetRichCurve();
 		TorqueData->Reset();
-		TorqueData->AddKey(0.0f, 0.55f);
-		TorqueData->AddKey(MaxRPM * 0.45f, 1.0f);
-		TorqueData->AddKey(MaxRPM * 0.80f, 0.85f);
-		TorqueData->AddKey(MaxRPM, 0.45f);
+		TorqueData->AddKey(0.0f, 0.70f);
+		TorqueData->AddKey(MaxRPM * 0.42f, 1.0f);
+		TorqueData->AddKey(MaxRPM * 0.80f, 0.88f);
+		TorqueData->AddKey(MaxRPM, 0.50f);
+
+		MoveComp->SteeringSetup.SteeringType = ESteeringType::Ackermann;
+		MoveComp->SteeringSetup.AngleRatio = 0.7f;
 
 		FRichCurve* SteerData = MoveComp->SteeringSetup.SteeringCurve.GetRichCurve();
 		SteerData->Reset();
 		SteerData->AddKey(0.0f, 1.0f);
-		SteerData->AddKey(25.0f, 0.78f);
-		SteerData->AddKey(70.0f, 0.42f);
-		SteerData->AddKey(120.0f, 0.28f);
+		SteerData->AddKey(30.0f, 0.85f);
+		SteerData->AddKey(75.0f, 0.52f);
+		SteerData->AddKey(130.0f, 0.34f);
 
-		// v1.1: Suspension raycasts ignore Pawns. Why: wheels were "driving up" onto the player / police
-		// constable capsules, lifting the chassis so it toppled onto the character. Pawns are still hit
-		// by the chassis body itself (normal collisions), only the wheel traces skip them.
+		// Suspension raycasts ignore Pawns so wheels never climb character capsules.
 		MoveComp->WheelTraceCollisionResponses.SetResponse(ECC_Pawn, ECR_Ignore);
 
 		MoveComp->DifferentialSetup.DifferentialType = EVehicleDifferential::AllWheelDrive;
+		MoveComp->DifferentialSetup.FrontRearSplit = 0.5f;
+
 		MoveComp->TransmissionSetup.bUseAutomaticGears = true;
+		MoveComp->TransmissionSetup.bUseAutoReverse = true;
+		MoveComp->TransmissionSetup.FinalRatio = FinalRatio;
+		MoveComp->TransmissionSetup.ChangeUpRPM = MaxRPM * 0.82f;
+		MoveComp->TransmissionSetup.ChangeDownRPM = MaxRPM * 0.32f;
+		MoveComp->TransmissionSetup.GearChangeTime = 0.2f;
+		MoveComp->TransmissionSetup.TransmissionEfficiency = 0.9f;
+		MoveComp->TransmissionSetup.ForwardGearRatios = { 4.25f, 2.52f, 1.66f, 1.22f, 1.0f };
+		MoveComp->TransmissionSetup.ReverseGearRatios = { 4.04f };
 
-		TSubclassOf<UChaosVehicleWheel> FrontWheelCls = UHGWheel_AutoF::StaticClass();
-		TSubclassOf<UChaosVehicleWheel> RearWheelCls = UHGWheel_AutoR::StaticClass();
-		if (VehicleKind == EHGVehicleKind::Bike)
+		// Apply MaxSteerDeg & wheel radii directly to wheel class CDOs so they are always active.
+		if (UChaosVehicleWheel* FrontCDO = FrontWheelCls ? FrontWheelCls->GetDefaultObject<UChaosVehicleWheel>() : nullptr)
 		{
-			FrontWheelCls = UHGWheel_BikeF::StaticClass(); RearWheelCls = UHGWheel_BikeR::StaticClass();
+			FrontCDO->MaxSteerAngle = MaxSteerDeg;
+			FrontCDO->WheelRadius = FrontWheelRad;
 		}
-		else if (VehicleKind == EHGVehicleKind::SUV || VehicleKind == EHGVehicleKind::PoliceCruiser)
+		if (UChaosVehicleWheel* RearCDO = RearWheelCls ? RearWheelCls->GetDefaultObject<UChaosVehicleWheel>() : nullptr)
 		{
-			FrontWheelCls = UHGWheel_SUVF::StaticClass(); RearWheelCls = UHGWheel_SUVR::StaticClass();
-		}
-		else if (VehicleKind == EHGVehicleKind::Bus)
-		{
-			FrontWheelCls = UHGWheel_BusF::StaticClass(); RearWheelCls = UHGWheel_BusR::StaticClass();
+			RearCDO->WheelRadius = RearWheelRad;
 		}
 
-		// Configure 4 wheel slots mapped to standard glTF bones
+		// Configure 4 wheel slots mapped to standard glTF bones (Wheel_FL/FR/RL/RR).
 		MoveComp->WheelSetups.SetNum(4);
 		const FName BoneNames[4] = { TEXT("Wheel_FL"), TEXT("Wheel_FR"), TEXT("Wheel_RL"), TEXT("Wheel_RR") };
 
@@ -853,13 +999,18 @@ FString AHGVehicleBase::GetVehicleDisplayName() const
 	}
 }
 
-float AHGVehicleBase::GetSpeedKmh() const
+float AHGVehicleBase::GetSignedForwardSpeedKmh() const
 {
 	if (const UChaosVehicleMovementComponent* MoveComp = GetVehicleMovementComponent())
 	{
-		return FMath::Abs(MoveComp->GetForwardSpeed()) * 0.036f; // cm/s -> km/h
+		return MoveComp->GetForwardSpeed() * 0.036f; // cm/s -> km/h (negative = reversing)
 	}
-	return FMath::Abs(GetVelocity().Size()) * 0.036f;
+	return FVector::DotProduct(GetVelocity(), GetActorForwardVector()) * 0.036f;
+}
+
+float AHGVehicleBase::GetSpeedKmh() const
+{
+	return FMath::Abs(GetSignedForwardSpeedKmh());
 }
 
 bool AHGVehicleBase::TryEnterVehicle(AHGPlayerCharacter* Driver)
@@ -869,8 +1020,25 @@ bool AHGVehicleBase::TryEnterVehicle(AHGPlayerCharacter* Driver)
 		return false;
 	}
 
-	const bool bWasOccupiedByAI = (bIsTrafficAI || bIsPoliceAI) && !CurrentDriver.IsValid();
+	const bool bWasPolice = bIsPoliceAI;
+	const bool bWasOccupiedByAI = (bIsTrafficAI || bWasPolice || bIsFixedRouteBus || bIsPassengerAuto) && !CurrentDriver.IsValid();
+
+	// v1.2 FIX: A hijacked vehicle permanently leaves ALL AI controllers (traffic, police, bus, auto).
 	bIsTrafficAI = false;
+	bIsPoliceAI = false;
+	bIsFixedRouteBus = false;
+	bIsPassengerAuto = false;
+	SetSirenActive(false);
+
+	// Reset drive state cleanly so player starts stopped with handbrake released.
+	DriveState = EHGVehicleDriveState::StoppedHold;
+	ReverseHoldTimer = 0.0f;
+	DesiredDriveAxis = 0.0f;
+	DesiredSteerAxis = 0.0f;
+	SmoothedSteer = 0.0f;
+	bDesiredHandbrake = false;
+	bPlayerDriveActive = true;
+	SetDriveInputs(0.0f, 0.0f, 0.0f, false);
 
 	CurrentDriver = Driver;
 	CachedDriverVisState = -1;
@@ -887,7 +1055,7 @@ bool AHGVehicleBase::TryEnterVehicle(AHGPlayerCharacter* Driver)
 	{
 		if (UHGWantedDirectorSubsystem* Wanted = GetWorld()->GetSubsystem<UHGWantedDirectorSubsystem>())
 		{
-			Wanted->ReportCrime(TEXT("Vehicle Theft"), GetActorLocation(), Driver, bIsPoliceAI ? 2 : 1);
+			Wanted->ReportCrime(TEXT("Vehicle Theft"), GetActorLocation(), Driver, bWasPolice ? 2 : 1);
 		}
 	}
 
@@ -903,7 +1071,15 @@ void AHGVehicleBase::ExitVehicle()
 
 	AHGPlayerCharacter* Driver = CurrentDriver.Get();
 	CurrentDriver.Reset();
-	SetDriveInputs(0.0f, 0.0f, 1.0f, true);
+	bPlayerDriveActive = false;
+	DriveState = EHGVehicleDriveState::StoppedHold;
+	ReverseHoldTimer = 0.0f;
+	DesiredDriveAxis = 0.0f;
+	DesiredSteerAxis = 0.0f;
+	SmoothedSteer = 0.0f;
+	bDesiredHandbrake = true;
+	// v1.2 FIX: Parked = zero throttle, zero brake, handbrake ON (never Brake=1 with bReverseAsBrake=true).
+	SetDriveInputs(0.0f, 0.0f, 0.0f, true);
 	CachedDriverVisState = -1;
 	UpdateDriverAndLightVisuals();
 
@@ -937,16 +1113,135 @@ void AHGVehicleBase::ExitVehicle()
 	}
 }
 
+void AHGVehicleBase::SetPlayerControls(float ForwardBrakeAxis, float SteerAxis, bool bHandbrake)
+{
+	bPlayerDriveActive = true;
+	DesiredDriveAxis = FMath::Clamp(ForwardBrakeAxis, -1.0f, 1.0f);
+	DesiredSteerAxis = FMath::Clamp(SteerAxis, -1.0f, 1.0f);
+	bDesiredHandbrake = bHandbrake;
+}
+
+void AHGVehicleBase::UpdatePlayerDriveControls(float DeltaTime)
+{
+	UChaosVehicleMovementComponent* MoveComp = GetVehicleMovementComponent();
+	if (!MoveComp) return;
+
+	// Smooth steering interpolation (snappy turn-in, slightly faster self-centering).
+	const float SteerRate = (FMath::Abs(DesiredSteerAxis) > FMath::Abs(SmoothedSteer)) ? 6.5f : 9.0f;
+	SmoothedSteer = FMath::FInterpConstantTo(SmoothedSteer, DesiredSteerAxis, DeltaTime, SteerRate);
+
+	const float SignedSpeedKmh = GetSignedForwardSpeedKmh();
+	constexpr float StopSpeedKmh = 3.0f;
+	constexpr float StopHoldDwellSec = 0.20f;
+
+	float ThrottleOut = 0.0f;
+	float BrakeOut = 0.0f;
+
+	if (bDesiredHandbrake)
+	{
+		// Space handbrake overrides throttle cleanly.
+		DriveState = EHGVehicleDriveState::StoppedHold;
+		ReverseHoldTimer = 0.0f;
+		ThrottleOut = 0.0f;
+		BrakeOut = (FMath::Abs(SignedSpeedKmh) > StopSpeedKmh) ? 0.6f : 0.0f;
+	}
+	else if (DesiredDriveAxis > 0.05f)
+	{
+		// W pressed: brake if rolling backward, otherwise drive forward in gear >= 1.
+		ReverseHoldTimer = 0.0f;
+		if (SignedSpeedKmh < -StopSpeedKmh)
+		{
+			DriveState = EHGVehicleDriveState::Braking;
+			ThrottleOut = 0.0f;
+			BrakeOut = 0.0f;
+			if (MoveComp->GetTargetGear() < 1)
+			{
+				MoveComp->SetTargetGear(1, true);
+			}
+			// With bReverseAsBrake=true and bThrottleAsBrake=true, positive throttle brakes when rolling backward.
+			ThrottleOut = DesiredDriveAxis;
+		}
+		else
+		{
+			DriveState = EHGVehicleDriveState::Forward;
+			if (MoveComp->GetTargetGear() < 1)
+			{
+				MoveComp->SetTargetGear(1, true);
+			}
+			ThrottleOut = DesiredDriveAxis;
+			BrakeOut = 0.0f;
+		}
+	}
+	else if (DesiredDriveAxis < -0.05f)
+	{
+		const float SStrength = -DesiredDriveAxis;
+		if (SignedSpeedKmh > StopSpeedKmh)
+		{
+			// Moving forward -> brake first! Never jump straight to reverse.
+			DriveState = EHGVehicleDriveState::Braking;
+			ReverseHoldTimer = 0.0f;
+			ThrottleOut = 0.0f;
+			BrakeOut = SStrength;
+		}
+		else if (DriveState != EHGVehicleDriveState::Reverse)
+		{
+			// Just came to a stop -> hold briefly before engaging reverse gear.
+			DriveState = EHGVehicleDriveState::StoppedHold;
+			ReverseHoldTimer += DeltaTime;
+			ThrottleOut = 0.0f;
+			BrakeOut = 0.0f;
+			if (ReverseHoldTimer >= StopHoldDwellSec)
+			{
+				DriveState = EHGVehicleDriveState::Reverse;
+				MoveComp->SetTargetGear(-1, true);
+				BrakeOut = SStrength;
+			}
+		}
+		else
+		{
+			// Actively reversing: in UE 5.8 bReverseAsBrake=true, positive BrakeInput drives reverse when TargetGear < 0.
+			if (MoveComp->GetTargetGear() >= 0)
+			{
+				MoveComp->SetTargetGear(-1, true);
+			}
+			ThrottleOut = 0.0f;
+			BrakeOut = SStrength;
+		}
+	}
+	else
+	{
+		// Coast / idle: reset hold dwell so next S press brakes/holds properly.
+		ReverseHoldTimer = 0.0f;
+		DriveState = (FMath::Abs(SignedSpeedKmh) <= StopSpeedKmh)
+			? EHGVehicleDriveState::StoppedHold
+			: ((SignedSpeedKmh > 0.0f) ? EHGVehicleDriveState::Forward : EHGVehicleDriveState::Reverse);
+		ThrottleOut = 0.0f;
+		BrakeOut = 0.0f;
+	}
+
+	MoveComp->SetRequiresControllerForInputs(false);
+	if (ThrottleOut > 0.02f || BrakeOut > 0.02f)
+	{
+		MoveComp->SetSleeping(false);
+	}
+	MoveComp->SetThrottleInput(FMath::Clamp(ThrottleOut, 0.0f, 1.0f));
+	MoveComp->SetSteeringInput(FMath::Clamp(SmoothedSteer, -1.0f, 1.0f));
+	MoveComp->SetBrakeInput(FMath::Clamp(BrakeOut, 0.0f, 1.0f));
+	MoveComp->SetHandbrakeInput(bDesiredHandbrake);
+}
+
 void AHGVehicleBase::SetDriveInputs(float Throttle, float Steering, float Brake, bool bHandbrake)
 {
 	if (UChaosVehicleMovementComponent* MoveComp = GetVehicleMovementComponent())
 	{
 		MoveComp->SetRequiresControllerForInputs(false);
-		if (FMath::Abs(Throttle) > 0.02f)
+		if (FMath::Abs(Throttle) > 0.02f || FMath::Abs(Brake) > 0.02f)
 		{
 			MoveComp->SetSleeping(false);
 		}
-		MoveComp->SetThrottleInput(FMath::Clamp(Throttle, -1.0f, 1.0f));
+		// Never pass negative throttle when bReverseAsBrake=true (Chaos clamps it to 0).
+		const float SafeThrottle = MoveComp->bReverseAsBrake ? FMath::Clamp(Throttle, 0.0f, 1.0f) : FMath::Clamp(Throttle, -1.0f, 1.0f);
+		MoveComp->SetThrottleInput(SafeThrottle);
 		MoveComp->SetSteeringInput(FMath::Clamp(Steering, -1.0f, 1.0f));
 		MoveComp->SetBrakeInput(FMath::Clamp(Brake, 0.0f, 1.0f));
 		MoveComp->SetHandbrakeInput(bHandbrake);

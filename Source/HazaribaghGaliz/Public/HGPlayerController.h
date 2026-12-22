@@ -102,6 +102,14 @@ protected:
 	void CaptureNextVoxelShot();
 	void FinishVisualTest();
 
+	// Step 1 automated in-game vehicle driving acceptance harness (-Step1DriveTest)
+	void StartStep1DriveTest();
+	void TickStep1DriveTest(float DeltaTime);
+	void BeginStep1Vehicle(int32 VehIdx);
+	void FinishStep1DriveTest();
+	void OnStep1ScreenshotCaptured(int32 Width, int32 Height, const TArray<FColor>& Bitmap);
+	virtual void PlayerTick(float DeltaTime) override;
+
 	// Input Handlers
 	void OnMove(const FInputActionValue& Val);
 	void OnLook(const FInputActionValue& Val);
@@ -132,6 +140,7 @@ protected:
 	// v1.1: Remembered camera preference per mode (TPP default for both)
 	bool bPreferVehicleFPP = false;
 	bool bPreferFootFPP = false;
+	float CurrentVehicleThrottle = 0.0f; // v1.2: W (+1) / S (-1) routed through AHGVehicleBase drive state machine
 	float CurrentVehicleSteer = 0.0f;
 	bool bVehicleHandbrakeHeld = false; // v1.1.1: Space held? Throttle input must not override it
 
@@ -157,6 +166,31 @@ protected:
 	bool bRunVoxelVisualTest = false;
 	FString PendingScreenshotFilename = TEXT("shipping_visual_test.png");
 	TArray<FString> VoxelTestTelemetryLines;
+
+	// Step 1 live vehicle driving test harness state (-Step1DriveTest)
+	bool bRunStep1DriveTest = false;
+	int32 Step1VehIdx = 0;
+	int32 Step1Phase = 0;
+	float Step1PhaseTimer = 0.0f;
+	float Step1PrevYaw = 0.0f;
+	float Step1AccumYaw = 0.0f;
+	float Step1MinUpZ = 1.0f;
+	FVector Step1StartPos = FVector::ZeroVector;
+	FVector Step1StartFwd = FVector::ForwardVector;
+	float Step1FwdDistM = 0.0f, Step1FwdSpeed = 0.0f;
+	float Step1RightYaw = 0.0f, Step1LeftYaw = 0.0f, Step1CircleYaw = 0.0f;
+	float Step1BrakeSec = 0.0f, Step1BrakeSpeed = 0.0f;
+	float Step1RevDispM = 0.0f, Step1RevSpeed = 0.0f, Step1RevTurnYaw = 0.0f;
+	float Step1HoldDriftM = 0.0f, Step1HoldSpeed = 0.0f;
+	bool Step1PoliceCleared = true;
+	int32 Step1EnterExitOk = 0;
+	int32 Step1CfgCount = 0;
+	bool Step1AllPassed = true;
+	bool Step1ShotPending = false;
+	FString Step1PendingShotPath;
+	UPROPERTY(Transient) TObjectPtr<AActor> Step1PadActor;
+	UPROPERTY(Transient) TObjectPtr<AHGVehicleBase> Step1ActiveVeh;
+	TArray<FString> Step1JsonLines;
 
 	// Runtime Input Assets
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> IMC_OnFoot;

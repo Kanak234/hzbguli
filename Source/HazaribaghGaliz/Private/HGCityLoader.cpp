@@ -1593,7 +1593,7 @@ void AHGCityLoader::PopulateRegionHISMs(FHGVoxelRegionSlot& Slot, const FIntPoin
 		}
 	}
 
-	// Emit dense forest trees & rural district trees on demand
+	// Emit dense forest trees & rural district trees on demand (strictly inside +-25 km world bounds!)
 	for (int32 ly = 2; ly < SectorSizeM - 2; ly += 6)
 	{
 		for (int32 lx = 2; lx < SectorSizeM - 2; lx += 6)
@@ -1601,7 +1601,7 @@ void AHGCityLoader::PopulateRegionHISMs(FHGVoxelRegionSlot& Slot, const FIntPoin
 			const int32 CellIdx = ly * SectorSizeM + lx;
 			if (LocalGround[CellIdx] != static_cast<uint8>(EHGVoxelBlock::Grass)) continue;
 			const int32 gx = XStart + lx, gy = YStart + ly;
-			if (InGrid(gx, gy)) continue; // Core grid already placed park/urban trees into SectorToProps
+			if (!InWorldBounds(gx, gy) || InGrid(gx, gy)) continue; // Stay inside +-25km & skip core grid
 
 			const bool bForest = (LocalForest[CellIdx] != 0);
 			const uint32 Seed = HGVoxelCityHelper::Hash2D(gx, gy, 999);

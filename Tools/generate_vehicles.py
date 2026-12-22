@@ -60,13 +60,28 @@ def build_vehicle_gltf(filename: str, body_color, accent_color, glass_color, cha
     Materials:
       0: M_Body, 1: M_Accent, 2: M_Tire, 3: M_GlassHub (trimmed grey/glass), 4: M_Headlamp
     """
+    # v1.2 ROOT-CAUSE FIX (BUG-009): UE 5.8 Interchange glTF import maps (glTF X, Y, Z) -> (UE X, Z, Y).
+    # Previously length was on glTF Z -> UE Y, so ALL 5 vehicles & wheel bones were 90 degrees sideways!
+    # Rotating (x, y, z) -> (z, y, -x) puts length on glTF X -> UE +X (forward), width on glTF Z -> UE +Y (right),
+    # height on glTF Y -> UE +Z (up), preserving det=+1 right-handed winding.
+    def rot_v(x, y, z):
+        return (z, y, -x)
+
+    # Swap FL<->FR / RL<->RR labels after +90 deg Y-rotation so Wheel_FL is genuinely Front-Left (UE +X, -Y).
+    swap_label = {"Wheel_FL": "Wheel_FR", "Wheel_FR": "Wheel_FL", "Wheel_RL": "Wheel_RR", "Wheel_RR": "Wheel_RL"}
+    rot_wheels = []
+    for name, wx, wy, wz, rad, wid in wheel_specs:
+        rwx, rwy, rwz = rot_v(wx, wy, wz)
+        rot_wheels.append((swap_label.get(name, name), rwx, rwy, rwz, rad, wid))
+    rot_wheels.sort(key=lambda w: ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"].index(w[0]))
+
     joint_defs = [
         ("Root",     [0.0, 0.0, 0.0], [1, 2, 3, 4, 5]),
         ("Chassis",  [0.0, 0.0, 0.0], []),
-        ("Wheel_FL", [wheel_specs[0][1], wheel_specs[0][2], wheel_specs[0][3]], []),
-        ("Wheel_FR", [wheel_specs[1][1], wheel_specs[1][2], wheel_specs[1][3]], []),
-        ("Wheel_RL", [wheel_specs[2][1], wheel_specs[2][2], wheel_specs[2][3]], []),
-        ("Wheel_RR", [wheel_specs[3][1], wheel_specs[3][2], wheel_specs[3][3]], []),
+        ("Wheel_FL", [rot_wheels[0][1], rot_wheels[0][2], rot_wheels[0][3]], []),
+        ("Wheel_FR", [rot_wheels[1][1], rot_wheels[1][2], rot_wheels[1][3]], []),
+        ("Wheel_RL", [rot_wheels[2][1], rot_wheels[2][2], rot_wheels[2][3]], []),
+        ("Wheel_RR", [rot_wheels[3][1], rot_wheels[3][2], rot_wheels[3][3]], []),
     ]
 
     ibm_bytes = bytearray()
@@ -82,9 +97,17 @@ def build_vehicle_gltf(filename: str, body_color, accent_color, glass_color, cha
 
     all_parts = []
     for cx, cy, cz, sx, sy, sz, mat_idx in chassis_parts:
-        all_parts.append(make_box_geometry(cx, cy, cz, sx, sy, sz, 1, mat_idx))
-    for idx, (_, wx, wy, wz, rad, wid) in enumerate(wheel_specs):
-        append_voxel_wheel(all_parts, wx, wy, wz, rad, wid, 2 + idx, mat_tire=2, mat_hub=3)
+        rcx, rcy, rcz = rot_v(cx, cy, cz)
+        # Box sizes swap X and Z to match rotated orientation.
+        all_parts.append(make_box_geometry(rcx, rcy, rcz, sz, sy, sx, 1, mat_idx))
+    for idx, (_, wx, wy, wz, rad, wid) in enumerate(rot_wheels):
+        # Wheel box helper expects width along X; rotate vertices & normals inside all_parts below.
+        tmp_parts = []
+        append_voxel_wheel(tmp_parts, 0.0, 0.0, 0.0, rad, wid, 2 + idx, mat_tire=2, mat_hub=3)
+        for positions, normals, indices, joints, weights, mat_idx in tmp_parts:
+            rpos = [tuple(map(sum, zip(rot_v(*p), (wx, wy, wz)))) for p in positions]
+            rnrm = [rot_v(*n) for n in normals]
+            all_parts.append((rpos, rnrm, indices, joints, weights, mat_idx))
 
     buf = bytearray(ibm_bytes)
     buffer_views = [{"buffer": 0, "byteOffset": 0, "byteLength": len(ibm_bytes)}]

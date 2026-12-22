@@ -244,9 +244,8 @@ void UHGStorySubsystem::SetupCurrentStage()
 		{
 			VehSpawn.Z = 4.0f;
 		}
-		if (AHGVehicleBase* V = GetWorld()->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), VehSpawn, FRotator(0.0f, VehYaw, 0.0f), Params))
+		if (AHGVehicleBase* V = AHGVehicleBase::SpawnConfiguredVehicle(GetWorld(), FTransform(FRotator(0.0f, VehYaw, 0.0f), VehSpawn), Kind, Params.SpawnCollisionHandlingOverride))
 		{
-			V->ConfigureVehicleKind(Kind);
 			V->ResetPhysicsUprightZeroVelocity(VehSpawn, VehYaw);
 			StageVehicle = V;
 		}

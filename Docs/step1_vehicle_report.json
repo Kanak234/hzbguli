@@ -1,0 +1,10 @@
+{
+  "all_passed": true,
+  "vehicles": [
+  {"vehicle":"Bhaukal Auto-Rickshaw","pass":true,"cfg_count":1,"fwd_dist_m":25.16,"fwd_kmh":71.4,"right90_yaw":90.0,"left90_yaw":-90.3,"circle360_yaw":360.2,"brake_sec":1.98,"brake_kmh":2.3,"rev_disp_m":-20.74,"rev_kmh":-47.7,"rev_turn_yaw":-224.1,"hold_drift_m":0.00,"hold_kmh":0.0,"min_up_z":1.000,"enter_exit_ok":20,"police_cleared":true},
+  {"vehicle":"Gali 150 Bike","pass":true,"cfg_count":1,"fwd_dist_m":36.90,"fwd_kmh":106.2,"right90_yaw":90.7,"left90_yaw":-90.2,"circle360_yaw":360.0,"brake_sec":1.28,"brake_kmh":2.8,"rev_disp_m":-30.87,"rev_kmh":-74.9,"rev_turn_yaw":-169.9,"hold_drift_m":0.00,"hold_kmh":0.0,"min_up_z":0.999,"enter_exit_ok":20,"police_cleared":true},
+  {"vehicle":"Damodar Cruiser SUV","pass":true,"cfg_count":1,"fwd_dist_m":32.14,"fwd_kmh":87.6,"right90_yaw":90.5,"left90_yaw":-90.3,"circle360_yaw":360.1,"brake_sec":1.33,"brake_kmh":2.2,"rev_disp_m":-27.67,"rev_kmh":-83.9,"rev_turn_yaw":-150.9,"hold_drift_m":0.00,"hold_kmh":0.0,"min_up_z":1.000,"enter_exit_ok":20,"police_cleared":true},
+  {"vehicle":"Hazaribagh Police Cruiser","pass":true,"cfg_count":1,"fwd_dist_m":36.43,"fwd_kmh":98.2,"right90_yaw":90.3,"left90_yaw":-90.0,"circle360_yaw":360.6,"brake_sec":1.18,"brake_kmh":2.1,"rev_disp_m":-30.66,"rev_kmh":-89.2,"rev_turn_yaw":-154.8,"hold_drift_m":0.00,"hold_kmh":0.0,"min_up_z":1.000,"enter_exit_ok":20,"police_cleared":true},
+  {"vehicle":"Jheel Express Bus","pass":true,"cfg_count":1,"fwd_dist_m":21.50,"fwd_kmh":52.3,"right90_yaw":90.6,"left90_yaw":-90.3,"circle360_yaw":360.2,"brake_sec":1.23,"brake_kmh":2.4,"rev_disp_m":-17.95,"rev_kmh":-57.8,"rev_turn_yaw":-128.5,"hold_drift_m":0.00,"hold_kmh":0.0,"min_up_z":1.000,"enter_exit_ok":20,"police_cleared":true}
+  ]
+}

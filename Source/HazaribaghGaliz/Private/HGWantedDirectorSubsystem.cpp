@@ -471,9 +471,8 @@ void UHGWantedDirectorSubsystem::MaintainTacticalUnits(APawn* PlayerPawn)
 			const FRotator Facing(0.0f, (PlayerLoc - SpawnLoc).Rotation().Yaw, 0.0f);
 			FActorSpawnParameters Params;
 			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding;
-			if (AHGVehicleBase* Cruiser = World->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), SpawnLoc, Facing, Params))
+			if (AHGVehicleBase* Cruiser = AHGVehicleBase::SpawnConfiguredVehicle(World, FTransform(Facing, SpawnLoc), EHGVehicleKind::PoliceCruiser, Params.SpawnCollisionHandlingOverride))
 			{
-				Cruiser->ConfigureVehicleKind(EHGVehicleKind::PoliceCruiser);
 				Cruiser->ResetPhysicsUprightZeroVelocity(SpawnLoc, Facing.Yaw);
 				Cruiser->bIsPoliceAI = true;
 				Cruiser->SetSirenActive(true);
@@ -548,9 +547,8 @@ void UHGWantedDirectorSubsystem::UpdateRoadblocks(APawn* PlayerPawn)
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding;
 
 	// Park a Police Cruiser across the lane as an interactive barricade
-	if (AHGVehicleBase* BlockCruiser = World->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), BlockLoc, BlockRot, Params))
+	if (AHGVehicleBase* BlockCruiser = AHGVehicleBase::SpawnConfiguredVehicle(World, FTransform(BlockRot, BlockLoc), EHGVehicleKind::PoliceCruiser, Params.SpawnCollisionHandlingOverride))
 	{
-		BlockCruiser->ConfigureVehicleKind(EHGVehicleKind::PoliceCruiser);
 		BlockCruiser->ResetPhysicsUprightZeroVelocity(BlockLoc, BlockRot.Yaw);
 		BlockCruiser->bIsPoliceAI = true;
 		BlockCruiser->SetSirenActive(true);

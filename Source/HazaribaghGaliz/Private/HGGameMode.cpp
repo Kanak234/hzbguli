@@ -170,9 +170,8 @@ void AHGGameMode::BeginPlay()
 		if (IsOpenSkyRoad(TryPos.X, TryPos.Y, RoadG))
 		{
 			const FVector UprightPos(RoadG.X, RoadG.Y, RoadG.Z + 2.0f);
-			if (AHGVehicleBase* Veh = World->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), UprightPos, FRotator(0.0f, SpawnYaw, 0.0f), Params))
+			if (AHGVehicleBase* Veh = AHGVehicleBase::SpawnConfiguredVehicle(World, FTransform(FRotator(0.0f, SpawnYaw, 0.0f), UprightPos), S.Kind, Params.SpawnCollisionHandlingOverride))
 			{
-				Veh->ConfigureVehicleKind(S.Kind);
 				Veh->ResetPhysicsUprightZeroVelocity(UprightPos, SpawnYaw);
 				Veh->bIsTrafficAI = S.bTrafficAI;
 				Veh->bIsPassengerAuto = (S.Kind == EHGVehicleKind::AutoRickshaw);
@@ -231,10 +230,9 @@ void AHGGameMode::BeginPlay()
 		const FRotator RoadYaw = (RoadNodes[NextN].Location - RN.Location).GetSafeNormal2D().Rotation();
 		const FVector RoadHit = NearbyGrounds[k];
 		const FVector UprightPos(RoadHit.X, RoadHit.Y, RoadHit.Z + 2.0f);
-		if (AHGVehicleBase* Veh = World->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), UprightPos, FRotator(0.0f, RoadYaw.Yaw, 0.0f), Params))
+		const EHGVehicleKind Kind = VehKinds[k % 6];
+		if (AHGVehicleBase* Veh = AHGVehicleBase::SpawnConfiguredVehicle(World, FTransform(FRotator(0.0f, RoadYaw.Yaw, 0.0f), UprightPos), Kind, Params.SpawnCollisionHandlingOverride))
 		{
-			const EHGVehicleKind Kind = VehKinds[k % 6];
-			Veh->ConfigureVehicleKind(Kind);
 			Veh->ResetPhysicsUprightZeroVelocity(UprightPos, RoadYaw.Yaw);
 			Veh->bIsTrafficAI = true;
 			Veh->bIsPassengerAuto = (Kind == EHGVehicleKind::AutoRickshaw);

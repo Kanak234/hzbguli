@@ -1,0 +1,598 @@
+{
+  "version": 1,
+  "description": "Original offline Hinglish NPC dialogue bank for Hazaribagh Galiz (v1.2-2172).",
+  "roles": {
+    "chaiwala": {
+      "greet": [
+        "Aao Rana bhai, ek cutting adrak chai lagau kya?",
+        "Arre badshah, subah se nazar nahi aaye! Baitho, garam chai ready hai.",
+        "Bolo bhai, cheeni kam ya full kadak Hazaribagh style?",
+        "Jhanda Chowk ki thandi hawa mein ek cup chai toh banti hai yaar.",
+        "Namaste Rana, ketli garam hai aur gossip aur bhi garam!",
+        "Aa jao, aangan mein baitho. Dhoop achhi nikli hai aaj.",
+        "Arre wah, bade din baad dikhe! Kaam dhandha kaisa chal raha hai?",
+        "Chai pi ke jaao bhai, bhaag daud toh poora din chalti rahegi.",
+        "Boliye sarkar, kullhad mein du ya steel glass mein?",
+        "Suno bhai, aaj elaichi bhi daali hai khas. Ek sip lo aur mood set karo."
+      ],
+      "work": [
+        "Ek kaam sunoge? Matwari wale bhaiya ko jaldi ek dabba pahunchana hai.",
+        "Guddu mechanic keh raha tha kisi bharosemand driver ki zaroorat hai aaj.",
+        "Auto stand pe pucho bhai, raat ko delivery ke achhe paise milte hain.",
+        "Bara Bazar ke Seth ji ko Canary Hill se maal mangwana tha shayad.",
+        "Naina madam kal raat Jheel FM se kisi source ko dhoondh rahi thi.",
+        "Hazaribagh Bus Stand ke paas parcel run mil sakta hai—[J] daba ke dekh lo.",
+        "Agar bike tez hai toh Sindur highway wali race mein kismat aazma lo.",
+        "Chai ki dukaan pe toh sirf khabar milti hai, kaam ke liye Guddu se milo!",
+        "Ek driver beemar pad gaya tha kal, uski taxi shift khali padi hai.",
+        "Subah-subah Korrah yard side kaam zyada nikalta hai, nazar rakhna."
+      ],
+      "directions": [
+        "Canary Hill jaana hai toh east road pakdo, jheel se pehle hi mudna padega.",
+        "Bara Bazar idhar se seedha andar wali gali mein hai—auto horn baja ke chalna.",
+        "Hazaribagh Jheel south side pe hai, shaam ko sunset dekhne jana zaroor.",
+        "Bus Stand pahunchna aasaan hai, Jhanda Chowk se main road pakad lo.",
+        "Boddom Bazar garage north-west ki taraf padta hai, Guddu wahi milega.",
+        "Sindur jaane ke liye seedha highway niklo, raaste mein naka dekh lena.",
+        "Korrah industrial side East-North mein hai, wahan raat ko traffic kam hota hai.",
+        "VBU campus road seedhi hai bhai, subah students ki bheed mil sakti hai.",
+        "Matwari crossing do turn aage hai, left lane mein rehna.",
+        "Police Line ke saamne se nikalna ho toh speed limit mein rehna bhai!"
+      ],
+      "news": [
+        "Sun rahe ho? Raat bhar Jheel kinare koi ajeeb si light chamak rahi thi.",
+        "Syndicate wale aaj kal Bara Bazar mein hafta badhane ki baat kar rahe hain.",
+        "Police ne naye interceptor gaadiyan nikaali hain—speeding se bachna bhai.",
+        "Chai pe log bol rahe the Korrah yard mein koi bada signal pakda gaya hai.",
+        "Naina Tirkey ke 91.4 Jheel FM pe raat 9 baje zaroor sunna, bada khulasa hoga.",
+        "Neon lights lagne ke baad Jhanda Chowk ekdum 2172 ka dil ban gaya hai!",
+        "Log keh rahe hain Barkagaon road pe kal raat teen kali SUVs guzri thi.",
+        "Bara Bazar mein chori ki afwah hai, dukandaar shaam ko jaldi shutter gira rahe.",
+        "Canary Hill ke tower pe naya relay lag raha hai—sabko lagta hai kuch bada hai.",
+        "Aaj kal Bijli Stunner ki demand badh gayi hai, par police dekh le toh musibat!"
+      ]
+    },
+    "mechanic": {
+      "greet": [
+        "Oye ustad! Gaadi leke aaye ho ya sirf haal-chaal lene?",
+        "Haath grease se bhare hain bhai, par dil ekdum saaf hai. Bolo kya scene hai?",
+        "Aao Rana, Boddom Bazar garage mein har chakka seedha hota hai!",
+        "Kya bolti public! Aaj auto ka suspension check karna hai kya?",
+        "Arre sher, aaj kaunsi gaadi tod ke laaye ho?",
+        "Baitho bench pe, abhi nut bolt tight karke free hota hoon.",
+        "Suno bhai, Gali 150 ki chain oil karni hai kya?",
+        "Garage open hai, bas tools mat chhedna warna spanner udd ke aayega!",
+        "Aao bhai, neon light se jyada chamka dunga bumper.",
+        "Namaste Rana bhai, engine ki awaaz sunke hi bimari bata deta hoon main!"
+      ],
+      "work": [
+        "Mere ek dost ko Bus Stand tak urgent spare parts chahiye the.",
+        "Damodar SUV ka ek test run maar do Canary Hill tak—check karna brake sahi hai ya nahi.",
+        "Auto-taxi chalani hai toh [J] press karo, mast kamai hai shaam ke time.",
+        "Delivery guys ki bikes baar-baar kharab ho rahi hain, fast rider chahiye unko.",
+        "Raat ke street race wale ek achhe wheel-man ko dhoondh rahe hain.",
+        "Korrah yard se ek purani battery crate lani hai, dhyan se chalana.",
+        "Ramesh Seth ko ek delivery driver chahiye Bara Bazar se Matwari tak.",
+        "Police cruiser mat chhedna bhai, warna mera garage bhi check karne aa jayenge!",
+        "Bike chahiye? Bahar khadi hai—bas wapas time pe la dena.",
+        "Agar spare cash chahiye toh galiyaan chhod ke express run pakad lo."
+      ],
+      "directions": [
+        "Garage se right niklo toh seedha Bara Bazar ki main road mil jayegi.",
+        "Jhanda Chowk yahan se paanch minute door hai, sidha south-east pakdo.",
+        "Hazaribagh Jheel tak smooth highway hai, 3rd gear mein makkhan chalegi gaadi.",
+        "Canary Hill chadhne ke liye Gali 150 best hai, chhote mod aasaani se nikalegi.",
+        "Bus Stand ke paas sharp turn hai, pehle brake lagana phir steer ghumaana.",
+        "Sindur highway seedha north jaata hai, wahan gaadi khul ke bhaga sakte ho.",
+        "Korrah Industrial Yard east side pe hai, heavy trucks se bach ke chalna.",
+        "Ichak aur Padma side jaana ho toh fuel check karke nikalna bhai.",
+        "Left lane rakho Hazaribagh mein, warna samne se auto wala horn baja dega.",
+        "Jheel FM studio lake ke uttar mein hai, cyan sign chamakta dikh jayega."
+      ],
+      "news": [
+        "Nayi 2172 tyres lagayi hain—ab tight turn pe gaadi slip nahi karegi!",
+        "Sunne mein aaya hai police cruisers ke engine tune up hue hain is hafte.",
+        "Ek auto wala bata raha tha ki syndicate ne parking charge double kar diya.",
+        "Raat ko baarish ho toh road fisalti hai bhai, speed 20 km/h kam rakhna.",
+        "Korrah wale purane yard mein log raat ko drift practice karte hain.",
+        "Jhanda Chowk pe traffic signal badalne ki baat chal rahi hai mahine bhar se.",
+        "Canary Hill se poore shehar ki neon skyline ekdum filmy dikhti hai.",
+        "Bara Bazar mein aaj kal jam bahut lagta hai, bike sabse tez option hai.",
+        "Kisi ne mere garage ke bahar se wrench utha liya—CCTV check karna padega.",
+        "Har naye driver ko samjhata hoon: reverse dabana ho toh pehle ruk jao, phir S pakdo!"
+      ]
+    },
+    "shopkeeper": {
+      "greet": [
+        "Aaiye bhaiya, dekhiye kya lena hai! Ekdum sahi rate lagega.",
+        "Namaste Rana ji, Bara Bazar mein sabse badiya maal hamare paas hi milega.",
+        "Arre aao andar aao, dhoop mein kyun khade ho?",
+        "Kahiye sahab, aaj kya seva ki jaaye?",
+        "Dukaan khuli hai 8 baje se raat 9:30 tak—aap apna samjho!",
+        "Aaj festival stock aaya hai, nazar maar ke jao ek baar.",
+        "Bolo bhai, ghar ke liye kuch ya sirf market ghoomne nikle ho?",
+        "Sab taza hai bhaiya, quality ki full guarantee.",
+        "Kya haal hai? Is week bazaar mein bheed thodi zyada hai.",
+        "Welcome ji! Bas shutter band hone se pehle aa jaya karo."
+      ],
+      "work": [
+        "Ek urgent courier packet bhejna tha Jheel road tak, le jaoge kya?",
+        "Seth ji ko delivery partner chahiye tha—[J] se active jobs mil jayengi.",
+        "Raat ko saaman load karne ke liye ek bharosemand auto chahiye.",
+        "Agar free ho toh Bus Stand se aane wale carton pe dhyan rakh lena.",
+        "Canary Hill side wale customer ne bulk order diya hai.",
+        "Hamare market association ko shaanti banaye rakhne wale log chahiye.",
+        "Aaj kal supply chain tight hai, tez gadi walon ko double bhaada mil raha hai.",
+        "Bhola Chacha ke paas jao, unhe saare shehar ke kaam pata rehte hain.",
+        "Katkamsandi se naya kapda aana hai, koi khabar mile toh batana.",
+        "Dukaan ka kaam toh chal raha hai, par raat ko guard ki kami hai."
+      ],
+      "directions": [
+        "Bara Bazar se nikal ke seedha left lo, Jhanda Chowk aa jayega.",
+        "Masjid aur mandir wali gali se short cut hai, par car mat ghusana.",
+        "Jheel jaana hai toh south road seedhi chali jao, bilkul aasaan hai.",
+        "Canary Hill ki taraf jaane ke liye eastern bypass pakad lo.",
+        "Bus Stand ke peeche hi Boddom Bazar garage ka raasta milta hai.",
+        "Agar police se bachna ho—matlab traffic se—toh andar wali gali le lo.",
+        "Daru aur Mandu side highway seedha jaata hai chowk se.",
+        "Matwari crossing ke paas sabse bada chai adda hai.",
+        "Paidal jaoge toh footpath use karo bhaiya, bikes bahut tez aati hain.",
+        "Jheel FM studio lake ke paas hi ek 3-storey building pe hai."
+      ],
+      "news": [
+        "Sun rahe ho? Bijli bills badhne ki wajah se neon signs raat mein band karne ki afwah hai.",
+        "Market mein naye hologram boards lagne wale hain agle mahine.",
+        "Kal raat bazaar band hone ke baad police ne patrol double kar diya.",
+        "Syndicate wale har dukaan pe parchi chhod ke ja rahe hain—pareshan hain sab.",
+        "Naina Tirkey ki news report ke baad poora market charcha kar raha hai.",
+        "Sardi mein fog itni zyada ho jaati hai ki saamne ki dukaan bhi nahi dikhti!",
+        "Chharwa Dam side naya resort ban raha hai suna hai.",
+        "Auto wale aaj kal metre se kam, manmani bhaada zyada maang rahe hain.",
+        "Monsoon mein paani bhar jaata hai, par neeche ki naali saaf ho gayi is baar.",
+        "Shehar badal gaya hai 2172 mein, par Hazaribagh ka dil wahi purana hai!"
+      ]
+    },
+    "journalist": {
+      "greet": [
+        "Shh... Rana, mic off hai abhi. Batao koi nayi lead mili?",
+        "Welcome to 91.4 Jheel NeuroFM! Aaj shehar ka pulse kaafi tez hai.",
+        "Rana! Tumhare paas hamesha ground reality ki khabar hoti hai.",
+        "Hey, recording se pehle paanch minute hain—jaldi bolo kya update hai.",
+        "Jheel ke kinare se city ki sachai aur saaf dikhti hai, hai na?",
+        "Glad you came by. Combine wale aaj kal bahut nervous lag rahe hain.",
+        "Bolo bhai, off-the-record baat karni hai ya on-air?",
+        "Coffee piyoge? Studio mein chai ki jagah sirf caffeine chalta hai aaj kal!",
+        "Tum safe ho na? Tumhara naam phir police scanner pe suna maine.",
+        "Aao, window ke paas khade mat ho—city camera feeds track ho rahe hain."
+      ],
+      "work": [
+        "Humein Korrah yard ke gate ki ledger details chahiye, bina hungame ke.",
+        "Canary Hill tower ke paas koi encrypted broadcast pakad raha hoon—check karoge?",
+        "Story mission pick karo toh har evidence ko time pe record karna.",
+        "Mujhe Bus Stand pe ek anonymous informant se milwana hai tumhe.",
+        "Agar free roam mein ho toh [J] se city contacts ka kaam karte raho.",
+        "Ek witness ko surakshit Jheel promenade tak chhodna hoga shaam se pehle.",
+        "Bara Bazar mein kis dukaan pe parchi bat rahi hai, photo chahiye proof ke liye.",
+        "Raat ke time syndicate convoy Katkamsandi road se guzarta hai, note karo number.",
+        "Mera field recorder Boddom Bazar mein chhoot gaya tha, la sakte ho kya?",
+        "Har bada story ek chhoti gali se shuru hota hai Rana. Eyes open rakhna."
+      ],
+      "directions": [
+        "Studio se neeche utarte hi Hazaribagh Jheel promenade dikh jayega.",
+        "Jhanda Chowk north-west mein hai, wahan Bhola Chacha sabse acche source hain.",
+        "Canary Hill seedha east hai—upar se poora signal corridor saaf dikhta hai.",
+        "Korrah industrial sector city ke bahari east edge pe hai.",
+        "Bara Bazar market core ke west side mein ghana basa hua hai.",
+        "Bus Stand yahan se kuch hi minute ki drive pe hai.",
+        "Barkagaon side nikalte waqt fuel full rakhna, wahan raaste lambe hain.",
+        "Agar map kholna ho toh [M] dabao aur kisi landmark pe GPS pin laga do!",
+        "Sindur highway seedha VBU ke paas se guzarta hai.",
+        "Police Line cross karte waqt speed slow rakhna—wo scanners laga ke baithe hain."
+      ],
+      "news": [
+        "Breaking tip: Combine ke teen senior brokers kal raat shehar chhod gaye.",
+        "Public radio listeners ko sab sach jaan na hai—sirf rumour nahi.",
+        "Is haftay wanted alerts double hue hain, especially night hours mein.",
+        "Jheel ke paani mein glowing algae ya chemical runoff? Lab report ka wait hai.",
+        "Sindur highway pe naye neon toll arches lag rahe hain.",
+        "Chharwa Dam se paani supply ki file gayab hai municipal archive se!",
+        "Hazaribagh ke youth naye street circuits bana rahe hain—raw energy hai shehar mein.",
+        "Meri broadcast jab bhi jammers se katti hai, samajh lo koi bada aadmi darr gaya.",
+        "2172 ka sabse bada weapon gun nahi, sachai aur evidence hai.",
+        "Rana, jab bhi wanted stars badhein, seedha public crowd ya side galiyaan lo."
+      ]
+    },
+    "driver": {
+      "greet": [
+        "Arre bhaiya, kahan chalna hai? Meter chalu karu ya fixed?",
+        "Auto tayyar hai boss, boliye kahan ki sawari hai!",
+        "Namaste ustad! Aaj road pe traffic ekdum mast chal raha hai.",
+        "Bolo bhai, Jhanda Chowk ya Jheel? Dus minute mein pahuncha dunga!",
+        "Aao baitho peeche, gaana bajau 91.4 Jheel FM?",
+        "Suno bhai, horn baja ke hi nikalta hoon main har gali se.",
+        "Din bhar steering ghuma ghuma ke haath set ho gaye hain ab!",
+        "Kahiye sarkar, ekdum shortcut raaste se le chaloon?",
+        "Chalo yaar, petrol nahi bijli battery pe daudta hai ab Bhaukal Auto!",
+        "Aaj sawari achhi mil rahi hai, mood ekdum first class hai!"
+      ],
+      "work": [
+        "Sawari chahiye toh [J] dabao bhai, Auto-Taxi shift mast paise deti hai.",
+        "Bus Stand se Bara Bazar ke roz 20 chakkar mil jaate hain aaraam se.",
+        "Delivery parcels ko bina scratch pahunchao toh tip double milti hai!",
+        "Canary Hill drop ke liye tourist hamesha zyada dete hain.",
+        "Raat ko late shift chalao toh traffic khali milta hai, time bachta hai.",
+        "Korrah factory workers ki subah ki shift fix rehti hai.",
+        "Street race mein hissa lena ho toh pehle auto ki jagah bike pakdo bhai!",
+        "Agar kisi passenger ko jaldi ho toh shortcuts use karo—lekin horn bajao!",
+        "Ek friend ko Matwari se Jheel le jaana tha, maine bola tu hi le ja!",
+        "Chalo bhai, kaam karo aur cash [Rs] badhao—shehar rukta nahi hai!"
+      ],
+      "directions": [
+        "Bus Stand se straight jao toh Matwari crossing seedha samne aayega.",
+        "Jheel jaane ke liye left lane pakdo, phir signboard dekh ke south mudna.",
+        "Bara Bazar mein car le jaana mushkil hai, auto ya bike leke ghuso.",
+        "Jhanda Chowk toh poore Hazaribagh ka center hai—sab raaste wahin milte hain.",
+        "Canary Hill road shaam ko thodi bheed wali rehti hai, horn zaroor dena.",
+        "Katkamsandi side nikalna ho toh west highway pakad lo.",
+        "Sindur aur VBU ek hi corridor pe hain, seedha north chalte jao.",
+        "Ichak aur Padma ka turn Bus Stand ke aage se milta hai.",
+        "Police Line bypass karne ke liye inner market gali use karte hain auto wale.",
+        "Map ke liye [M] press karo bhai, bina bhatke seedha location milega!"
+      ],
+      "news": [
+        "Nayi asphalt line lag rahi hai main road pe, ab smooth drive lagegi!",
+        "Aaj kal traffic wale rules strict ho gaye hain—left lane mein rehna.",
+        "Kal raat Jheel express bus ne time pe poora loop complete kiya!",
+        "Auto drivers association bol rahi thi battery charging points badhne wale hain.",
+        "Barish mein wiper tez chalana bhai, visibility turant gir jaati hai.",
+        "Raat 11 ke baad shehar ekdum shaant ho jaata hai, neon sirf chamakta hai.",
+        "Kuch ladke Canary Hill bend pe drift maar rahe the kal shaam.",
+        "Bara Bazar ki galiyon mein naye LED streetlamps se ujala badh gaya hai.",
+        "Ek tourist ne bola Hazaribagh 2172 bilkul mini cyber-town lagta hai!",
+        "Suno bhai, reverse karte waqt hamesha peeche dekhna, crowd achanak aa jaati hai."
+      ]
+    },
+    "civilian": {
+      "greet": [
+        "Arre namaste bhai! Mausam mast hai aaj Hazaribagh mein.",
+        "Hello ji, sab badhiya?",
+        "Kaisa chal raha hai? Main toh bas walk pe nikla hoon.",
+        "Haan bhai, kuch poochna hai kya?",
+        "Jhanda Chowk ke aas paas hamesha kuch na kuch chalta rehta hai!",
+        "Hi! Is waqt traffic thoda tez hai, sambhal ke road cross karna.",
+        "Arre Rana bhai na? Suna hai tum poora shehar ghoomte rehte ho.",
+        "Good day bhai! Chai pee li kya subah wali?",
+        "Aaj skyline ka rang ekdum kamaal lag raha hai.",
+        "Bolo bhai, kya madad chahiye?"
+      ],
+      "work": [
+        "Mujhe zyada pata nahi, par Bhola Chacha ke adday pe sab news milti hai.",
+        "Auto Stand aur Boddom Bazar side aksar delivery ka kaam milta hai.",
+        "Log [J] daba ke taxi aur courier jobs lete hain aaj kal.",
+        "Jheel FM studio wale kisi active rider ko dhoondh rahe the shayad.",
+        "Bara Bazar mein shopkeepers ko saaman shift karne ke liye help chahiye hoti hai.",
+        "Agar driving acchi hai toh race group walon se mil lo Canary side.",
+        "Yahan sab log kuch na kuch jugaad karke kama rahe hain 2172 mein.",
+        "Main toh office jaa raha hoon bhai, par Guddu mechanic ke paas pakka kaam hoga.",
+        "Evening shift mein Matwari market mein kaafi bheed aur kaam rehta hai.",
+        "Kisi bhi landmark pe click karo map pe [M], raasta aasaan ho jayega."
+      ],
+      "directions": [
+        "Jhanda Chowk bas thoda hi aage hai, sidhe jaoge toh dikh jayega.",
+        "Hazaribagh Jheel south mein hai—wahan walk karne mein bahut maza aata hai.",
+        "Canary Hill east side hai, chhota sa park aur tower dur se dikhta hai.",
+        "Bara Bazar ke liye west lane pakdo, par rush mein dheere chalna.",
+        "Bus Stand ke paas saare highway routes connect hote hain.",
+        "Agar raasta bhool jao toh [M] dabao aur full map dekh lo!",
+        "VBU road north ki taraf seedhi nikalti hai, students se bhari hui.",
+        "Boddom Bazar garage wahan ke steel signboard se pehchan jaoge.",
+        "Korrah industrial side east-north mein padta hai.",
+        "Raat mein streetlight wale main road se hi jaana, zyada safe hai."
+      ],
+      "news": [
+        "Aaj kal raat mein sky bahut sundar lagta hai—chand aur taare saaf dikhte hain!",
+        "Sunne mein aaya hai shehar ke naye map mein saare 21 landmarks mark hain.",
+        "Bara Bazar ki galiyon mein sham ko bahut bheed badh jaati hai.",
+        "Log bol rahe hain Police Line ne patrol cruisers upgrade kar diye hain.",
+        "Canary Hill se sunrise dekhne ke liye log subah 5 baje nikalte hain.",
+        "Jheel Express bus bilkul time se chal rahi hai aaj kal.",
+        "91.4 Jheel FM pe roz koi naya expose sunne ko milta hai.",
+        "Is monsoon barish achhi hui hai—ped paudhe ekdum hare dikh rahe hain.",
+        "Sindur highway pe shaam ko gaadiyan kaafi tez nikal rahi thi.",
+        "Shehar jitna bhi bada ho jaye, Hazaribagh mein sab ek dusre ko jaante hain!"
+      ]
+    },
+    "boatman": {
+      "greet": [
+        "Aao babu, Hazaribagh Jheel ki thandi hawa khao!",
+        "Namaste Rana bhai, paani aaj ekdum shant aur saaf hai.",
+        "Sunset dekhne aaye ho kya? Jheel ka best time wahi hai.",
+        "Baitho ghat pe, idhar shehar ka shor thoda kam aata hai.",
+        "Arre sher, aaj boat chalane ka mood hai kya?",
+        "Jheel ke paas sab dukh-dard hawa ho jaate hain bhai.",
+        "Namaskar ji, dhyan se kinare chalna—geela patthar fisalta hai.",
+        "Chalo baitho do minute, paani mein neon ki chamak dekho!",
+        "Kya haal hai shehar ka? Yahan se sirf light dikhti hai.",
+        "Aao bhai, aaj hawaa thodi tez chal rahi hai jheel ke upar."
+      ],
+      "work": [
+        "Raat ko ghat ke paas ajeeb boats aati hain—nazar rakhne wala koi chahiye.",
+        "Naina madam ne bola tha koi photo kheenche agar cargo utre toh.",
+        "Shore ke aas paas delivery chhodni ho toh auto best rahega.",
+        "Subah-subah log morning walk ke baad chai dhoondhte hain—Bhola Chacha busy rehte.",
+        "Agar town ke kaam dekhne hain toh Bus Stand ya [J] menu try karo.",
+        "Ek lost parcel bridge ke paas mila tha kal, par ab kisi ka naam nahi tha.",
+        "Canary Hill ke guard ko ek message bhejna ho toh main ready hoon.",
+        "Mera kaam toh naav dekhna hai, par driving jobs city mein dher saari hain.",
+        "Tourist log raat ko ride maangte hain, par 10 ke baad main band kar deta hoon.",
+        "Paani ke kinare shanti se kaam milta hai, bas dhyan aur sabar rakho."
+      ],
+      "directions": [
+        "Promenade ke along seedha jaoge toh Jheel FM studio ka turn milega.",
+        "Jhanda Chowk yahan se seedha north hai, 5 minute ki drive.",
+        "Canary Hill east-north mein padta hai, jheel se tower dikh bhi jaata hai.",
+        "Chharwa Dam yahan se kaafi dur west side highway pe hai.",
+        "Bara Bazar north-west mein hai, shaam ko jam bahut milta hai.",
+        "Bus Stand pahunchne ke liye main arterial road seedha pakad lo.",
+        "Bridge ke upar se guzarte waqt railings ke beech seedha chalna.",
+        "Ghat ke left side pe parking area khula hai.",
+        "Katkamsandi highway west edge se nikalti hai.",
+        "Full map ke liye [M] press karo—paani, nadi aur saare jungle saaf dikhenge!"
+      ],
+      "news": [
+        "Pichli raat teen bajay jheel ke dusre kinare se torch signals aa rahe the.",
+        "Sardi mein fog jab paani pe baithti hai, bilkul swarg jaisa lagta hai!",
+        "Naye neon billboards ki light paani mein pink aur cyan dikhti hai.",
+        "Machli pakadne wale bol rahe hain aaj kal paani thoda garam rehta hai.",
+        "Police siren jab dur se bajta hai, poori jheel mein awaaz goonjti hai.",
+        "Shaam 6 baje ke baad yahan couples aur families ki bheed badh jaati hai.",
+        "Ek purani kahani hai ki jheel ke beech mein purane tower ki neev hai.",
+        "Barish mein paani badh jaata hai toh hum boats upar bandh dete hain.",
+        "Jheel Express bus har ghante ghat ke saamne se guzarti hai.",
+        "Log 2172 mein itne busy ho gaye hain ki shaam ko aasmaan dekhna bhool gaye."
+      ]
+    }
+  },
+  "contextual": {
+    "wanted_low": [
+      "Bhai thoda sambhal ke! Police petrol badh gaya hai {district} ke aas-paas.",
+      "Arre yaar, siren sunayi diya mujhe—apna chehra thoda chhupa ke niklo!",
+      "Side wali gali pakad lo Rana, main road pe constable khade hain.",
+      "Chai baad mein peena, pehle apna scene thanda kar lo!",
+      "Halka sa matter lag raha hai—speed mat badhana, normal chal ke nikal jao.",
+      "Constables puchh rahe the kisi laal/neele kapde wale ke baare mein. Dhyan rakhna!",
+      "1-2 star ka chakkar hai toh corner pe ruk ke 30 second shanti rakho.",
+      "Main kuch nahi dekha, main kuch nahi suna—bas nikal jao jaldi!",
+      "Gali ke mod se right lo, wahan cameras kam hain.",
+      "Jheel road pe police abhi aayi nahi hai, udhar ka rukh karo."
+    ],
+    "wanted_high": [
+      "Arre Rana bhai! {stars}-star naka lag gaya hai {district} mein! Bhaago!",
+      "Poora Wireless Control alert ho gaya hai! Main road mat touch karna!",
+      "Roadblock aage khada hai bhai—dusri gali se cut maar lo turant!",
+      "Interceptors full speed pe aa rahe hain! Koi solid cover dhoondho!",
+      "Mujhe mat lapeto bhai! Jaldi nikal lo yahan se!",
+      "Sirens se kaan fat rahe hain—{district} seal hone wala hai!",
+      "Bike hai toh patli gali mein ghus jao, police cruiser wahan nahi ghusega!",
+      "Aaj tak itni heavy fielding nahi dekhi Hazaribagh mein—sambhal ke!",
+      "Jheel side ya jungle belt nikal jao, line of sight tootega tabhi bachoge!",
+      "Bhai tumhara naam har radio channel pe bol raha hai—escape jaldi!"
+    ],
+    "time_morning": [
+      "Subah ki dhoop aur taazi hawa—Hazaribagh ka best time yahi hai!",
+      "Chai ki pehli ketli abhi utri hai, subah-subah full energy!",
+      "Abhi dukanein khul rahi hain, raste khule milenge.",
+      "School buses aur office traffic shuru hone wala hai, jaldi nikal lo.",
+      "Subah 8 baje se Bara Bazar mein jaan aa jaati hai.",
+      "Taazi subah hai bhai, Canary Hill se mast view milta hai abhi.",
+      "Naya din, naya jugaad! Chalo shuru karein aaj ka kaam.",
+      "Subah mein fog thodi halki rehti hai, headlight off kar sakte ho."
+    ],
+    "time_afternoon": [
+      "Dopahar ki dhoop tez hai bhai, thoda chhaon mein khade ho jao.",
+      "Is waqt log ghar mein aaram kar rahe hain, bazaar thoda shaant hai.",
+      "Garmi mein lassi ya neebu paani piyoge? Mood fresh ho jayega.",
+      "Dopahar ko main road pe trucks kam aur autos zyada rehte hain.",
+      "Aaj dhoop mein asphalt bhi chamak raha hai ekdum!",
+      "Chalo kuch kaam niptate hain shaam ke rush se pehle.",
+      "Bus Stand pe is waqt lambi route wali buses milti hain.",
+      "Dopahar ka traffic sabse predictably chalta hai Hazaribagh mein."
+    ],
+    "time_evening": [
+      "Shaam ka rush shuru! Bara Bazar aur Jhanda Chowk full packed honge.",
+      "Neon lights jalne wali hain bhai—city ab 2172 mood mein aa rahi hai!",
+      "Sunset ke waqt Hazaribagh Jheel ka rang bilkul golden lagta hai.",
+      "Office wapas jaane walon ki bheed hai, horn baja ke chalna.",
+      "Shaam ki chai ka asli maza doston ke saath hi aata hai.",
+      "6 baje ke baad lights khul jaati hain—gaadi ki headlight check kar lena.",
+      "Street food stalls lag gaye hain chowk ke chaaron taraf!",
+      "Shaam ko traffic density badh jaati hai, patience rakhna."
+    ],
+    "time_night": [
+      "Raat gehri ho gayi hai, dukanon ke shutter gire hue hain.",
+      "Chand aur taare dekho—aaj sky ekdum saaf hai Hazaribagh ke upar!",
+      "Raat ko streets shaant rehti hain, par police patrol zyada strict hota hai.",
+      "Late night headlights on rakhna bhai, streetlights sirf main road pe hain.",
+      "2172 ki raat neon cyan aur magenta mein naha jaati hai!",
+      "9:30 ke baad market band ho jaata hai, sirf night riders dikhte hain.",
+      "Raat ko jheel side hawa thandi chalti hai, jacket pehen lena.",
+      "Raat ke time syndicate movements tez ho jaati hain—aankhein khuli rakhna."
+    ],
+    "weather_rain": [
+      "Arre baarish shuru ho gayi! Pakode aur adrak chai ka mausam hai bhai!",
+      "Road geele hain, brake thoda pehle lagana warna fisal jaoge.",
+      "Monsoon ki boondein neon lights pe padti hain toh kamaal dikhta hai!",
+      "Traffic aaj slow chalega, barish mein visibility kam ho jaati hai.",
+      "Chhata nahi laye kya? Dukaan ke awning ke neeche aa jao!",
+      "Galiyon mein paani jama ho sakta hai, dheere niklana auto se.",
+      "Baarish mein Hazaribagh ki khushboo hi alag hoti hai yaar!",
+      "Wipers full rakhna, samne wali gaadi achanak ruk sakti hai."
+    ],
+    "weather_fog": [
+      "Itni ghani kohra hai bhai, 20 meter aage kuch dikh nahi raha!",
+      "Winter fog mein headlights zaroor on rakhna, sab slow chal rahe hain.",
+      "Aisi dhundh mein Canary Hill bilkul badalon mein kho jaata hai.",
+      "Subah ki sardi aur kohra—Jharkhand ka asli winter feel!",
+      "Horn baja ke mudna bhai, fog mein doosri gaadi der se dikhti hai.",
+      "Jheel ke upar se toh bilkul safed chaadar bichi hui hai!",
+      "Aaram se chalao aaj, jaldi karne ka koi fayda nahi is dhundh mein.",
+      "Kohre mein neon sign ekdum ghost-like chamakte hain."
+    ],
+    "mission_active": [
+      "Sun raha hoon tum abhi kisi bade kaam pe ho—GPS follow karte raho!",
+      "Mission beech mein mat chhodna bhai, seedha waypoint pe jao.",
+      "Abhi kaam important hai, baatein baad mein kar lenge!",
+      "Target marker dhyan se dekho—[M] daba ke bada map bhi check kar sakte ho.",
+      "Dhyan se jana Rana, [T] daba ke last phone briefing dobara sun sakte ho.",
+      "Log tumhare upar bharosa karke baithe hain, task complete karke aao!",
+      "Is waqt fast travel band rehta hai—khud drive karke jao aur scene jeeto!",
+      "Seedha apna kaam niptao, police se faltu panga mat lena."
+    ],
+    "repeat_greeting": [
+      "Arre phir aa gaye Rana! Pichli baar ki baat yaad hai na?",
+      "Oye dost, abhi thodi der pehle hi toh mile the hum!",
+      "Bolo bhai, kuch aur yaad aa gaya kya pichli mulakat ke baad?",
+      "Wapas swagat hai! Is baar koi naya kaam ya sirf gup-shup?",
+      "Yaad hai mujhe tum! Bolo, aaj ki khabar sunoge ya raasta poochoge?",
+      "Haan bhai, phir hazir hoon! Pichli baar wali baat aage badhayein?",
+      "Aao-aao, mera naam toh bhule nahi ho na?",
+      "Dubara milke achha laga! Batao kis cheez mein help karun?"
+    ]
+  },
+  "landmark_hints": [
+    {
+      "name": "Jhanda Chowk",
+      "line": "Jhanda Chowk maine GPS pe pin kar diya hai—seedha center chowk pahuncho!"
+    },
+    {
+      "name": "Bara Bazar Galiyaan",
+      "line": "Bara Bazar GPS pe laga diya hai, tight gali hai so bike ya auto best rahega."
+    },
+    {
+      "name": "Hazaribagh Jheel",
+      "line": "Hazaribagh Jheel pin ho gaya—sunset se pehle zaroor dekh ke aana!"
+    },
+    {
+      "name": "Canary Hill",
+      "line": "Canary Hill set kar diya GPS pe, tower se poora 2172 skyline dikhega!"
+    },
+    {
+      "name": "Hazaribagh Bus Stand",
+      "line": "Bus Stand mark kar diya hai, wahan se saare district routes milte hain."
+    },
+    {
+      "name": "Boddom Bazar Garage",
+      "line": "Boddom Bazar Garage GPS pe set hai—Guddu Spark wahin milega!"
+    },
+    {
+      "name": "Jheel FM Studio",
+      "line": "91.4 Jheel FM Studio pin kar diya hai, Naina Tirkey ki news tip yahin milti hai."
+    },
+    {
+      "name": "Korrah Industrial Yard",
+      "line": "Korrah Industrial Yard mark kar diya—east highway se dhyan se jana."
+    },
+    {
+      "name": "Matwari Crossing",
+      "line": "Matwari Crossing GPS pe laga diya hai, junction pe left lane pakadna."
+    }
+  ],
+  "places": {
+    "Jhanda Chowk": [
+      "Jhanda Chowk pe har shaam charon taraf se autos ka jam lagta hai.",
+      "Yahan ka flag tower saalon se Hazaribagh ki pehchaan raha hai.",
+      "Chowk ke north side wali gali se seedha market nikal sakta hai.",
+      "Raat ko neon strip ke saath Jhanda Chowk bilkul movie set lagta hai.",
+      "Constables aksar chowk ke corner pe khade rehte hain—speed slow rakhna.",
+      "Bhola Chacha ki chai pe bina baat ke bhi aadha shehar jama ho jaata hai."
+    ],
+    "Bara Bazar": [
+      "Bara Bazar mein subah 9 se pehle truck unloading hoti hai.",
+      "Kapda, masala, electronics—jo chahiye sab ek hi gali mein milta hai.",
+      "Yahan car leke ghusna matlab 10 minute horn bajana!",
+      "Shopkeepers ka shutter rule strict hai: raat 9:30 pe lights down.",
+      "Har dusri dukaan pe naya hologram rate-board lag gaya hai ab.",
+      "Barish ke baad yahan ki stone footpath thodi fisalni ho jaati hai."
+    ],
+    "Hazaribagh Jheel": [
+      "Jheel ka loop walk subah ke 6 baje sabse soothing lagta hai.",
+      "Paani ke us paar wale streetlights raat ko cyan reflect karte hain.",
+      "Jheel FM ki broadcast antenna yahin paas wali building pe lagi hai.",
+      "Shaam ko chaat wale promenade pe line laga ke khade rehte hain.",
+      "Yahan speed limit cross mat karna—walkers achanak road cross karte hain.",
+      "Boatman Kalu ko poori jheel ki har khabar pata rehti hai."
+    ],
+    "Canary Hill": [
+      "Canary Hill park ka tower shehar ke sabse upar wale point pe hai.",
+      "Upar chadhne ka road smooth hai, par curve pe brake ready rakhna.",
+      "Subah exercise karne walon ka sabse pasandida adda hai Canary.",
+      "2172 mein tower pe ek bada relay dish lagaya gaya hai.",
+      "Yahan se raat ko Sindur se lekar Jheel tak sab jagmagata dikhta hai.",
+      "Canary park mein ped itne ghane hain ki dopahar ko bhi thandak rehti hai."
+    ],
+    "Sindur": [
+      "Sindur highway pe naye EV charging poles lagne wale hain.",
+      "VBU students subah-shaam is corridor pe auto share karte hain.",
+      "Sindur side road kaafi chauri hai, SUV ke liye best stretch hai.",
+      "Raat ko highway trucks fast nikalte hain—apni left lane mat chhodna.",
+      "North district jaane ka main darwaza Sindur crossing hi hai.",
+      "Is side dukanon mein late tak chai aur samosa mil jaata hai."
+    ],
+    "Korrah": [
+      "Korrah industrial yard mein raat ko bade containers utarte hain.",
+      "Yahan sadak chaudi hai par streetlamps thode door-door hain.",
+      "Warehouse workers shift change pe bus stand ki taraf daudte hain.",
+      "Korrah ke peeche purani rail line jaisi silent galiyan hain.",
+      "Agar kisi ki gaadi yahan dikhe toh samajh lo koi deal chal rahi hai.",
+      "Heavy buses aur cargo autos ka main hub Korrah hi hai."
+    ],
+    "Matwari": [
+      "Matwari crossing ka traffic signal kabhi-kabhi yellow blink karta rehta hai.",
+      "Yahan chaar road milte hain—turn lete waqt horn dena mat bhoolna.",
+      "Coaching students ki wajah se shaam 5 baje Matwari full bhar jaata hai.",
+      "Sidewalk pe books aur snacks ke stalls line se lage rehte hain.",
+      "Bus Stand jaana ho ya Jheel, Matwari beech ka sabse busy junction hai.",
+      "Aaj kal yahan street racers midnight cut maarte hue nikalte hain."
+    ],
+    "Bus Stand": [
+      "Hazaribagh Bus Stand se Ranchi, Katkamsandi aur Ichak tak routes chalte hain.",
+      "Subah 5 baje se hi conductors awaz lagaane lagte hain yahan.",
+      "Jheel Express bus apna loop yahin se start aur finish karti hai.",
+      "Auto drivers passengers ke liye gate pe line bana ke wait karte hain.",
+      "Parcel delivery wale aksar yahin se maal pick up karte hain.",
+      "Raat ko yahan ka ambient light sabse zyada chamakta hai."
+    ],
+    "Katkamsandi": [
+      "Katkamsandi road shaam ko thandi aur shaant ho jaati hai.",
+      "Gaon se taazi sabziyaan subah isi route se market aati hain.",
+      "Highway pe light kam hai, high beam samne wale ko blind na kare dhyan rakhna.",
+      "Yahan ke log mehmaan nawazi mein poore district mein mashhoor hain.",
+      "Jungle belt start hote hi network signal thoda weak ho jaata hai.",
+      "Bike ride ke liye Katkamsandi ka open stretch mast lagta hai."
+    ],
+    "Barkagaon": [
+      "Barkagaon highway lambi aur seedhi hai—fuel full karke nikalna.",
+      "Coal trucks ke peeche kabhi close tailgate mat karna bhai.",
+      "Is route pe raat ko fog double ghani hoti hai sardi mein.",
+      "Raste ke chhote dhabon ki dal-roti ka jawab nahi hota!",
+      "District ke south-west kone tak pahunchne ka yahi main rasta hai.",
+      "Aaj kal convoy movement ke rumours sunne ko mil rahe hain udhar."
+    ],
+    "Police Line": [
+      "Police Line ke bahar hamesha do interceptor cruisers stand-by rehte hain.",
+      "Yahan horn ya overspeed matlab seedha 1-star ka tension!",
+      "Naye siren lights bahut tez chamakte hain raat ke andhere mein.",
+      "Agar wanted ho toh Police Line ke 500m radius se door hi raho.",
+      "Constables ki shift har chaar ghante mein change hoti hai.",
+      "Rule follow karo toh yahan se guzarna bilkul normal hai."
+    ],
+    "Chharwa Dam": [
+      "Chharwa Dam ka paani poora Hazaribagh ka pyaas bujhata hai.",
+      "Picnic ke liye log sunday ko families ke saath dam jaate hain.",
+      "City center se dur hai par drive ekdum scenic aur calm hoti hai.",
+      "Shaam ke baad wahan return highway thoda sunsaan ho jaata hai.",
+      "Jheel FM pe dam maintenance ka bada news thread chal raha hai.",
+      "Barish ke baad dam ke gates khulte dekhe toh rush badh jaata hai."
+    ]
+  }
+}

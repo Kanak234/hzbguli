@@ -6,6 +6,7 @@
 #include "Components/AudioComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundWave.h"
+#include "Sound/SoundWaveProcedural.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
@@ -56,7 +57,8 @@ void UHGRadioSubsystem::SetStation(UWorld* WorldContext, EHGRadioStation NewStat
 		Vol = GI->UserSettings.MasterVolume * GI->UserSettings.RadioVolume;
 	}
 
-	Wave->bLooping = true;
+	// Don't cache USoundWaveProcedural if it needs fresh audio queue; queue inside LoadSoundWaveFromWavFile.
+	// Note: looping radio re-queues cleanly via OnAudioFinished or single-play PCM.
 	ActiveAudioComp = UGameplayStatics::SpawnSound2D(WorldContext, Wave, FMath::Clamp(Vol, 0.0f, 1.0f));
 }
 
@@ -84,11 +86,6 @@ FString UHGRadioSubsystem::GetCurrentTrackSubtitle() const
 
 USoundWave* UHGRadioSubsystem::LoadSoundWaveFromWavFile(const FString& RelativePath)
 {
-	if (TObjectPtr<USoundWave>* Found = CachedWaves.Find(RelativePath))
-	{
-		return *Found;
-	}
-
 	TArray<FString> Candidates;
 	Candidates.Add(FPaths::ProjectContentDir() / TEXT("Data") / RelativePath);
 	Candidates.Add(FPaths::ProjectDir() / TEXT("Data") / RelativePath);
@@ -102,34 +99,58 @@ USoundWave* UHGRadioSubsystem::LoadSoundWaveFromWavFile(const FString& RelativeP
 		}
 	}
 
-	// Minimal PCM WAV parser (44-byte RIFF/WAVE header, 16-bit mono/stereo)
-	if (RawWav.Num() <= 44)
+	// Proper RIFF/WAVE chunk parser (handles extra metadata chunks cleanly).
+	if (RawWav.Num() <= 44 || FMemory::Memcmp(RawWav.GetData(), "RIFF", 4) != 0 || FMemory::Memcmp(RawWav.GetData() + 8, "WAVE", 4) != 0)
 	{
 		return nullptr;
 	}
 
-	const uint16 NumChannels = *reinterpret_cast<const uint16*>(&RawWav[22]);
-	const uint32 SampleRate = *reinterpret_cast<const uint32*>(&RawWav[24]);
-	const uint16 BitsPerSample = *reinterpret_cast<const uint16*>(&RawWav[34]);
-	const int32 DataOffset = 44;
-	const int32 PcmBytes = RawWav.Num() - DataOffset;
-	if (NumChannels == 0 || SampleRate == 0 || BitsPerSample != 16 || PcmBytes <= 0)
+	uint16 NumChannels = 0;
+	uint32 SampleRate = 0;
+	uint16 BitsPerSample = 0;
+	int32 DataOffset = -1;
+	int32 PcmBytes = 0;
+
+	int32 Offset = 12;
+	while (Offset + 8 <= RawWav.Num())
+	{
+		const uint8* ChunkId = RawWav.GetData() + Offset;
+		uint32 ChunkSize = 0;
+		FMemory::Memcpy(&ChunkSize, RawWav.GetData() + Offset + 4, 4);
+		const int32 PayloadOffset = Offset + 8;
+		if (PayloadOffset + static_cast<int32>(ChunkSize) > RawWav.Num())
+		{
+			break;
+		}
+		if (FMemory::Memcmp(ChunkId, "fmt ", 4) == 0 && ChunkSize >= 16)
+		{
+			FMemory::Memcpy(&NumChannels, RawWav.GetData() + PayloadOffset + 2, 2);
+			FMemory::Memcpy(&SampleRate, RawWav.GetData() + PayloadOffset + 4, 4);
+			FMemory::Memcpy(&BitsPerSample, RawWav.GetData() + PayloadOffset + 14, 2);
+		}
+		else if (FMemory::Memcmp(ChunkId, "data", 4) == 0)
+		{
+			DataOffset = PayloadOffset;
+			PcmBytes = static_cast<int32>(ChunkSize);
+			break;
+		}
+		Offset = PayloadOffset + static_cast<int32>(ChunkSize) + (ChunkSize & 1u);
+	}
+
+	if (NumChannels == 0 || SampleRate == 0 || BitsPerSample != 16 || DataOffset < 0 || PcmBytes <= 0)
 	{
 		return nullptr;
 	}
 
-	USoundWave* SoundWave = NewObject<USoundWave>(this);
-	SoundWave->LoadingBehavior = ESoundWaveLoadingBehavior::ForceInline;
+	// v1.2 FIX (BUG-008): Use USoundWaveProcedural instead of ConditionalPostLoad() on a raw USoundWave.
+	// Why: UE 5.8 asserts (bIsStreaming || bHasResourceData) in SoundWave.cpp:5260 when a transient
+	//      USoundWave has no cooked/compressed bulk data, crashing immediately on phone chimes/horns/radio.
+	USoundWaveProcedural* SoundWave = NewObject<USoundWaveProcedural>(this);
 	SoundWave->SetSampleRate(SampleRate);
 	SoundWave->NumChannels = NumChannels;
 	SoundWave->Duration = static_cast<float>(PcmBytes) / (SampleRate * NumChannels * 2.0f);
-	SoundWave->RawPCMDataSize = PcmBytes;
-	SoundWave->RawPCMData = static_cast<uint8*>(FMemory::Malloc(PcmBytes));
-	FMemory::Memcpy(SoundWave->RawPCMData, RawWav.GetData() + DataOffset, PcmBytes);
 	SoundWave->SoundGroup = SOUNDGROUP_Default;
-	// Resolve LoadingBehavior and FSoundWaveProxy on GameThread so AudioMixer workers never assert IsInGameThread()
-	SoundWave->SetFlags(RF_NeedPostLoad);
-	SoundWave->ConditionalPostLoad();
+	SoundWave->QueueAudio(RawWav.GetData() + DataOffset, PcmBytes);
 
 	CachedWaves.Add(RelativePath, SoundWave);
 	return SoundWave;

@@ -22,6 +22,8 @@
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "Blueprint/UserWidget.h"
+#include "Components/BoxComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "HAL/PlatformMisc.h"
 #include "ImageUtils.h"
@@ -64,7 +66,13 @@ void AHGPlayerController::BeginPlay()
 		OverlayWidget->SetVisibility(ESlateVisibility::Collapsed);
 	}
 
-	if (FParse::Param(FCommandLine::Get(), TEXT("VoxelVisualTest")))
+	if (FParse::Param(FCommandLine::Get(), TEXT("Step1DriveTest")))
+	{
+		StartFreeRoamSimulator();
+		FTimerHandle StartTimer;
+		GetWorldTimerManager().SetTimer(StartTimer, this, &AHGPlayerController::StartStep1DriveTest, 3.0f, false);
+	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("VoxelVisualTest")))
 	{
 		bRunVoxelVisualTest = true;
 		VoxelTestStepIndex = 0;
@@ -452,13 +460,13 @@ void AHGPlayerController::PossessVehicle(AHGVehicleBase* Vehicle)
 {
 	if (!Vehicle) return;
 	CachedVehicle = Vehicle;
+	CurrentVehicleThrottle = 0.0f;
 	CurrentVehicleSteer = 0.0f;
 	bVehicleHandbrakeHeld = false;
 	Possess(Vehicle);
 
-	// v1.1.1 FIX ("W se gaadi aage nahi jaati, apni jagah gol ghoomti hai"): parked / AI / just-recovered
-	// cars carry handbrake = ON and brake = 1 (see ResetPhysicsUprightZeroVelocity, ExitVehicle, traffic
-	// stops). Release everything the moment the player takes the wheel.
+	// Release parked handbrake & reset drive state machine cleanly when the player takes the wheel.
+	Vehicle->SetPlayerControls(0.0f, 0.0f, false);
 	Vehicle->SetDriveInputs(0.0f, 0.0f, 0.0f, false);
 
 	// v1.1 FIX: start every drive with the camera BEHIND and slightly ABOVE the car (never inheriting
@@ -871,24 +879,10 @@ void AHGPlayerController::OnVehicleThrottle(const FInputActionValue& Val)
 {
 	if (CachedVehicle.IsValid() && GetPawn() == CachedVehicle.Get())
 	{
-		const float T = Val.Get<float>();
-		const float Forward = (T >= 0.0f) ? T : 0.0f;
-		const float Brake = (T < 0.0f) ? -T : 0.0f;
-		// Reverse throttle when already stopped/slow
-		const float FinalThrottle = (T < 0.0f && CachedVehicle->GetSpeedKmh() < 5.0f) ? T : Forward;
-		const float FinalBrake = (T < 0.0f && CachedVehicle->GetSpeedKmh() >= 5.0f) ? Brake : 0.0f;
-		// v1.1 FIX: pass the CURRENT steering value. The old code passed 0 here, so every frame W was held
-		// the steering got reset to straight -> car twitched / refused to turn while accelerating.
-		if (UChaosVehicleMovementComponent* M = CachedVehicle->GetVehicleMovementComponent())
-		{
-			M->SetThrottleInput(FMath::Clamp(FinalThrottle, -1.0f, 1.0f));
-			M->SetBrakeInput(FMath::Clamp(FinalBrake, 0.0f, 1.0f));
-			M->SetSteeringInput(CurrentVehicleSteer);
-			// v1.1.1 FIX: handbrake follows ONLY the Space key. Without this line a car that was parked with
-			// the handbrake on never released it -> rear wheels locked, W did nothing, car pivoted in place.
-			M->SetHandbrakeInput(bVehicleHandbrakeHeld);
-			if (FMath::Abs(FinalThrottle) > 0.02f) M->SetSleeping(false);
-		}
+		// v1.2: Route W (+1) / S (-1) through the vehicle's explicit Forward/Brake/StopHold/Reverse state
+		// machine. Steering is NEVER cleared here (fixes v1.0 bug 7737ff2 where W zeroed steering every frame).
+		CurrentVehicleThrottle = FMath::Clamp(Val.Get<float>(), -1.0f, 1.0f);
+		CachedVehicle->SetPlayerControls(CurrentVehicleThrottle, CurrentVehicleSteer, bVehicleHandbrakeHeld);
 	}
 }
 
@@ -897,10 +891,7 @@ void AHGPlayerController::OnVehicleSteer(const FInputActionValue& Val)
 	if (CachedVehicle.IsValid() && GetPawn() == CachedVehicle.Get())
 	{
 		CurrentVehicleSteer = FMath::Clamp(Val.Get<float>(), -1.0f, 1.0f);
-		if (UChaosVehicleMovementComponent* M = CachedVehicle->GetVehicleMovementComponent())
-		{
-			M->SetSteeringInput(CurrentVehicleSteer);
-		}
+		CachedVehicle->SetPlayerControls(CurrentVehicleThrottle, CurrentVehicleSteer, bVehicleHandbrakeHeld);
 	}
 }
 
@@ -909,7 +900,7 @@ void AHGPlayerController::OnVehicleHandbrakePressed()
 	if (CachedVehicle.IsValid() && GetPawn() == CachedVehicle.Get())
 	{
 		bVehicleHandbrakeHeld = true;
-		if (UChaosVehicleMovementComponent* M = CachedVehicle->GetVehicleMovementComponent()) M->SetHandbrakeInput(true);
+		CachedVehicle->SetPlayerControls(CurrentVehicleThrottle, CurrentVehicleSteer, true);
 	}
 }
 
@@ -918,7 +909,7 @@ void AHGPlayerController::OnVehicleHandbrakeReleased()
 	if (CachedVehicle.IsValid() && GetPawn() == CachedVehicle.Get())
 	{
 		bVehicleHandbrakeHeld = false;
-		if (UChaosVehicleMovementComponent* M = CachedVehicle->GetVehicleMovementComponent()) M->SetHandbrakeInput(false);
+		CachedVehicle->SetPlayerControls(CurrentVehicleThrottle, CurrentVehicleSteer, false);
 	}
 }
 
@@ -981,4 +972,332 @@ void AHGPlayerController::OnPausePressed()
 void AHGPlayerController::OnDemoPanelToggle()
 {
 	ToggleDemoPanel();
+}
+
+void AHGPlayerController::PlayerTick(float DeltaTime)
+{
+	Super::PlayerTick(DeltaTime);
+	if (bRunStep1DriveTest)
+	{
+		TickStep1DriveTest(DeltaTime);
+	}
+}
+
+void AHGPlayerController::StartStep1DriveTest()
+{
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	// Open flat pad strictly OUTSIDE WorldHalfM (25 km) so zero random rural trees/props interfere,
+	// while still inside FlatGroundCollider (+-26 km).
+	const FVector PadCenter(2560000.0f, 0.0f, 0.0f);
+	Step1PadActor = nullptr;
+
+	bRunStep1DriveTest = true;
+	Step1VehIdx = 0;
+	Step1AllPassed = true;
+	Step1JsonLines.Reset();
+	IFileManager::Get().MakeDirectory(TEXT("F:/Projects/HazaribaghGaliz/Docs/step1_clips"), true);
+
+	if (UHGEnvironmentSubsystem* Env = World->GetSubsystem<UHGEnvironmentSubsystem>())
+	{
+		Env->SetTimePaused(true);
+		Env->SetWeather(EHGWeatherType::Clear);
+		Env->SetTimeOfDay(11.5f);
+	}
+
+	BeginStep1Vehicle(0);
+}
+
+void AHGPlayerController::BeginStep1Vehicle(int32 VehIdx)
+{
+	static const EHGVehicleKind Kinds[5] = {
+		EHGVehicleKind::AutoRickshaw,
+		EHGVehicleKind::Bike,
+		EHGVehicleKind::SUV,
+		EHGVehicleKind::PoliceCruiser,
+		EHGVehicleKind::Bus
+	};
+	if (VehIdx >= 5)
+	{
+		FinishStep1DriveTest();
+		return;
+	}
+
+	if (Step1ActiveVeh)
+	{
+		if (CachedPlayerChar.IsValid() && GetPawn() == Step1ActiveVeh)
+		{
+			Step1ActiveVeh->ExitVehicle();
+		}
+		Step1ActiveVeh->Destroy();
+		Step1ActiveVeh = nullptr;
+	}
+
+	const FVector SpawnLoc(2550000.0f, 0.0f, 6.0f);
+	Step1ActiveVeh = AHGVehicleBase::SpawnConfiguredVehicle(GetWorld(), FTransform(FRotator(0.0f, 90.0f, 0.0f), SpawnLoc), Kinds[VehIdx]);
+	if (!Step1ActiveVeh)
+	{
+		Step1AllPassed = false;
+		BeginStep1Vehicle(VehIdx + 1);
+		return;
+	}
+
+	Step1CfgCount = Step1ActiveVeh->GetConfigureCallCount();
+	Step1PoliceCleared = true;
+	Step1EnterExitOk = 0;
+
+	if (Kinds[VehIdx] == EHGVehicleKind::PoliceCruiser)
+	{
+		Step1ActiveVeh->bIsPoliceAI = true;
+		Step1ActiveVeh->bIsTrafficAI = true;
+		Step1ActiveVeh->SetSirenActive(true);
+	}
+
+	if (CachedPlayerChar.IsValid())
+	{
+		// Verify 20 enter/exit cycles cleanly and that hijacking a police car clears bIsPoliceAI forever.
+		for (int32 cy = 0; cy < 20; ++cy)
+		{
+			if (Step1ActiveVeh->TryEnterVehicle(CachedPlayerChar.Get()))
+			{
+				if (Kinds[VehIdx] == EHGVehicleKind::PoliceCruiser && Step1ActiveVeh->bIsPoliceAI)
+				{
+					Step1PoliceCleared = false;
+				}
+				Step1ActiveVeh->ExitVehicle();
+				if (GetPawn() == CachedPlayerChar.Get())
+				{
+					++Step1EnterExitOk;
+				}
+			}
+		}
+		// Enter once for the driving test sequence.
+		Step1ActiveVeh->ResetPhysicsUprightZeroVelocity(SpawnLoc, 90.0f);
+		Step1ActiveVeh->TryEnterVehicle(CachedPlayerChar.Get());
+		Step1ActiveVeh->SetFirstPersonView(false);
+		Step1ActiveVeh->SnapChaseCameraBehind(this);
+	}
+
+	Step1Phase = 0;
+	Step1PhaseTimer = 0.0f;
+	Step1AccumYaw = 0.0f;
+	Step1MinUpZ = 1.0f;
+	Step1PrevYaw = Step1ActiveVeh->GetActorRotation().Yaw;
+	Step1StartPos = Step1ActiveVeh->GetActorLocation();
+	Step1StartFwd = Step1ActiveVeh->GetActorForwardVector();
+	Step1FwdDistM = Step1FwdSpeed = 0.0f;
+	Step1RightYaw = Step1LeftYaw = Step1CircleYaw = 0.0f;
+	Step1BrakeSec = Step1BrakeSpeed = 0.0f;
+	Step1RevDispM = Step1RevSpeed = Step1RevTurnYaw = 0.0f;
+	Step1HoldDriftM = Step1HoldSpeed = 0.0f;
+
+	OnVehicleHandbrakeReleased();
+	OnVehicleSteer(FInputActionValue(0.0f));
+	OnVehicleThrottle(FInputActionValue(0.0f));
+}
+
+void AHGPlayerController::TickStep1DriveTest(float DeltaTime)
+{
+	if (!Step1ActiveVeh || Step1ShotPending) return;
+	const float Dt = FMath::Min(DeltaTime, 0.05f);
+	Step1PhaseTimer += Dt;
+
+	const float CurYaw = Step1ActiveVeh->GetActorRotation().Yaw;
+	const float dYaw = FMath::FindDeltaAngleDegrees(Step1PrevYaw, CurYaw);
+	Step1PrevYaw = CurYaw;
+	Step1MinUpZ = FMath::Min(Step1MinUpZ, Step1ActiveVeh->GetActorUpVector().Z);
+
+	auto AdvancePhase = [this](int32 Next)
+	{
+		Step1Phase = Next;
+		Step1PhaseTimer = 0.0f;
+		Step1AccumYaw = 0.0f;
+		Step1PrevYaw = Step1ActiveVeh->GetActorRotation().Yaw;
+		Step1StartPos = Step1ActiveVeh->GetActorLocation();
+		Step1StartFwd = Step1ActiveVeh->GetActorForwardVector();
+	};
+
+	auto CaptureClipFrame = [this](const FString& Label)
+	{
+		if (GEngine && GEngine->GameViewport)
+		{
+			Step1ShotPending = true;
+			const FString SafeVeh = Step1ActiveVeh->GetVehicleDisplayName().Replace(TEXT(" "), TEXT("_"));
+			Step1PendingShotPath = FString::Printf(TEXT("F:/Projects/HazaribaghGaliz/Docs/step1_clips/%s_%s.png"), *SafeVeh, *Label);
+			GEngine->GameViewport->OnScreenshotCaptured().RemoveAll(this);
+			GEngine->GameViewport->OnScreenshotCaptured().AddUObject(this, &AHGPlayerController::OnStep1ScreenshotCaptured);
+			FScreenshotRequest::RequestScreenshot(TEXT("step1_clip"), true, false);
+		}
+	};
+
+	// Keep chase camera roughly behind car during automated clip captures
+	SetControlRotation(FRotator(-14.0f, CurYaw, 0.0f));
+
+	switch (Step1Phase)
+	{
+	case 0: // Settle 0.5s with handbrake
+		OnVehicleHandbrakePressed();
+		OnVehicleThrottle(FInputActionValue(0.0f));
+		OnVehicleSteer(FInputActionValue(0.0f));
+		if (Step1PhaseTimer >= 0.5f)
+		{
+			OnVehicleHandbrakeReleased();
+			AdvancePhase(1);
+		}
+		break;
+
+	case 1: // Forward W (2.5s)
+		OnVehicleThrottle(FInputActionValue(1.0f));
+		OnVehicleSteer(FInputActionValue(0.0f));
+		if (Step1PhaseTimer >= 2.5f)
+		{
+			Step1FwdDistM = FVector::Dist2D(Step1StartPos, Step1ActiveVeh->GetActorLocation()) * 0.01f;
+			Step1FwdSpeed = Step1ActiveVeh->GetSignedForwardSpeedKmh();
+			CaptureClipFrame(TEXT("1_forward"));
+			AdvancePhase(2);
+		}
+		break;
+
+	case 2: // Right 90 deg turn (W + D)
+		OnVehicleThrottle(FInputActionValue(0.85f));
+		OnVehicleSteer(FInputActionValue(1.0f));
+		Step1AccumYaw += dYaw;
+		if (Step1AccumYaw >= 90.0f || Step1PhaseTimer >= 7.0f)
+		{
+			Step1RightYaw = Step1AccumYaw;
+			CaptureClipFrame(TEXT("2_right90"));
+			AdvancePhase(3);
+		}
+		break;
+
+	case 3: // Left 90 deg turn (W + A)
+		OnVehicleThrottle(FInputActionValue(0.85f));
+		OnVehicleSteer(FInputActionValue(-1.0f));
+		Step1AccumYaw += dYaw;
+		if (Step1AccumYaw <= -90.0f || Step1PhaseTimer >= 7.0f)
+		{
+			Step1LeftYaw = Step1AccumYaw;
+			CaptureClipFrame(TEXT("3_left90"));
+			AdvancePhase(4);
+		}
+		break;
+
+	case 4: // Full 360 deg circle (W + D)
+		OnVehicleThrottle(FInputActionValue(0.80f));
+		OnVehicleSteer(FInputActionValue(1.0f));
+		Step1AccumYaw += dYaw;
+		if (Step1AccumYaw >= 360.0f || Step1PhaseTimer >= 22.0f)
+		{
+			Step1CircleYaw = Step1AccumYaw;
+			CaptureClipFrame(TEXT("4_circle360"));
+			AdvancePhase(5);
+		}
+		break;
+
+	case 5: // Brake to stop (S)
+		OnVehicleThrottle(FInputActionValue(-1.0f));
+		OnVehicleSteer(FInputActionValue(0.0f));
+		if (Step1ActiveVeh->GetSignedForwardSpeedKmh() <= 3.0f || Step1PhaseTimer >= 6.0f)
+		{
+			Step1BrakeSec = Step1PhaseTimer;
+			Step1BrakeSpeed = Step1ActiveVeh->GetSignedForwardSpeedKmh();
+			AdvancePhase(6);
+		}
+		break;
+
+	case 6: // Reverse straight (hold S past StopHold dwell)
+		OnVehicleThrottle(FInputActionValue(-1.0f));
+		OnVehicleSteer(FInputActionValue(0.0f));
+		if (Step1PhaseTimer >= 2.5f)
+		{
+			Step1RevDispM = FVector::DotProduct(Step1ActiveVeh->GetActorLocation() - Step1StartPos, Step1StartFwd) * 0.01f;
+			Step1RevSpeed = Step1ActiveVeh->GetSignedForwardSpeedKmh();
+			CaptureClipFrame(TEXT("5_reverse"));
+			AdvancePhase(7);
+		}
+		break;
+
+	case 7: // Reverse turn (S + D)
+		OnVehicleThrottle(FInputActionValue(-1.0f));
+		OnVehicleSteer(FInputActionValue(1.0f));
+		Step1AccumYaw += dYaw;
+		if (Step1PhaseTimer >= 2.5f)
+		{
+			Step1RevTurnYaw = Step1AccumYaw;
+			CaptureClipFrame(TEXT("6_reverse_turn"));
+			OnVehicleThrottle(FInputActionValue(0.0f));
+			OnVehicleSteer(FInputActionValue(0.0f));
+			OnVehicleHandbrakePressed();
+			AdvancePhase(8);
+		}
+		break;
+
+	case 8: // Stop & handbrake hold (2s brake settle + 2s drift check)
+		OnVehicleThrottle(FInputActionValue(0.0f));
+		OnVehicleSteer(FInputActionValue(0.0f));
+		OnVehicleHandbrakePressed();
+		if (Step1PhaseTimer >= 2.5f)
+		{
+			AdvancePhase(9);
+		}
+		break;
+
+	case 9:
+		OnVehicleHandbrakePressed();
+		if (Step1PhaseTimer >= 2.0f)
+		{
+			Step1HoldDriftM = FVector::Dist2D(Step1StartPos, Step1ActiveVeh->GetActorLocation()) * 0.01f;
+			Step1HoldSpeed = Step1ActiveVeh->GetSpeedKmh();
+			const bool bPass = (Step1CfgCount == 1)
+				&& (Step1FwdDistM > 5.0f && Step1FwdSpeed > 15.0f)
+				&& (Step1RightYaw >= 85.0f)
+				&& (Step1LeftYaw <= -85.0f)
+				&& (Step1CircleYaw >= 355.0f)
+				&& (Step1BrakeSpeed <= 3.5f)
+				&& (Step1RevDispM < -2.0f && Step1RevSpeed < -5.0f)
+				&& (FMath::Abs(Step1RevTurnYaw) >= 12.0f)
+				&& (Step1HoldDriftM < 0.5f && Step1HoldSpeed < 1.5f)
+				&& (Step1MinUpZ >= 0.80f)
+				&& (Step1EnterExitOk == 20)
+				&& Step1PoliceCleared;
+			Step1AllPassed = Step1AllPassed && bPass;
+			const FString Line = FString::Printf(
+				TEXT("  {\"vehicle\":\"%s\",\"pass\":%s,\"cfg_count\":%d,\"fwd_dist_m\":%.2f,\"fwd_kmh\":%.1f,\"right90_yaw\":%.1f,\"left90_yaw\":%.1f,\"circle360_yaw\":%.1f,\"brake_sec\":%.2f,\"brake_kmh\":%.1f,\"rev_disp_m\":%.2f,\"rev_kmh\":%.1f,\"rev_turn_yaw\":%.1f,\"hold_drift_m\":%.2f,\"hold_kmh\":%.1f,\"min_up_z\":%.3f,\"enter_exit_ok\":%d,\"police_cleared\":%s}"),
+				*Step1ActiveVeh->GetVehicleDisplayName(), bPass ? TEXT("true") : TEXT("false"), Step1CfgCount,
+				Step1FwdDistM, Step1FwdSpeed, Step1RightYaw, Step1LeftYaw, Step1CircleYaw,
+				Step1BrakeSec, Step1BrakeSpeed, Step1RevDispM, Step1RevSpeed, Step1RevTurnYaw,
+				Step1HoldDriftM, Step1HoldSpeed, Step1MinUpZ, Step1EnterExitOk, Step1PoliceCleared ? TEXT("true") : TEXT("false"));
+			Step1JsonLines.Add(Line);
+			UE_LOG(LogHG, Display, TEXT("STEP1 %s"), *Line);
+			Step1VehIdx++;
+			BeginStep1Vehicle(Step1VehIdx);
+		}
+		break;
+	}
+}
+
+void AHGPlayerController::OnStep1ScreenshotCaptured(int32 Width, int32 Height, const TArray<FColor>& Bitmap)
+{
+	if (GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->OnScreenshotCaptured().RemoveAll(this);
+	}
+	TArray64<uint8> PngBytes;
+	FImageUtils::PNGCompressImageArray(Width, Height, Bitmap, PngBytes);
+	const bool bSaved = FFileHelper::SaveArrayToFile(PngBytes, *Step1PendingShotPath);
+	UE_LOG(LogHG, Display, TEXT("STEP1_SHOT %s saved=%d (%dx%d, %lld bytes)"), *Step1PendingShotPath, bSaved ? 1 : 0, Width, Height, PngBytes.Num());
+	Step1ShotPending = false;
+}
+
+void AHGPlayerController::FinishStep1DriveTest()
+{
+	bRunStep1DriveTest = false;
+	const FString Report = FString::Printf(TEXT("{\n  \"all_passed\": %s,\n  \"vehicles\": [\n%s\n  ]\n}\n"),
+		Step1AllPassed ? TEXT("true") : TEXT("false"), *FString::Join(Step1JsonLines, TEXT(",\n")));
+	FFileHelper::SaveStringToFile(Report, TEXT("F:/Projects/HazaribaghGaliz/Docs/step1_vehicle_report.json"));
+	UE_LOG(LogHG, Display, TEXT("STEP1 COMPLETE all_passed=%s"), Step1AllPassed ? TEXT("true") : TEXT("false"));
+	if (Step1ActiveVeh) { Step1ActiveVeh->Destroy(); Step1ActiveVeh = nullptr; }
+	if (Step1PadActor) { Step1PadActor->Destroy(); Step1PadActor = nullptr; }
+	FPlatformMisc::RequestExit(false);
 }

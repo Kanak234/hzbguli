@@ -56,6 +56,21 @@ UCLASS()
 class HAZARIBAGHGALIZ_API UHGWheel_BusF : public UHGWheel_BusR { GENERATED_BODY() public: UHGWheel_BusF(); };
 
 /**
+ * Explicit longitudinal drive state machine for player-controlled Chaos vehicles.
+ * Why: With UE 5.8 bReverseAsBrake=true, RawThrottleInput is clamped to [0,1] (negative throttle
+ *      is ignored) and BrakeInput=1 when stationary engages reverse gear. Tracking state explicitly
+ *      ensures W=forward, S=brake->stop hold->reverse, and parked cars never creep backward.
+ */
+UENUM(BlueprintType)
+enum class EHGVehicleDriveState : uint8
+{
+	StoppedHold,
+	Forward,
+	Braking,
+	Reverse
+};
+
+/**
  * Unified Chaos Wheeled Vehicle Pawn for all 5 vehicle types in Hazaribagh Galiz
  * (Auto-Rickshaw, Bike, Damodar SUV, Hazaribagh Police Cruiser, Jheel Express Bus).
  * Why: Uses UE5 Chaos Vehicles physics with Indian-road handling curves and supports
@@ -76,11 +91,28 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|Vehicle")
 	void ConfigureVehicleKind(EHGVehicleKind InKind);
 
+	// Deferred spawn helper so VehicleKind is set BEFORE BeginPlay(), ensuring ConfigureVehicleKind
+	// runs and builds Chaos physics EXACTLY ONCE per spawned vehicle (instead of twice).
+	static AHGVehicleBase* SpawnConfiguredVehicle(UWorld* World, const FTransform& Transform, EHGVehicleKind InKind,
+		ESpawnActorCollisionHandlingMethod Handling = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+
 	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|Vehicle")
 	void ResetPhysicsUprightZeroVelocity(const FVector& WorldLoc, float YawDeg);
 
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Vehicle")
 	EHGVehicleKind GetVehicleKind() const { return VehicleKind; }
+
+	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Vehicle")
+	int32 GetConfigureCallCount() const { return ConfigureCallCount; }
+
+	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Vehicle")
+	EHGVehicleDriveState GetDriveState() const { return DriveState; }
+
+	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Vehicle")
+	float GetSignedForwardSpeedKmh() const;
+
+	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Vehicle")
+	float GetSmoothedSteering() const { return SmoothedSteer; }
 
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Vehicle")
 	FString GetVehicleDisplayName() const;
@@ -93,7 +125,12 @@ public:
 	void ExitVehicle();
 	bool HasPlayerDriver() const { return CurrentDriver.IsValid(); }
 
-	// Input & AI driving hooks
+	// Player control API: ForwardBrakeAxis in [-1 (S brake/rev), +1 (W throttle)],
+	// SteerAxis in [-1 (A left), +1 (D right)], bHandbrake (Space).
+	// Drives the explicit Brake -> StopHold -> Reverse state machine and smooth steering every Tick.
+	void SetPlayerControls(float ForwardBrakeAxis, float SteerAxis, bool bHandbrake);
+
+	// Direct low-level Chaos input hook (used by parked/reset states and automation checks).
 	void SetDriveInputs(float Throttle, float Steering, float Brake, bool bHandbrake);
 	void SoundHorn();
 	void SetSirenActive(bool bActive);
@@ -137,6 +174,9 @@ protected:
 
 	// v1.1: Per-frame chase/cockpit camera upkeep (auto-recentre behind car, pitch-safe cockpit look)
 	void UpdatePlayerCameraRig(float DeltaTime);
+
+	// v1.2: Per-frame player drive state machine (W forward, S brake->hold->reverse, smooth A/D steer)
+	void UpdatePlayerDriveControls(float DeltaTime);
 
 	UFUNCTION()
 	void OnVehicleHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
@@ -212,4 +252,18 @@ protected:
 	float FlipAccumSec = 0.0f;
 	int32 CachedDriverVisState = -1;
 	int32 CachedNightLightState = -1;
+
+	// v1.2: Single-configure guard so Chaos physics is built exactly once per spawned vehicle.
+	bool bHasConfiguredPhysics = false;
+	EHGVehicleKind ConfiguredPhysicsKind = EHGVehicleKind::AutoRickshaw;
+	int32 ConfigureCallCount = 0;
+
+	// v1.2: Explicit player drive state machine + smooth steering accumulator.
+	EHGVehicleDriveState DriveState = EHGVehicleDriveState::StoppedHold;
+	float DesiredDriveAxis = 0.0f;   // -1 (S) .. +1 (W)
+	float DesiredSteerAxis = 0.0f;   // -1 (A) .. +1 (D)
+	float SmoothedSteer = 0.0f;      // interpolated toward DesiredSteerAxis every Tick
+	bool bDesiredHandbrake = false;  // Space key
+	float ReverseHoldTimer = 0.0f;   // brief stop-hold dwell before engaging reverse gear
+	bool bPlayerDriveActive = false; // true while player or driving test owns controls
 };

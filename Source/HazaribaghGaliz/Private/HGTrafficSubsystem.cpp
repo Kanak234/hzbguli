@@ -178,23 +178,22 @@ void UHGTrafficSubsystem::MaintainTrafficPool()
 
 		const FRotator Facing(0.0f, SegDir.Rotation().Yaw, 0.0f);
 
-		if (AHGVehicleBase* Veh = World->SpawnActor<AHGVehicleBase>(AHGVehicleBase::StaticClass(), SpawnLoc, Facing, Params))
+		EHGVehicleKind Kind = EHGVehicleKind::AutoRickshaw;
+		if (bSpawnBus)
 		{
-			EHGVehicleKind Kind = EHGVehicleKind::AutoRickshaw;
-			if (bSpawnBus)
-			{
-				Kind = EHGVehicleKind::Bus;
-				Veh->bIsFixedRouteBus = true;
-			}
-			else
-			{
-				const int32 R = FMath::Rand() % 10;
-				if (R < 4) Kind = EHGVehicleKind::AutoRickshaw;
-				else if (R < 7) Kind = EHGVehicleKind::Bike;
-				else Kind = EHGVehicleKind::SUV;
-			}
+			Kind = EHGVehicleKind::Bus;
+		}
+		else
+		{
+			const int32 R = FMath::Rand() % 10;
+			if (R < 4) Kind = EHGVehicleKind::AutoRickshaw;
+			else if (R < 7) Kind = EHGVehicleKind::Bike;
+			else Kind = EHGVehicleKind::SUV;
+		}
 
-			Veh->ConfigureVehicleKind(Kind);
+		if (AHGVehicleBase* Veh = AHGVehicleBase::SpawnConfiguredVehicle(World, FTransform(Facing, SpawnLoc), Kind, Params.SpawnCollisionHandlingOverride))
+		{
+			Veh->bIsFixedRouteBus = bSpawnBus;
 			Veh->ResetPhysicsUprightZeroVelocity(SpawnLoc, Facing.Yaw);
 			Veh->bIsTrafficAI = true;
 			Veh->bIsPassengerAuto = (Kind == EHGVehicleKind::AutoRickshaw);
