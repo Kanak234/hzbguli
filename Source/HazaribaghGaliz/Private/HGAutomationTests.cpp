@@ -5,7 +5,9 @@
 #include "HGEnvironmentSubsystem.h"
 #include "HGFreeRoamActivitySubsystem.h"
 #include "Engine/GameInstance.h"
+#include "HGGameInstance.h"
 #include "HGOllamaDialogueSubsystem.h"
+#include "Kismet/GameplayStatics.h"
 #include "HGPedestrianNPC.h"
 #include "HGPedestrianSubsystem.h"
 #include "HGRadioSubsystem.h"
@@ -479,6 +481,98 @@ bool FHazaribaghOfflineDialogueTest::RunTest(const FString& Parameters)
 	}
 	TestTrue(TEXT("Session remembers meeting bhola_chacha"), Dlg->HasMetNpcThisSession(TEXT("bhola_chacha")));
 	TestTrue(TEXT("Directions choice can pin a real GPS landmark"), bGotLandmarkHint);
+	return true;
+}
+
+/**
+ * Step 7 Acceptance Test: All 36 missions start, advance across stages, handle KO/retry,
+ * stop cleanly, and round-trip save/load via a dedicated temp slot without touching player saves.
+ */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHazaribaghAll36LifecycleTest,
+	"HazaribaghGaliz.Story.All36LifecycleAndSaveLoad",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FHazaribaghAll36LifecycleTest::RunTest(const FString& Parameters)
+{
+	UWorld* TestWorld = UWorld::CreateWorld(EWorldType::Game, false, TEXT("HGStory36TestWorld"));
+	TestNotNull(TEXT("Story36TestWorld created"), TestWorld);
+	if (!TestWorld) return false;
+	FWorldContext& WC = GEngine->CreateNewWorldContext(EWorldType::Game);
+	WC.SetCurrentWorld(TestWorld);
+	TestWorld->InitializeActorsForPlay(FURL());
+
+	UHGStorySubsystem* Story = TestWorld->GetSubsystem<UHGStorySubsystem>();
+	TestNotNull(TEXT("StorySubsystem exists"), Story);
+	if (!Story) return false;
+
+	const TArray<FHGMissionDef>& Missions = Story->GetMissions();
+	TestEqual(TEXT("Exactly 36 story missions loaded"), Missions.Num(), 36);
+
+	int32 StartedStages = 0;
+	int32 TalkChecks = 0;
+	int32 RetryChecks = 0;
+	for (int32 i = 0; i < Missions.Num(); ++i)
+	{
+		const FHGMissionDef& M = Missions[i];
+		TestTrue(FString::Printf(TEXT("%s has >=1 stage"), *M.Id), M.Stages.Num() > 0);
+		for (int32 s = 0; s < M.Stages.Num(); ++s)
+		{
+			Story->StartMissionByIndex(i, s, false);
+			TestTrue(FString::Printf(TEXT("%s stage %d active"), *M.Id, s), Story->IsMissionActive());
+			TestEqual(TEXT("Mission index matches"), Story->GetCurrentMissionIndex(), i);
+			TestEqual(TEXT("Stage index matches"), Story->GetCurrentStageIndex(), s);
+			++StartedStages;
+
+			// Fail / KO -> Retry checkpoint check on first stage of every mission
+			if (s == 0)
+			{
+				Story->NotifyPlayerKnockedOut();
+				TestTrue(FString::Printf(TEXT("%s retry stays active"), *M.Id), Story->IsMissionActive());
+				TestEqual(TEXT("Retry preserves mission index"), Story->GetCurrentMissionIndex(), i);
+				TestEqual(TEXT("Retry preserves stage index"), Story->GetCurrentStageIndex(), s);
+				++RetryChecks;
+			}
+			// Verify TalkNPC stage advances when notified
+			if (M.Stages[s].Type == EHGMissionStageType::TalkNPC)
+			{
+				Story->NotifyTalkedToNPC(M.Stages[s].NpcId);
+				TestTrue(FString::Printf(TEXT("%s TalkNPC stage %d advanced or completed"), *M.Id, s),
+					!Story->IsMissionActive() || Story->GetCurrentStageIndex() == s + 1);
+				++TalkChecks;
+			}
+		}
+		Story->StopActiveMission();
+		TestFalse(FString::Printf(TEXT("%s stopped cleanly"), *M.Id), Story->IsMissionActive());
+	}
+
+	// Dedicated Save/Load slot round-trip (does not touch HG_SaveSlot_0..2)
+	const FString TestSlot = TEXT("HG_AutoTest_SaveRoundTrip");
+	UHGSaveGame* OutSave = Cast<UHGSaveGame>(UGameplayStatics::CreateSaveGameObject(UHGSaveGame::StaticClass()));
+	TestNotNull(TEXT("SaveGame object created"), OutSave);
+	if (OutSave)
+	{
+		OutSave->CurrentMissionIndex = 4;
+		OutSave->CurrentStageIndex = 1;
+		OutSave->CompletedMissionIds = { TEXT("M01"), TEXT("M02"), TEXT("M03"), TEXT("M04") };
+		OutSave->PlayerCashINR = 12345;
+		TestTrue(TEXT("SaveGameToSlot succeeded"), UGameplayStatics::SaveGameToSlot(OutSave, TestSlot, 0));
+		UHGSaveGame* InSave = Cast<UHGSaveGame>(UGameplayStatics::LoadGameFromSlot(TestSlot, 0));
+		TestNotNull(TEXT("LoadGameFromSlot succeeded"), InSave);
+		if (InSave)
+		{
+			TestEqual(TEXT("Loaded mission index == 4"), InSave->CurrentMissionIndex, 4);
+			TestEqual(TEXT("Loaded stage index == 1"), InSave->CurrentStageIndex, 1);
+			TestEqual(TEXT("Loaded completed count == 4"), InSave->CompletedMissionIds.Num(), 4);
+			TestEqual(TEXT("Loaded cash == 12345"), InSave->PlayerCashINR, 12345);
+		}
+		UGameplayStatics::DeleteGameInSlot(TestSlot, 0);
+	}
+
+	UE_LOG(LogTemp, Display, TEXT("STEP7_STORY36 Missions=%d StagesStarted=%d RetryChecks=%d TalkAdvances=%d"),
+		Missions.Num(), StartedStages, RetryChecks, TalkChecks);
+
+	GEngine->DestroyWorldContext(TestWorld);
+	TestWorld->DestroyWorld(false);
 	return true;
 }
 
