@@ -281,9 +281,44 @@ void AHGPedestrianNPC::OnNpcCapsuleHit(UPrimitiveComponent* HitComp, AActor* Oth
 	{
 		if (Veh->GetSpeedKmh() > 14.0f)
 		{
-			ApplyStunDamage(110.0f, Veh->HasPlayerDriver() ? Cast<AActor>(Veh->GetController()) : Veh);
+			HandleVehicleContact(Veh);
 		}
 	}
+}
+
+void AHGPedestrianNPC::HandleVehicleContact(AHGVehicleBase* Veh)
+{
+	if (Veh->HasPlayerDriver())
+	{
+		// Only the player's own driving can knock somebody down (and be reported as a crime)
+		ApplyStunDamage(110.0f, Cast<AActor>(Veh->GetController()));
+		return;
+	}
+	// v1.2.1: AI traffic never knocks people down. WHY: once traffic really started moving, everybody crossing
+	// the road ended up lying on it. The person hops sideways out of the lane instead and walks on.
+	const FVector Side = SideAwayFrom(Veh);
+	LaunchCharacter(Side * 420.0f + FVector(0.0f, 0.0f, 130.0f), true, true);
+	if (Faction == EHGFaction::Civilian)
+	{
+		DangerOrigin = GetActorLocation() - Side * 400.0f;   // flee keeps going sideways, not along the lane
+		RoutineState = EHGPedRoutineState::FleeDanger;
+		StateTimer = 1.2f;
+		GetCharacterMovement()->MaxWalkSpeed = 320.0f;
+	}
+}
+
+FVector AHGPedestrianNPC::SideAwayFrom(const AHGVehicleBase* Veh) const
+{
+	// Unit vector across the vehicle's lane, on the side where this person already is
+	const FVector Right = Veh->GetActorRightVector().GetSafeNormal2D();
+	const float SideSign = FVector::DotProduct(GetActorLocation() - Veh->GetActorLocation(), Right) >= 0.0f ? 1.0f : -1.0f;
+	return Right * SideSign;
+}
+
+void AHGPedestrianNPC::SetStrollAxis(const FVector& RoadDir)
+{
+	StrollAxis = RoadDir.GetSafeNormal2D();
+	PickNextStrollTarget();
 }
 
 void AHGPedestrianNPC::OnNpcBeginOverlap(UPrimitiveComponent* OverlappedComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
@@ -294,7 +329,7 @@ void AHGPedestrianNPC::OnNpcBeginOverlap(UPrimitiveComponent* OverlappedComp, AA
 	{
 		if (Veh->GetSpeedKmh() > 14.0f)
 		{
-			ApplyStunDamage(110.0f, Veh->HasPlayerDriver() ? Cast<AActor>(Veh->GetController()) : Veh);
+			HandleVehicleContact(Veh);
 		}
 		else if (Faction == EHGFaction::Civilian)
 		{
@@ -375,7 +410,8 @@ void AHGPedestrianNPC::Tick(float DeltaTime)
 					const FVector ToPed = (GetActorLocation() - V->GetActorLocation()).GetSafeNormal2D();
 					if (FVector::DotProduct(V->GetActorForwardVector().GetSafeNormal2D(), ToPed) > 0.35f)
 					{
-						DangerOrigin = V->GetActorLocation();
+						// v1.2.1: step sideways out of the lane. Running straight away from the car kept them in front of it.
+						DangerOrigin = GetActorLocation() - SideAwayFrom(V) * 400.0f;
 						RoutineState = EHGPedRoutineState::FleeDanger;
 						StateTimer = 1.6f;
 						GetCharacterMovement()->MaxWalkSpeed = 320.0f;
@@ -453,8 +489,14 @@ void AHGPedestrianNPC::Tick(float DeltaTime)
 void AHGPedestrianNPC::PickNextStrollTarget()
 {
 	StateTimer = FMath::FRandRange(5.0f, 10.0f);
-	const float Angle = FMath::FRandRange(0.0f, TWO_PI);
 	const float Radius = FMath::FRandRange(400.0f, 1800.0f);
+	if (!StrollAxis.IsNearlyZero())
+	{
+		// v1.2.1: street walkers go up and down their own footpath. Random targets sent them across the traffic.
+		MoveTarget = HomeLocation + StrollAxis * (FMath::RandBool() ? Radius : -Radius);
+		return;
+	}
+	const float Angle = FMath::FRandRange(0.0f, TWO_PI);
 	MoveTarget = HomeLocation + FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, 0.0f);
 }
 
@@ -480,7 +522,9 @@ void AHGPedestrianNPC::ApplyStunDamage(float DamageAmount, AActor* Attacker)
 		GetCharacterMovement()->DisableMovement();
 		GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		// Non-gory dazed slump pose
-		SetActorRotation(FRotator(0.0f, GetActorRotation().Yaw, 85.0f));
+		// v1.2.1: lie on the back ON the ground. Before, the body turned around its centre and floated ~70 cm up.
+		SetActorRotation(FRotator(85.0f, GetActorRotation().Yaw, 0.0f));
+		AddActorWorldOffset(FVector(0.0f, 0.0f, 18.0f - GetCapsuleComponent()->GetScaledCapsuleHalfHeight()));
 		SetLifeSpan(10.0f);
 	}
 	else if (Faction == EHGFaction::Civilian)

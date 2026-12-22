@@ -112,6 +112,12 @@ void UHGWantedDirectorSubsystem::ReportCrime(const FString& CrimeType, const FVe
 {
 	UWorld* World = GetWorld();
 	if (!World) return;
+
+	// v1.2.1: an AI-driven vehicle is not the player. Its accidents were giving the player witnesses and stars.
+	if (const AHGVehicleBase* SuspectVeh = Cast<AHGVehicleBase>(Suspect))
+	{
+		if (!SuspectVeh->HasPlayerDriver()) return;
+	}
 	const float Now = World->GetTimeSeconds();
 
 	// v1.1 FIX: one burst of shots = ONE incident. Before, every stun shot ("Discharge") and every hit

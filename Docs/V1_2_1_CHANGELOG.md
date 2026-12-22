@@ -25,3 +25,9 @@ so the in-game test `HazaribaghGaliz.Traffic.TenMinute30CarFollower` must confir
 | 10 | Traffic stands still in the street | New rules: follow, one side yields, drive around parked cars. Simulation, 35 cars x 10 min at 4 places: moving 30% of the time before, ~100% after; longest wait 600 s before, 4 s after (`Tools/sim/traffic_jam_sim.cpp`) |
 | 11 | Dusk and night too dark, wanted a GTA-like mood | Pink/orange sunset haze, slightly brighter night |
 | 12 | Wanted flying cars | 28 scenery cars on sky lanes at 42-76 m. The player cannot fly one yet |
+
+## People and traffic (last fix of 1.2.1)
+- AI traffic no longer knocks people down: they hop aside. Only the player's own driving can.
+- Street walkers stay on their footpath instead of crossing at random.
+- Knocked-down people lie on the ground instead of floating.
+- Accidents caused by AI vehicles no longer give the player witnesses or stars.
