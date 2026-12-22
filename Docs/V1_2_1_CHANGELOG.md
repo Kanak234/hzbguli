@@ -31,3 +31,4 @@ so the in-game test `HazaribaghGaliz.Traffic.TenMinute30CarFollower` must confir
 - Street walkers stay on their footpath instead of crossing at random.
 - Knocked-down people lie on the ground instead of floating.
 - Accidents caused by AI vehicles no longer give the player witnesses or stars.
+- Main menu and credits list the developers: Kanak Prabhakar, Roshan, Sheetal (BCA Students, AISECT University).
