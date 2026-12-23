@@ -2533,11 +2533,11 @@ void AHGPlayerController::TickCity8Test(float DeltaTime)
 	if (!bRunCity8Test || bCity8ShotPending) return;
 	struct FCitySpot { const TCHAR* Name; FVector PlayerLoc; FVector CamOffset; FRotator CamRot; bool bLogFps; };
 	static const FCitySpot Spots[] = {
-		{ TEXT("01_jhanda_chowk"), FVector(-34400, 14100, 100),  FVector(-850, -700, 260),  FRotator(-8, 40, 0),   true  },
-		{ TEXT("02_bus_stand"),    FVector(-17289, 65000, 100),  FVector(-1500, -1400, 420), FRotator(-12, 43, 0), false },
+		{ TEXT("01_jhanda_chowk"), FVector(-34400, 14100, 100),  FVector(550, -520, 240),   FRotator(-10, 138, 0), true  },
+		{ TEXT("02_bus_stand"),    FVector(-17289, 65000, 100),  FVector(-2200, -1800, 1600), FRotator(-28, 39, 0), false },
 		{ TEXT("03_jheel"),        FVector(35200, -54500, 100),  FVector(-1600, -1000, 460), FRotator(-12, 22, 0), true  },
-		{ TEXT("04_canary_hill"),  FVector(211000, -8200, 100),  FVector(-2200, -1200, 620), FRotator(-10, 18, 0), false },
-		{ TEXT("05_bara_bazar"),   FVector(-57970, 4200, 100),   FVector(-1200, -1000, 320), FRotator(-10, 40, 0), false },
+		{ TEXT("04_canary_hill"),  FVector(211000, -8200, 100),  FVector(1600, -1400, 950), FRotator(-14, 142, 0), false },
+		{ TEXT("05_bara_bazar"),   FVector(-57970, 4200, 100),   FVector(-1800, -1600, 1500), FRotator(-28, 42, 0), false },
 		{ TEXT("06_matwari"),      FVector(101701, 79500, 100),  FVector(-1200, -1000, 340), FRotator(-10, 40, 0), false },
 		{ TEXT("07_village"),      FVector(-155000, -145000, 100), FVector(-1400, -1000, 380), FRotator(-11, 35, 0), false },
 		{ TEXT("08_highway"),      FVector(195266, -400915, 100), FVector(-1800, -1100, 440), FRotator(-10, 28, 0), true  },
