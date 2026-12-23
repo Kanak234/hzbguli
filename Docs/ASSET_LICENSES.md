@@ -22,3 +22,12 @@ Hackathon honesty: downloaded or reused assets are **never** described as made f
 | `SK_Rana_Verma`, `SK_NPC_Kurta`, `SK_NPC_Saree` | Generated with MPFB2 (`20261010`) in Blender 5.3 + custom garments | CC0 1.0 (MPFB2 base mesh) | Rigged to UE5 Mannequin `game_engine` bone names (`root`, `pelvis`, `spine_01..03`, etc.) |
 | `T_ClockFace.png`, `T_IndianFlag.png`, `T_LeafNeem.png`, `T_LeafPalm.png`, `T_WallAd_1..2.png`, `T_Hoarding_1..2.png` | Generated locally via `Tools/generate_phase1_fix_textures.ps1` | Original (Hazaribagh Galiz) | Invented fictional brands; Nirmala UI Devanagari text |
 | `SM_JhandaChowkPillar`, `SM_Tree_Neem`, `SM_Tree_Palm`, `SM_Prop_BikeParked`, `SM_Prop_Hoarding`, `SM_Prop_WallAd`, `SM_Prop_CableSag`, `SM_Bldg_Mumty`, `SM_Bldg_DishAntenna` | Procedural Blender 5.3 (`Tools/blender/upgrade_phase1_kit.py`) | Original (Hazaribagh Galiz) | Alpha-cutout foliage, clock dial, waving tricolour flag, street life & roof clutter |
+
+## v2.0 Hybrid Release Push Additions (2026-12-23)
+| Asset / Data | Source | Licence | Notes |
+|---|---|---|---|
+| Hazaribagh Road/Building/Water/Land-Use Map Data | OpenStreetMap contributors (`hazaribagh_osm.json`, `hazaribagh_district_25km.json`) | ODbL 1.0 (© OpenStreetMap contributors, https://www.openstreetmap.org/copyright) | Used to place real roads, junctions, lakes/rivers, forests, and villages |
+| `SK_Bike` (smooth bevelled Gali 150), `SK_DamodarSUV`, `SK_PoliceCruiser`, `SK_JheelBus` | Original (Kanak Prabhakar / Blender 5.3, `Tools/blender/build_other_4_vehicles.py`) | Project Original | Original fictional designs, zero real brands |
+| 6 City Landmarks (`SM_LM_BusStand`, `SM_LM_JheelPavilion`, `SM_LM_CanaryTower`, `SM_LM_BaraBazarGate`, `SM_LM_Garage`, `SM_LM_PoliceGate`) | Original (Kanak Prabhakar / Blender 5.3, `Tools/blender/build_6_landmarks.py`) | Project Original | Placed at real OSM coordinates across Hazaribagh |
+| `M_R3D_GrassGround`, `M_R3D_SoilField`, `M_R3D_WaterSmooth`, `M_R3D_FarFacade` | Project procedural UE materials (`Tools/create_city_ground_water_mats.py`) | Project Original | Land-use ground, smooth water surface, far facade shells |
+| Hybrid Characters (Rishi, Kishu, Pedestrians) | Original UE cube voxel rig (`HGPlayerCharacter`, `HGPedestrianNPC`) | Project Original | Final owner-approved hybrid style: real 3D city/vehicles + voxel characters (zero 3D characters loaded at runtime) |
