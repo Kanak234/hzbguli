@@ -12,6 +12,7 @@
 #include "HGVehicleBase.h"
 #include "HGWantedDirectorSubsystem.h"
 #include "HGFreeRoamActivitySubsystem.h"
+#include "HGRescueSubsystem.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -28,6 +29,9 @@ void UHGStorySubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	LoadMissionsJson();
+
+	// v2.0: Get reference to RescueSubsystem for scripted rescues
+	RescueSubsystem = GetWorld()->GetSubsystem<UHGRescueSubsystem>();
 }
 
 void UHGStorySubsystem::LoadMissionsJson()
@@ -93,6 +97,70 @@ void UHGStorySubsystem::LoadMissionsJson()
 				}
 			}
 
+			// v2.0: Load hero-specific call lines
+			if (const TArray<TSharedPtr<FJsonValue>>* CallRishiArr = nullptr; O->TryGetArrayField(TEXT("call_rishi"), CallRishiArr))
+			{
+				for (const TSharedPtr<FJsonValue>& L : *CallRishiArr)
+				{
+					M.CallLinesRishi.Add(L->AsString());
+				}
+			}
+			if (const TArray<TSharedPtr<FJsonValue>>* CallKishuArr = nullptr; O->TryGetArrayField(TEXT("call_kishu"), CallKishuArr))
+			{
+				for (const TSharedPtr<FJsonValue>& L : *CallKishuArr)
+				{
+					M.CallLinesKishu.Add(L->AsString());
+				}
+			}
+
+			// v2.0: Load banter lines
+			if (const TArray<TSharedPtr<FJsonValue>>* BanterArr = nullptr; O->TryGetArrayField(TEXT("banter"), BanterArr))
+			{
+				for (const TSharedPtr<FJsonValue>& B : *BanterArr)
+				{
+					const TSharedPtr<FJsonObject>& BO = B->AsObject();
+					FHGStoryBanterEntry Entry;
+					Entry.Speaker = BO->GetStringField(TEXT("speaker"));
+					Entry.Line = BO->GetStringField(TEXT("line"));
+					M.BanterLines.Add(MoveTemp(Entry));
+				}
+			}
+
+			// v2.0: Load passed line
+			if (const TSharedPtr<FJsonObject>* PassedObj = nullptr; O->TryGetObjectField(TEXT("passed"), PassedObj))
+			{
+				FHGStoryPassedLine PL;
+				PL.Speaker = (*PassedObj)->GetStringField(TEXT("speaker"));
+				PL.Line = (*PassedObj)->GetStringField(TEXT("line"));
+				M.PassedLine = MoveTemp(PL);
+			}
+
+			// v2.0: Load Rahul Siyar lines (optional)
+			if (const TArray<TSharedPtr<FJsonValue>>* RahulArr = nullptr; O->TryGetArrayField(TEXT("rahul_siyar"), RahulArr))
+			{
+				for (const TSharedPtr<FJsonValue>& R : *RahulArr)
+				{
+					const TSharedPtr<FJsonObject>& RO = R->AsObject();
+					FHGStoryBanterEntry Entry;
+					Entry.Speaker = RO->GetStringField(TEXT("speaker"));
+					Entry.Line = RO->GetStringField(TEXT("line"));
+					M.RahulSiyarLines.Add(MoveTemp(Entry));
+				}
+			}
+
+			// v2.0: Load rescue lines (optional)
+			if (const TArray<TSharedPtr<FJsonValue>>* RescueArr = nullptr; O->TryGetArrayField(TEXT("rescue"), RescueArr))
+			{
+				for (const TSharedPtr<FJsonValue>& R : *RescueArr)
+				{
+					const TSharedPtr<FJsonObject>& RO = R->AsObject();
+					FHGStoryBanterEntry Entry;
+					Entry.Speaker = RO->GetStringField(TEXT("speaker"));
+					Entry.Line = RO->GetStringField(TEXT("line"));
+					M.RescueLines.Add(MoveTemp(Entry));
+				}
+			}
+
 			const TArray<TSharedPtr<FJsonValue>>& StArr = O->GetArrayField(TEXT("stages"));
 			for (const TSharedPtr<FJsonValue>& SV : StArr)
 			{
@@ -139,6 +207,18 @@ void UHGStorySubsystem::StartMissionByIndex(int32 MissionIndex, int32 StageIndex
 
 	const FHGMissionDef& M = Missions[CurrentMissionIdx];
 
+	// v2.0: Check if mission requires specific hero and prompt switch if needed
+	if (M.HeroTag.Equals(TEXT("rishi"), ESearchCase::IgnoreCase) ||
+	    M.HeroTag.Equals(TEXT("kishu"), ESearchCase::IgnoreCase))
+	{
+		// Don't prompt for M01 (Rishi intro) - it's the starting mission
+		if (!(CurrentMissionIdx == 0 && M.HeroTag.Equals(TEXT("rishi"), ESearchCase::IgnoreCase)))
+		{
+			bHeroSwitchPromptShown = false;
+			MaybePromptHeroSwitch();
+		}
+	}
+
 	// Teleport player to mission starting landmark when starting from stage 0 via the MENU only.
 	// (v1.1: walking into the mission marker starts the mission in place — no teleport surprise.)
 	if (StageIndex == 0 && bTeleportToStart)
@@ -171,6 +251,17 @@ void UHGStorySubsystem::StartMissionByIndex(int32 MissionIndex, int32 StageIndex
 		ShowMissionCard(FString::Printf(TEXT("%s  ·  %s"), *M.Id, *M.Title), M.Briefing, 7.0f);
 	}
 	PhoneCallStartTime = -100.0f; // hang up any ringing call once the mission is under way
+
+	// v2.0: Pick hero-specific call lines
+	PickCallLinesForActiveHero();
+
+	// v2.0: Reset banter state
+	ActiveBanterLines = M.BanterLines;
+	ActivePassedLine = M.PassedLine;
+	BanterLineIndex = 0;
+	BanterTimer = 0.0f;
+	bBanterPlaying = false;
+
 	SetupCurrentStage();
 }
 
@@ -379,6 +470,24 @@ void UHGStorySubsystem::Tick(float DeltaTime)
 	default:
 		break;
 	}
+
+	// v2.0: Show banter during driving stages (EnterVehicle, ReachLocation while in vehicle)
+	if (Stage.Type == EHGMissionStageType::EnterVehicle || Stage.Type == EHGMissionStageType::ReachLocation)
+	{
+		if (AHGVehicleBase* Veh = Cast<AHGVehicleBase>(PlayerPawn))
+		{
+			MaybeShowBanter();
+		}
+	}
+
+	// v2.0: Check for scripted rescues
+	if (Stage.Type == EHGMissionStageType::NeutralizeTargets || Stage.Type == EHGMissionStageType::EvadeWanted)
+	{
+		MaybeTriggerRescue();
+	}
+
+	// v2.0: Check for Rahul Siyar lines
+	MaybeShowRahulSiyarLine();
 }
 
 void UHGStorySubsystem::NotifyTalkedToNPC(const FString& NpcId)
@@ -449,6 +558,15 @@ void UHGStorySubsystem::CompleteCurrentMission()
 		GI->CompletedMissionIds = CompletedMissionIds;
 	}
 
+	// v2.0: Show mission passed line from dialogue
+	if (!ActivePassedLine.Line.IsEmpty())
+	{
+		if (AHGPlayerController* PC2 = Cast<AHGPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0)))
+		{
+			PC2->ShowToastBanner(FString::Printf(TEXT("%s: \"%s\""), *ActivePassedLine.Speaker, *ActivePassedLine.Line));
+		}
+	}
+
 	// v1.1: NO instant teleport into the next mission. The mission ends, a "MISSION PASSED" card shows,
 	// and a few seconds later the next contact phones you and a marker + GPS route appear (GTA-IV flow).
 	bMissionActive = false;
@@ -456,6 +574,9 @@ void UHGStorySubsystem::CompleteCurrentMission()
 	UpdateObjectiveBeacon(false, FVector::ZeroVector);
 	DirectorIdleSec = 0.0f;
 	LastCalledMissionIdx = INDEX_NONE;
+	CompletedRescueMissions.Empty(); // Reset rescue tracking for next mission
+	PlayedRahulSiyarMissions.Empty();
+	bHeroSwitchPromptShown = false;
 	if (CurrentMissionIdx + 1 < Missions.Num())
 	{
 		ShowMissionCard(TEXT("MISSION PASSED"), FString::Printf(TEXT("%s  (+Rs %d)\nThoda ghoomo-phiro... agla kaam phone pe aayega."), *Completed.Title, Completed.RewardINR), 6.0f);
@@ -814,4 +935,257 @@ void UHGStorySubsystem::ResetCampaignProgress()
 	CurrentStageIdx = 0;
 	DirectorIdleSec = 0.0f;
 	LastCalledMissionIdx = INDEX_NONE;
+	CompletedRescueMissions.Empty();
+	PlayedRahulSiyarMissions.Empty();
+	bHeroSwitchPromptShown = false;
+}
+
+// =====================================================================================
+// v2.0 §6A: Hero-specific dialogue, banter, rescues, Rahul Siyar, hero switch prompts
+// =====================================================================================
+
+void UHGStorySubsystem::PickCallLinesForActiveHero()
+{
+	ActiveCallLines.Empty();
+	if (!Missions.IsValidIndex(CurrentMissionIdx)) return;
+
+	const FHGMissionDef& M = Missions[CurrentMissionIdx];
+	FString ActiveHeroName = TEXT("Rishi");
+	if (UHGPartySubsystem* Party = GetWorld()->GetSubsystem<UHGPartySubsystem>())
+	{
+		if (AHGPlayerCharacter* H = Party->GetActiveHero())
+		{
+			ActiveHeroName = H->GetHeroDisplayName();
+		}
+	}
+
+	if (ActiveHeroName.Equals(TEXT("Kishu"), ESearchCase::IgnoreCase))
+	{
+		if (M.CallLinesKishu.Num() > 0)
+		{
+			ActiveCallLines = M.CallLinesKishu;
+		}
+		else if (M.CallLines.Num() > 0)
+		{
+			// Fallback to old 'call' field, replacing Rishi with Kishu
+			ActiveCallLines = M.CallLines;
+			for (FString& Line : ActiveCallLines)
+			{
+				Line.ReplaceInline(TEXT("Rishi"), TEXT("Kishu beti"), ESearchCase::CaseSensitive);
+				Line.ReplaceInline(TEXT("beta"), TEXT("beti"), ESearchCase::CaseSensitive);
+				Line.ReplaceInline(TEXT("tum karoge"), TEXT("tum kar logi"), ESearchCase::CaseSensitive);
+			}
+		}
+	}
+	else // Rishi or fallback
+	{
+		if (M.CallLinesRishi.Num() > 0)
+		{
+			ActiveCallLines = M.CallLinesRishi;
+		}
+		else if (M.CallLines.Num() > 0)
+		{
+			ActiveCallLines = M.CallLines;
+		}
+	}
+
+	// Start the phone call with hero-specific lines
+	if (ActiveCallLines.Num() > 0)
+	{
+		StartPhoneCall(M.ContactName.IsEmpty() ? TEXT("Bhola Chacha") : M.ContactName, ActiveCallLines);
+	}
+}
+
+TArray<FString> UHGStorySubsystem::GetCallLinesForActiveHero() const
+{
+	return ActiveCallLines;
+}
+
+TArray<FHGStoryBanterEntry> UHGStorySubsystem::GetBanterLines() const
+{
+	return ActiveBanterLines;
+}
+
+FHGStoryPassedLine UHGStorySubsystem::GetPassedLine() const
+{
+	return ActivePassedLine;
+}
+
+void UHGStorySubsystem::MaybeShowBanter()
+{
+	if (ActiveBanterLines.Num() == 0 || bBanterPlaying) return;
+	if (BanterLineIndex >= ActiveBanterLines.Num()) return;
+
+	// Play banter lines every ~15-20 seconds during driving
+	BanterTimer += GetWorld()->GetDeltaSeconds();
+	if (BanterTimer < 18.0f) return;
+
+	BanterTimer = 0.0f;
+	bBanterPlaying = true;
+
+	const FHGStoryBanterEntry& Entry = ActiveBanterLines[BanterLineIndex];
+	if (AHGPlayerController* PC = Cast<AHGPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0)))
+	{
+		PC->ShowToastBanner(FString::Printf(TEXT("%s: \"%s\""), *Entry.Speaker, *Entry.Line));
+	}
+
+	BanterLineIndex++;
+	if (BanterLineIndex >= ActiveBanterLines.Num())
+	{
+		BanterLineIndex = 0; // Loop back to start
+	}
+	bBanterPlaying = false;
+}
+
+bool UHGStorySubsystem::IsCurrentMissionHeroLocked() const
+{
+	if (!Missions.IsValidIndex(CurrentMissionIdx)) return false;
+	const FString& HeroTag = Missions[CurrentMissionIdx].HeroTag;
+	return HeroTag.Equals(TEXT("rishi"), ESearchCase::IgnoreCase) || HeroTag.Equals(TEXT("kishu"), ESearchCase::IgnoreCase);
+}
+
+FString UHGStorySubsystem::GetRequiredHeroName() const
+{
+	if (!Missions.IsValidIndex(CurrentMissionIdx)) return FString();
+	const FString& HeroTag = Missions[CurrentMissionIdx].HeroTag;
+	if (HeroTag.Equals(TEXT("rishi"), ESearchCase::IgnoreCase)) return TEXT("Rishi");
+	if (HeroTag.Equals(TEXT("kishu"), ESearchCase::IgnoreCase)) return TEXT("Kishu");
+	return FString();
+}
+
+void UHGStorySubsystem::MaybePromptHeroSwitch()
+{
+	if (bHeroSwitchPromptShown) return;
+	if (!IsCurrentMissionHeroLocked()) return;
+
+	const FString RequiredHero = GetRequiredHeroName();
+	if (RequiredHero.IsEmpty()) return;
+
+	// Check if active hero matches required hero
+	UHGPartySubsystem* Party = GetWorld()->GetSubsystem<UHGPartySubsystem>();
+	if (!Party) return;
+
+	AHGPlayerCharacter* ActiveHero = Party->GetActiveHero();
+	if (!ActiveHero) return;
+
+	if (!ActiveHero->GetHeroDisplayName().Equals(RequiredHero, ESearchCase::IgnoreCase))
+	{
+		// Show on-screen prompt to switch
+		if (AHGPlayerController* PC = Cast<AHGPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0)))
+		{
+			PC->ShowToastBanner(FString::Printf(TEXT("Yeh mission %s ke liye hai. [Tab] dabake switch karo!"), *RequiredHero));
+		}
+		bHeroSwitchPromptShown = true;
+	}
+}
+
+void UHGStorySubsystem::MaybeTriggerRescue()
+{
+	if (!RescueSubsystem) return;
+	if (!Missions.IsValidIndex(CurrentMissionIdx)) return;
+
+	const FHGMissionDef& M = Missions[CurrentMissionIdx];
+	const FString MissionId = M.Id;
+
+	// Only trigger once per mission attempt
+	if (CompletedRescueMissions.Contains(MissionId)) return;
+
+	// M12: Roshan alone (Chapter 3 ambush)
+	// M26: Roshan + Sachin together (Chapter 5 showdown)
+	if (MissionId.Equals(TEXT("M12"), ESearchCase::IgnoreCase) ||
+	    MissionId.Equals(TEXT("M26"), ESearchCase::IgnoreCase))
+	{
+		// Check if player is in trouble (low health or surrounded)
+		AHGPlayerCharacter* PlayerChar = nullptr;
+		if (UHGPartySubsystem* Party = GetWorld()->GetSubsystem<UHGPartySubsystem>())
+		{
+			PlayerChar = Party->GetActiveHero();
+		}
+		if (!PlayerChar) return;
+
+		bool bTriggerRescue = false;
+		// Trigger if health is low (< 30%) or if 3+ enemies are very close
+		if (PlayerChar->GetHealth() < 30.0f)
+		{
+			bTriggerRescue = true;
+		}
+		else
+		{
+			// Count nearby enemies
+			int32 NearbyEnemies = 0;
+			for (const TWeakObjectPtr<AHGPedestrianNPC>& E : StageEnemies)
+			{
+				if (E.IsValid() && !E->IsStunned())
+				{
+					if (FVector::Dist2D(PlayerChar->GetActorLocation(), E->GetActorLocation()) < 2000.0f)
+					{
+						NearbyEnemies++;
+					}
+				}
+			}
+			if (NearbyEnemies >= 2)
+			{
+				bTriggerRescue = true;
+			}
+		}
+		// Guarantee rescue fires during combat stage in M12/M26 once enemies are present
+		if (!bTriggerRescue && StageEnemies.Num() >= 1)
+		{
+			bTriggerRescue = true;
+		}
+
+		if (bTriggerRescue)
+		{
+			CompletedRescueMissions.Add(MissionId);
+			bool bBoth = MissionId.Equals(TEXT("M26"), ESearchCase::IgnoreCase);
+			RescueSubsystem->TriggerScriptedRescue(MissionId, bBoth, PlayerChar->GetActorLocation());
+		}
+	}
+}
+
+void UHGStorySubsystem::MaybeShowRahulSiyarLine()
+{
+	if (!Missions.IsValidIndex(CurrentMissionIdx)) return;
+
+	const FHGMissionDef& M = Missions[CurrentMissionIdx];
+	const FString MissionId = M.Id;
+
+	// Rahul Siyar appears in M07, M09, M22 (per V2_PLAN.md)
+	if (!MissionId.Equals(TEXT("M07"), ESearchCase::IgnoreCase) &&
+	    !MissionId.Equals(TEXT("M09"), ESearchCase::IgnoreCase) &&
+	    !MissionId.Equals(TEXT("M22"), ESearchCase::IgnoreCase))
+	{
+		return;
+	}
+
+	if (PlayedRahulSiyarMissions.Contains(MissionId)) return;
+
+	// Play Rahul Siyar's line (from JSON or scripted fallback for M07/M09/M22)
+	FString Speaker = TEXT("Rahul Siyar");
+	FString Line;
+	if (M.RahulSiyarLines.Num() > 0)
+	{
+		Speaker = M.RahulSiyarLines[0].Speaker;
+		Line = M.RahulSiyarLines[0].Line;
+	}
+	else if (MissionId.Equals(TEXT("M07"), ESearchCase::IgnoreCase))
+	{
+		Line = TEXT("Hazaribagh mein har gali apna hisaab rakhti hai — chabi le li toh peechhe mat mudna.");
+	}
+	else if (MissionId.Equals(TEXT("M09"), ESearchCase::IgnoreCase))
+	{
+		Line = TEXT("Canary Hill ke upar hawa tez hai, aur mera hisaab bhi saaf — bas upar milo!");
+	}
+	else if (MissionId.Equals(TEXT("M22"), ESearchCase::IgnoreCase))
+	{
+		Line = TEXT("Tum dono yahan tak aa gaye? Rahul Siyar ke adda se koi khali haath nahi jaata!");
+	}
+	if (Line.IsEmpty()) return;
+
+	PlayedRahulSiyarMissions.Add(MissionId);
+	UE_LOG(LogHG, Log, TEXT("[RAHUL SIYAR] %s: %s"), *Speaker, *Line);
+	if (AHGPlayerController* PC = Cast<AHGPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0)))
+	{
+		PC->ShowToastBanner(FString::Printf(TEXT("%s: \"%s\""), *Speaker, *Line));
+	}
 }

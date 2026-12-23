@@ -242,6 +242,31 @@ struct FHGMissionStage
 /**
  * Full mission metadata across the 5-chapter / 28-mission storyline.
  */
+// v2.0 §6A: Story banter & passed-line structs parsed from Data/missions.json
+USTRUCT(BlueprintType)
+struct FHGStoryBanterEntry
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite)
+	FString Speaker;
+
+	UPROPERTY(BlueprintReadWrite)
+	FString Line;
+};
+
+USTRUCT(BlueprintType)
+struct FHGStoryPassedLine
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadWrite)
+	FString Speaker;
+
+	UPROPERTY(BlueprintReadWrite)
+	FString Line;
+};
+
 USTRUCT(BlueprintType)
 struct FHGMissionDef
 {
@@ -282,6 +307,24 @@ struct FHGMissionDef
 	// v2.0 §6A: Hero requirement parsed from Data/missions.json ("rishi", "kishu", "both", "any")
 	UPROPERTY(BlueprintReadOnly)
 	FString HeroTag = TEXT("any");
+
+	UPROPERTY(BlueprintReadOnly)
+	TArray<FString> CallLinesRishi;
+
+	UPROPERTY(BlueprintReadOnly)
+	TArray<FString> CallLinesKishu;
+
+	UPROPERTY(BlueprintReadOnly)
+	TArray<FHGStoryBanterEntry> BanterLines;
+
+	UPROPERTY(BlueprintReadOnly)
+	FHGStoryPassedLine PassedLine;
+
+	UPROPERTY(BlueprintReadOnly)
+	TArray<FHGStoryBanterEntry> RahulSiyarLines;
+
+	UPROPERTY(BlueprintReadOnly)
+	TArray<FHGStoryBanterEntry> RescueLines;
 };
 
 /**

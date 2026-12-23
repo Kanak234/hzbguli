@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Kanak Prabhakar. All Rights Reserved.
 
 #include "HGUISystem.h"
+#include "HGPlayerCharacter.h"
 #include "HazaribaghGaliz.h"
 #include "HGEnvironmentSubsystem.h"
 #include "HGFreeRoamActivitySubsystem.h"
@@ -534,14 +535,16 @@ TSharedRef<SWidget> UHGCreditsWidget::RebuildWidget()
 	UVerticalBox* Box = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	UCanvasPanelSlot* CanvasSlot = Root->AddChildToCanvas(Box);
 	CanvasSlot->SetPosition(FVector2D(100, 100));
-	CanvasSlot->SetSize(FVector2D(760, 520));
+	CanvasSlot->SetSize(FVector2D(760, 580));
 
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("CREDITS & LICENSES"), 32, FLinearColor(1.0f, 0.48f, 0.10f)));
 	HGUIStyle::AddDeveloperList(this, Box, 24);
+	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("Special Thanks: Sachin"), 20, FLinearColor(0.95f, 0.85f, 0.45f)));
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("Team Wanted Level AI — HACK CITY AI"), 16));
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("Engine: Unreal Engine 5.8 (Nanite, Lumen, World Partition, Chaos Vehicles, StateTree, LiDAR Point Cloud)"), 15));
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("Map & Road Graph Data: © OpenStreetMap contributors — Open Database License (ODbL 1.0)"), 16, FLinearColor(0.45f, 0.85f, 1.0f)));
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("All characters, factions (Koyla Combine, DRISHTI), vehicles, radio stations, and audio are 100% original fictional works."), 15));
+	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("All characters are fictional."), 16, FLinearColor(0.95f, 0.85f, 0.45f)));
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("BACK"))->OnClicked.AddDynamic(this, &UHGCreditsWidget::OnClickBack);
 
 	return Super::RebuildWidget();

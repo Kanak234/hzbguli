@@ -67,10 +67,28 @@
       ],
       "contact": "Bhola Chacha",
       "call": [
-        "Rishi beta! Bhola bol raha hoon. 2172 ka Hazaribagh pehchaan mein nahi aayega — har gali neon aur drones se bhar gayi hai.",
+        "Rishi beta! Bhola bol raha hoon. 2172 ka Hazaribagh pehchaan nahi aayega — har gali neon se bhari hai.",
         "Bus Stand ke bahar Bhaukal e-Auto khadi hai. Usme baitho [F] aur Jhanda Chowk aao, chai pe baat karte hain."
       ],
-      "hero": "rishi"
+      "hero": "rishi",
+      "call_rishi": [
+        "Rishi beta! Bhola bol raha hoon. 2172 ka Hazaribagh pehchaan nahi aayega — har gali neon se bhari hai.",
+        "Bus Stand ke bahar Bhaukal e-Auto khadi hai. Usme baitho [F] aur Jhanda Chowk aao, chai pe baat karte hain."
+      ],
+      "call_kishu": [
+        "Kishu beti, Bhola Chacha bol raha hoon. Rishi 4 saal baad ghar laut raha hai.",
+        "Bus Stand se Bhaukal e-Auto lo [F] aur Jhanda Chowk aao. Chai pe milwata hoon."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "4 saal mein sheher badal gaya, par sadak ke gaddhe wahi hain."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Chacha ki chai waisi hi hai. Ab lag raha hai ghar aa gaya."
+      }
     },
     {
       "id": "M02",
@@ -105,7 +123,29 @@
         "Bhai! Guddu here. Papa ka garage abhi bhi zinda hai, bas power-core mar gaya hai.",
         "Pehle Boddom Bazar garage aa, phir Bara Bazar se parts uthayenge."
       ],
-      "hero": "kishu"
+      "hero": "kishu",
+      "call_rishi": [
+        "Bhai! Guddu here. Papa ka garage abhi bhi zinda hai, bas power-core mar gaya hai.",
+        "Pehle Boddom Bazar garage aa, phir Bara Bazar se parts uthayenge."
+      ],
+      "call_kishu": [
+        "Kishu, Guddu here. Rishi ke papa ka garage zinda hai, bas power-core mar gaya hai.",
+        "Pehle Boddom Bazar garage aa jao, phir Bara Bazar se parts uthayenge."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Guddu ne phir kuch tod diya kya?"
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Uske haath mein drill do, to garage hi hil jata hai."
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Lo, power-core chal pada. Garage phir se zinda hai."
+      }
     },
     {
       "id": "M03",
@@ -139,7 +179,29 @@
         "Rishi... Combine ke log phir aaye the. Har hafte 'protection credits' maangte hain.",
         "Stall pe aao, baat karo [E]. Phir Bara Bazar mein un teeno ko EMP se sula dena."
       ],
-      "hero": "both"
+      "hero": "both",
+      "call_rishi": [
+        "Rishi... Combine ke log phir aaye the. Har hafte 'protection credits' maangte hain.",
+        "Stall pe aao, baat karo [E]. Phir Bara Bazar mein un teeno ko EMP se sula dena."
+      ],
+      "call_kishu": [
+        "Kishu beti... Combine ke log phir aaye the. Har hafte 'protection credits' maangte hain.",
+        "Stall pe aao, baat karo [E]. Phir Bara Bazar mein un teeno ko EMP se sula dena."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Teen collectors? Chhoti si party hai."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "To cake main kaatungi."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Ab Chacha chain se chai bana sakte hain."
+      }
     },
     {
       "id": "M04",
@@ -176,7 +238,29 @@
         "Bhai garbar! Cartel ka runner garage ka ownership-chip le ke Jheel ki taraf bhaaga!",
         "Jheel promenade jaa, unko roko aur chip wapas la."
       ],
-      "hero": "kishu"
+      "hero": "kishu",
+      "call_rishi": [
+        "Bhai garbar! Cartel ka runner garage ka ownership-chip le ke Jheel ki taraf bhaaga!",
+        "Jheel promenade jaa, unko roko aur chip wapas la."
+      ],
+      "call_kishu": [
+        "Kishu, gadbad! Cartel ka runner garage ka ownership-chip le ke Jheel ki taraf bhaaga!",
+        "Jheel promenade jao, un logon ko roko aur chip wapas lao."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Chip chhota hai, daudna padega."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Daudna mera kaam hai. Tum bas gaadi sambhalo."
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Chip mil gayi. Garage phir se tumhara, mechanic."
+      }
     },
     {
       "id": "M05",
@@ -214,7 +298,31 @@
         "Chai-net se khabar aayi hai: Korrah yard mein Combine ka AI ledger rakha hai.",
         "Guard hatao, ledger uthao, aur police se bach ke garage wapas aao. Gully-gully bhaagna — DRISHTI cameras deewaron ke peeche nahi dekh paate."
       ],
-      "hero": "both"
+      "hero": "both",
+      "call_rishi": [
+        "Rishi, chai-net se khabar aayi hai: Korrah yard mein Combine ka AI ledger rakha hai.",
+        "Guard hatao, ledger uthao, aur police se bach ke garage wapas aao.",
+        "Gully-gully nikalna. DRISHTI cameras deewaron ke peeche nahi dekh paate."
+      ],
+      "call_kishu": [
+        "Kishu beti, chai-net se khabar aayi hai: Korrah yard mein Combine ka AI ledger rakha hai.",
+        "Guard hatao, ledger uthao, aur police se bach ke garage wapas aao.",
+        "Gully-gully nikalna. DRISHTI cameras deewaron ke peeche nahi dekh paate."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Main drive karta hoon, tum ledger sambhalo."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Ya main drive karun aur tum EMP chalao?"
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Ledger mil gaya. Ab inka hisaab hum rakhenge."
+      }
     },
     {
       "id": "M06",
@@ -248,7 +356,29 @@
         "Rishi ji, Ramesh Bhaiya. Bazaar ke saare dukaandar ek ho rahe hain, par Combine ke enforcers ghoom rahe hain.",
         "Bara Bazar aaiye, pehle mujhse milo [E]."
       ],
-      "hero": "rishi"
+      "hero": "rishi",
+      "call_rishi": [
+        "Rishi ji, Ramesh Bhaiya bol raha hoon. Dukaandar ek ho rahe hain, par enforcers ghoom rahe hain.",
+        "Bara Bazar aaiye, pehle mujhse milo [E]."
+      ],
+      "call_kishu": [
+        "Kishu ji, Ramesh Bhaiya bol raha hoon. Dukaandar ek ho rahe hain, par enforcers ghoom rahe hain.",
+        "Bara Bazar aaiye, pehle mujhse milo [E]."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Paanch enforcers? Thodi mehnat lagegi."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Tumhare liye mehnat, mere liye khel."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Bazaar ab akela nahi hai."
+      }
     },
     {
       "id": "M07",
@@ -284,7 +414,29 @@
         "Matwari lockup mein Combine ki ek Gali 150 e-bike padi hai — rocket hai bhai.",
         "Utha le [F] aur Bara Bazar tak le aa, peeche log aayenge."
       ],
-      "hero": "kishu"
+      "hero": "kishu",
+      "call_rishi": [
+        "Bhai, Matwari lockup mein Combine ki ek Gali 150 e-bike padi hai. Rocket hai rocket!",
+        "Utha le [F] aur Bara Bazar tak le aa. Peeche Rahul Siyar ke log aayenge."
+      ],
+      "call_kishu": [
+        "Kishu, Matwari lockup mein Combine ki ek Gali 150 e-bike padi hai. Rocket hai rocket!",
+        "Utha lo [F] aur Bara Bazar tak le aao. Peeche Rahul Siyar ke log aayenge."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Rahul Siyar... naya naam hai."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Siyar jaisa chalaak hoga. Dekhte hain kitna tez hai."
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Bike hamari hui. Guddu ise dekh ke pagal ho jayega."
+      }
     },
     {
       "id": "M08",
@@ -324,7 +476,29 @@
         "Naina here, Jheel NeuroFM. Aaj raat main Combine ka kaccha chittha on-air kholungi.",
         "Unke jammers Jhanda Chowk pe lage hain. Studio aao pehle [E]."
       ],
-      "hero": "kishu"
+      "hero": "kishu",
+      "call_rishi": [
+        "Naina here, Jheel NeuroFM. Aaj raat main Combine ka kaccha chittha on-air kholungi.",
+        "Unke jammers Jhanda Chowk pe lage hain. Studio aao pehle [E]."
+      ],
+      "call_kishu": [
+        "Kishu, Naina here, Jheel NeuroFM. Aaj raat main Combine ka kaccha chittha on-air kholungi.",
+        "Unke jammers Jhanda Chowk pe lage hain. Studio aao pehle [E]."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Naina ka broadcast... risky kaam hai."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Risky to tumhari driving bhi hai, phir bhi baithti hoon na."
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Broadcast live hai. Aaj poora sheher sun raha hai."
+      }
     },
     {
       "id": "M09",
@@ -355,7 +529,29 @@
         "Mere sources keh rahe hain Canary Hill ke relay tower pe Combine ki secret meeting hai.",
         "Jaldi pahuncho, lookouts ko hatao."
       ],
-      "hero": "both"
+      "hero": "both",
+      "call_rishi": [
+        "Mere sources keh rahe hain Canary Hill ke relay tower pe Combine ki secret meeting hai.",
+        "Jaldi pahuncho, lookouts ko hatao."
+      ],
+      "call_kishu": [
+        "Kishu, mere sources keh rahe hain Canary Hill ke relay tower pe Combine ki secret meeting hai.",
+        "Jaldi pahuncho, lookouts ko hatao."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Rahul Siyar bhi wahan hoga."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Siyar hai, bhaagne ka raasta pehle dekh ke aaya hoga."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Rahul Siyar haath se nikal gaya. Agli baar nahi."
+      }
     },
     {
       "id": "M10",
@@ -392,7 +588,29 @@
         "Vikram 'Munshi' — tumhara purana ustaad — Combine ka fixer hai. Uske Korrah servers pe rishwat ka hisaab hai.",
         "Ledger nikaalo aur mujhe studio pe do."
       ],
-      "hero": "kishu"
+      "hero": "kishu",
+      "call_rishi": [
+        "Vikram 'Munshi' — tumhara purana ustaad — Combine ka fixer hai. Uske Korrah servers pe rishwat ka hisaab hai.",
+        "Ledger nikaalo aur mujhe studio pe do."
+      ],
+      "call_kishu": [
+        "Kishu, Rishi ka purana ustaad Vikram 'Munshi' ab Combine ka fixer hai.",
+        "Uske Korrah servers pe rishwat ka hisaab hai. Ledger nikaalo aur mujhe studio pe do."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Munshi... purana ustaad. Aaj kal fixer ban gaya."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Paisa insaan badal deta hai. Uske ledger me sab proof hai."
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Ledger mil gaya. Rishwat ka poora hisaab isi mein hai."
+      }
     },
     {
       "id": "M11",
@@ -424,7 +642,29 @@
         "Rishi! Kaala Heera ne apni poori squad Jhanda Chowk bhej di hai!",
         "Chowk bachao, phir police se bach ke garage mein chhup jao."
       ],
-      "hero": "rishi"
+      "hero": "rishi",
+      "call_rishi": [
+        "Rishi! Kaala Heera ne apni poori squad Jhanda Chowk bhej di hai!",
+        "Chowk bachao, phir police se bach ke garage mein chhup jao."
+      ],
+      "call_kishu": [
+        "Kishu beti! Kaala Heera ne apni poori squad Jhanda Chowk bhej di hai!",
+        "Chowk bachao, phir police se bach ke garage mein chhup jao."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Poori squad? Kaala Heera dar gaya lagta hai."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Darne do. Hum bhi taiyaar hain."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Chowk bach gaya. Ab garage mein thoda saans lete hain."
+      }
     },
     {
       "id": "M12",
@@ -468,7 +708,29 @@
         "Rishi... Munshi bol raha hoon. Purani baatein bhool jaate hain. Matwari aao, settlement karte hain.",
         "Akele aana."
       ],
-      "hero": "both"
+      "hero": "both",
+      "call_rishi": [
+        "Rishi... Munshi bol raha hoon. Purani baatein bhool jaate hain. Matwari aao, settlement karte hain.",
+        "Police ko mat batana."
+      ],
+      "call_kishu": [
+        "Kishu... main Munshi. Rishi se kaho purani baatein bhool jaate hain. Matwari aao, settlement karte hain.",
+        "Police ko mat batana."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Munshi pe bharosa? Bilkul nahi."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Isliye toh saath hain. Ek dusre ki peeth dekhenge."
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Roshan na aata to aaj mushkil ho jaati. Dost ho to aisa."
+      }
     },
     {
       "id": "M13",
@@ -504,7 +766,29 @@
         "Bhai hum Bus Stand pe phas gaye hain, chaaron taraf Combine ki gaadiyan!",
         "Jheel Express bus utha [F] aur blockade tod ke garage le chal!"
       ],
-      "hero": "rishi"
+      "hero": "rishi",
+      "call_rishi": [
+        "Bhai hum Bus Stand pe phas gaye hain, chaaron taraf Combine ki gaadiyan!",
+        "Jheel Express bus utha [F] aur blockade tod ke garage le chal!"
+      ],
+      "call_kishu": [
+        "Kishu, hum Bus Stand pe phas gaye hain, chaaron taraf Combine ki gaadiyan!",
+        "Jheel Express bus uthao [F] aur blockade tod ke humein garage le chalo!"
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Bus chalana aata hai. Off-world truck bhi chalaya hai."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Yahan rule ek hi hai: horn bajao aur dua karo."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Sab log surakshit hain. Bus ka kiraya baad mein lunga."
+      }
     },
     {
       "id": "M14",
@@ -548,7 +832,29 @@
         "Munshi gaayab hai. Chai-net ke teen log jaante hain woh kahan hai.",
         "Pappu Auto-Wala, Kalu Boatman, phir mujhse milo."
       ],
-      "hero": "kishu"
+      "hero": "kishu",
+      "call_rishi": [
+        "Munshi gaayab hai. Chai-net ke teen log jaante hain woh kahan hai.",
+        "Pappu Auto-Wala, Kalu Boatman, phir mujhse milo."
+      ],
+      "call_kishu": [
+        "Kishu beti, Munshi gaayab hai. Chai-net ke log jaante hain woh kahan hai.",
+        "Pehle Pappu Auto-Wala, phir Kalu Boatman, phir mujhse milo."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Chai-net police se bhi tez hai."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Kyunki police ko chai banana nahi aata."
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Pata mil gaya. Munshi Matwari mein chhupa hai."
+      }
     },
     {
       "id": "M15",
@@ -586,7 +892,29 @@
         "Munshi ka courier data-core le ke ring road pe ud raha hai!",
         "Damodar SUV lo aur Korrah pe rok lo."
       ],
-      "hero": "rishi"
+      "hero": "rishi",
+      "call_rishi": [
+        "Munshi ka courier data-core le ke ring road pe ud raha hai!",
+        "Damodar SUV lo aur Korrah pe rok lo."
+      ],
+      "call_kishu": [
+        "Kishu, Munshi ka courier data-core le ke ring road pe ud raha hai!",
+        "Damodar SUV lo aur use Korrah pe rok lo."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Courier tez hai. Main bhi tez chalaunga."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Tez chalana aata hai, rokna bhi aata hai?"
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Data-core mil gaya. Courier ab aaram kar raha hai."
+      }
     },
     {
       "id": "M16",
@@ -623,7 +951,29 @@
         "Backup drives Jheel ke northern embankment pe phenke gaye hain.",
         "Cartel ke divers wahan hain — drives lao, studio pe milo."
       ],
-      "hero": "kishu"
+      "hero": "kishu",
+      "call_rishi": [
+        "Backup drives Jheel ke northern embankment pe phenke gaye hain.",
+        "Cartel ke divers wahan hain — drives lao, studio pe milo."
+      ],
+      "call_kishu": [
+        "Kishu, backup drives Jheel ke northern embankment pe phenke gaye hain.",
+        "Cartel ke divers wahan hain. Drives lao, studio pe milo."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Is thand mein divers?"
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Unhe jaldi hi garmi lagne wali hai."
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Saari drives mil gayin. Naina khush ho jayegi."
+      }
     },
     {
       "id": "M17",
@@ -661,7 +1011,29 @@
         "Munshi Matwari mein dikha hai. Yeh aakhri mauka hai beta.",
         "Par sambhal ke — woh police bula lega."
       ],
-      "hero": "both"
+      "hero": "both",
+      "call_rishi": [
+        "Munshi Matwari mein dikha hai. Yeh aakhri mauka hai beta.",
+        "Par sambhal ke — woh police bula lega."
+      ],
+      "call_kishu": [
+        "Kishu beti, Munshi Matwari mein dikha hai. Yeh aakhri mauka hai.",
+        "Par sambhal ke, woh police bula lega."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Main dhyaan bhatkata hoon, tum data nikaalo."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Theek hai. Par zyada hero mat banna."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Ustaad se hisaab barabar. Ab aage badhte hain."
+      }
     },
     {
       "id": "M18",
@@ -685,7 +1057,29 @@
         "Rishi, SP Toofan ne DRISHTI grid on kar diya hai — poora Bara Bazar lockdown!",
         "Galiyon se nikal ke Jheel pahuncho. Seedhi sadak pe mat rehna."
       ],
-      "hero": "kishu"
+      "hero": "kishu",
+      "call_rishi": [
+        "Rishi, SP Toofan ne DRISHTI grid on kar diya hai — poora Bara Bazar lockdown!",
+        "Galiyon se nikal ke Jheel pahuncho. Seedhi sadak pe mat rehna."
+      ],
+      "call_kishu": [
+        "Kishu, SP Toofan ne DRISHTI grid on kar diya hai. Poora Bara Bazar lockdown!",
+        "Galiyon se nikal ke Jheel pahuncho. Seedhi sadak pe mat rehna."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "4-star? Badi musibat hai."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Galiyaan meri dost hain. DRISHTI yahan andhi hai."
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Grid se bach nikle. Galiyaan kabhi dhokha nahi deti."
+      }
     },
     {
       "id": "M19",
@@ -722,7 +1116,29 @@
         "Mera transmitter Bus Stand tak pahunchana hai, par Main Road pe AI naka laga hai.",
         "Armoured Damodar lo aur tod do."
       ],
-      "hero": "rishi"
+      "hero": "rishi",
+      "call_rishi": [
+        "Mera transmitter Bus Stand tak pahunchana hai, par Main Road pe AI naka laga hai.",
+        "Armoured Damodar lo aur tod do."
+      ],
+      "call_kishu": [
+        "Kishu, mera transmitter Bus Stand tak pahunchana hai, par Main Road pe AI naka laga hai.",
+        "Armoured Damodar lo aur naka tod do."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Armoured SUV... Guddu ne kaam kiya hai."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Guddu ka kaam solid hota hai. Bas driver theek chahiye."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Naka toot gaya. Transmitter Matwari mein surakshit hai."
+      }
     },
     {
       "id": "M20",
@@ -760,7 +1176,29 @@
         "Police ne humare evidence drives PTC Police Line mein seize kiye hain — aur Combine ke log unhe mitaane ghuse hain.",
         "Unhe roko aur drives studio lao."
       ],
-      "hero": "kishu"
+      "hero": "kishu",
+      "call_rishi": [
+        "Rishi, police ne humare evidence drives PTC Police Line mein seize kiye hain.",
+        "Combine ke log unhe mitaane ghuse hain. Unhe roko aur drives studio lao."
+      ],
+      "call_kishu": [
+        "Kishu, police ne humare evidence drives PTC Police Line mein seize kiye hain.",
+        "Combine ke log unhe mitaane ghuse hain. Unhe roko aur drives studio lao."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Police Line ke andar jaana himmat ka kaam hai."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Himmat nahi, bas dabe paon chalna aana chahiye."
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Drives wapas mil gayin. Ab sach koi nahi mita sakta."
+      }
     },
     {
       "id": "M21",
@@ -796,7 +1234,29 @@
         "Bhai curfew lag gaya hai. Chacha aur main Jhanda Chowk pe phase hain.",
         "Shaant e-Auto lo — radar pe kam dikhti hai — aur hume Canary Hill le chalo."
       ],
-      "hero": "any"
+      "hero": "any",
+      "call_rishi": [
+        "Bhai curfew lag gaya hai. Chacha aur main Jhanda Chowk pe phase hain.",
+        "Shaant e-Auto lo — radar pe kam dikhti hai — aur hume Canary Hill le chalo."
+      ],
+      "call_kishu": [
+        "Kishu, curfew lag gaya hai. Chacha aur main Jhanda Chowk pe phase hain.",
+        "Shaant e-Auto lo, radar pe kam dikhti hai. Hume Canary Hill le chalo."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Curfew mein auto? Shaant rehna padega."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Motor to shaant hai. Tum horn mat bajana."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Sab Canary Hill pahunch gaye. Kisi ko bhanak bhi nahi lagi."
+      }
     },
     {
       "id": "M22",
@@ -828,7 +1288,29 @@
         "Upload 60% pe hai... aur Combine ke mercenaries pahaad chadh rahe hain!",
         "Tower bachao, phir neeche utar ke police se bacho."
       ],
-      "hero": "both"
+      "hero": "both",
+      "call_rishi": [
+        "Rishi, upload 60% pe hai... aur Rahul Siyar mercenaries le ke pahaad chadh raha hai!",
+        "Tower bachao, phir neeche utar ke police se bacho."
+      ],
+      "call_kishu": [
+        "Kishu, upload 60% pe hai... aur Rahul Siyar mercenaries le ke pahaad chadh raha hai!",
+        "Tower bachao, phir neeche utar ke police se bacho."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Rahul Siyar phir saamne hai. Is baar nahi bhaagega."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Tum raasta roko, main use bahar nikaalti hoon."
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Rahul Siyar pakda gaya, aur upload bhi poora ho gaya."
+      }
     },
     {
       "id": "M23",
@@ -858,7 +1340,29 @@
         "Bazaar walon ko nikalne ke liye police ka dhyaan bhatkana hoga.",
         "PTC Police Line pe alarm bajao, phir poore sheher ki police se bacho."
       ],
-      "hero": "both"
+      "hero": "both",
+      "call_rishi": [
+        "Bazaar walon ko nikalne ke liye police ka dhyaan bhatkana hoga.",
+        "PTC Police Line pe alarm bajao, phir poore sheher ki police se bacho."
+      ],
+      "call_kishu": [
+        "Kishu beti, bazaar walon ko nikalne ke liye police ka dhyaan bhatkana hoga.",
+        "PTC Police Line pe alarm bajao, phir poore sheher ki police se bacho."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "5-star... matlab poora shehar peeche padega."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Poora sheher toh hamara hai. Police bas mehmaan hain."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Police humare peeche thi, aur bazaar wale bach nikle."
+      }
     },
     {
       "id": "M24",
@@ -902,7 +1406,29 @@
         "Aaj sheher ek saath bolega. Pehle studio aao, broadcast plan karte hain.",
         "Phir Chacha aur Guddu se milna."
       ],
-      "hero": "both"
+      "hero": "both",
+      "call_rishi": [
+        "Aaj sheher ek saath bolega. Pehle studio aao, broadcast plan karte hain.",
+        "Phir Chacha aur Guddu se milna."
+      ],
+      "call_kishu": [
+        "Kishu, aaj sheher ek saath bolega. Pehle studio aao, broadcast plan karte hain.",
+        "Phir Chacha aur Guddu se milna."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Overcharged EMP? Guddu ne phir kuch jugaad kiya."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Jugaad hi toh hai hamari strength. Kaala Heera ko bhi pata chalega."
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Poora sheher taiyaar hai. Ab Kaala Heera ki baari."
+      }
     },
     {
       "id": "M25",
@@ -933,7 +1459,29 @@
         "Kaala Heera ka convoy Korrah se nikal raha hai — saara kaala-quartz le ke!",
         "Korrah pahunch aur escort gaadiyon ko rok."
       ],
-      "hero": "rishi"
+      "hero": "rishi",
+      "call_rishi": [
+        "Kaala Heera ka convoy Korrah se nikal raha hai — saara kaala-quartz le ke!",
+        "Korrah pahunch aur escort gaadiyon ko rok."
+      ],
+      "call_kishu": [
+        "Kishu, Kaala Heera ka convoy Korrah se nikal raha hai, saara kaala-quartz le ke!",
+        "Korrah pahuncho aur escort gaadiyon ko roko."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Aath escort gaadiyan. Bhaari kaam hai."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Tum takkar maaro, baaki main hack kar lungi."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Convoy ruk gaya. Kaala-quartz ab sheher ka hai."
+      }
     },
     {
       "id": "M26",
@@ -964,7 +1512,29 @@
         "Combine ne Jhanda Chowk pe kabza kar liya hai. Aaj faisla hoga.",
         "Chowk aao beta."
       ],
-      "hero": "both"
+      "hero": "both",
+      "call_rishi": [
+        "Combine ne Jhanda Chowk pe kabza kar liya hai. Aaj faisla hoga.",
+        "Chowk aao beta."
+      ],
+      "call_kishu": [
+        "Kishu beti, Combine ne Jhanda Chowk pe kabza kar liya hai. Aaj faisla hoga.",
+        "Chowk aao."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Das lieutenants, aur hum do."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "To ek-ek ke hisse paanch aaye. Chalo."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Jhanda Chowk azaad hai. Roshan, Sachin, shukriya bhai."
+      }
     },
     {
       "id": "M27",
@@ -995,7 +1565,29 @@
         "Kaala Heera Canary Hill tower pe hai, apne elite guards ke saath.",
         "Yeh aakhri ladai hai, Rishi."
       ],
-      "hero": "both"
+      "hero": "both",
+      "call_rishi": [
+        "Rishi, Kaala Heera Canary Hill tower pe hai, apne elite guards ke saath.",
+        "Yeh aakhri ladai hai. Dono saath rehna."
+      ],
+      "call_kishu": [
+        "Kishu, Kaala Heera Canary Hill tower pe hai, apne elite guards ke saath.",
+        "Yeh aakhri ladai hai. Dono saath rehna."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Kaala Heera... kaafi der se peeche pade the."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Ab samne hai. Koyla Combine ka ant yahan hoga."
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Kaala Heera haar gaya. Relay tower band. Sheher azaad hai!"
+      }
     },
     {
       "id": "M28",
@@ -1024,7 +1616,29 @@
         "Sheher azaad hai, beta! Jheel pe suraj nikal raha hai.",
         "Ek round maaro, phir chowk pe chai pe milte hain."
       ],
-      "hero": "any"
+      "hero": "any",
+      "call_rishi": [
+        "Sheher azaad hai, beta! Jheel pe suraj nikal raha hai.",
+        "Ek round maaro, phir chowk pe chai pe milte hain."
+      ],
+      "call_kishu": [
+        "Sheher azaad hai, Kishu beti! Jheel pe suraj nikal raha hai.",
+        "Ek round maaro, phir chowk pe chai pe milte hain."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Suraj nikal raha hai. Lambi raat thi."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Raat beet gayi. Ab din hamara hai."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Chacha, do chai. Aaj ki chai sabse achhi lagegi."
+      }
     },
     {
       "id": "M29",
@@ -1062,7 +1676,29 @@
         "Combine ke bache-khuche log Sindur highway pe illegal toll-grid chala rahe hain.",
         "Damodar lo aur VBU ke aage Sindur tak jao."
       ],
-      "hero": "rishi"
+      "hero": "rishi",
+      "call_rishi": [
+        "Combine ke bache-khuche log Sindur highway pe illegal toll-grid chala rahe hain.",
+        "Damodar lo aur VBU ke aage Sindur tak jao."
+      ],
+      "call_kishu": [
+        "Kishu, Combine ke bache-khuche log Sindur highway pe illegal toll-grid chala rahe hain.",
+        "Damodar lo aur VBU ke aage Sindur tak jao."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Highway pe toll? Ab yahi bacha tha."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Rasid maangna, phir naka todna."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Toll-grid toot gaya. Highway sabke liye khula hai."
+      }
     },
     {
       "id": "M30",
@@ -1099,7 +1735,29 @@
         "Chharwa Dam pe Cartel ki hover-boats maal utaar rahi hain.",
         "Jungle road se jao, lookouts hatao, manifest Town Station pahunchao."
       ],
-      "hero": "kishu"
+      "hero": "kishu",
+      "call_rishi": [
+        "Chharwa Dam pe Cartel ki hover-boats maal utaar rahi hain.",
+        "Jungle road se jao, lookouts hatao, manifest Town Station pahunchao."
+      ],
+      "call_kishu": [
+        "Kishu, Chharwa Dam pe Cartel ki hover-boats maal utaar rahi hain.",
+        "Jungle road se jao, lookouts hatao, manifest Town Station pahunchao."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Hover-boats... paani me bhi technology."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Paani me bhi EMP chalta hai. Bas range chahiye."
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Manifest pahunch gaya. Cartel ka maal pakda jayega."
+      }
     },
     {
       "id": "M31",
@@ -1137,7 +1795,29 @@
         "Network relay ka saaman Katkamsandi ke jungle mein gaayab hua hai.",
         "21 km door hai — highway pakdo."
       ],
-      "hero": "both"
+      "hero": "both",
+      "call_rishi": [
+        "Network relay ka saaman Katkamsandi ke jungle mein gaayab hua hai.",
+        "21 km door hai — highway pakdo."
+      ],
+      "call_kishu": [
+        "Kishu, network relay ka saaman Katkamsandi ke jungle mein gaayab hua hai.",
+        "21 km door hai, highway pakdo."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "21 km jungle. Lambi drive hai."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Radio main chunungi."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Relay ka saaman mil gaya. Ab wapas chalte hain."
+      }
     },
     {
       "id": "M32",
@@ -1174,7 +1854,29 @@
         "Barkagaon ki mining road pe Combine ne phir kabza kar liya.",
         "Damodar valley road se jao aur bonds wapas lao."
       ],
-      "hero": "rishi"
+      "hero": "rishi",
+      "call_rishi": [
+        "Barkagaon ki mining road pe Combine ne phir kabza kar liya.",
+        "Damodar valley road se jao aur bonds wapas lao."
+      ],
+      "call_kishu": [
+        "Kishu beti, Barkagaon ki mining road pe Combine ne phir kabza kar liya.",
+        "Damodar valley road se jao aur bonds wapas lao."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Mining bonds... kaala-quartz ke paise."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Paise wapas aane chahiye. Garage ke liye kaafi hain."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Bonds wapas mil gaye. Barkagaon ki road khul gayi."
+      }
     },
     {
       "id": "M33",
@@ -1211,7 +1913,29 @@
         "Gaon ke clinics ke liye med-supplies le jaani hain — Ichak, phir Padma Gate.",
         "Raaste mein ambush ho sakta hai."
       ],
-      "hero": "any"
+      "hero": "any",
+      "call_rishi": [
+        "Gaon ke clinics ke liye med-supplies le jaani hain — Ichak, phir Padma Gate.",
+        "Raaste mein ambush ho sakta hai."
+      ],
+      "call_kishu": [
+        "Kishu, gaon ke clinics ke liye med-supplies le jaani hain. Pehle Ichak, phir Padma Gate.",
+        "Raaste mein ambush ho sakta hai."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Med-supplies... achha kaam hai."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Achhe kaam mein bhi dushman mil jaate hain. Taiyaar raho."
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Dawaiyan pahunch gayin. Aaj ka sabse achha kaam yahi tha."
+      }
     },
     {
       "id": "M34",
@@ -1248,7 +1972,29 @@
         "Daru aur Churchu ke jungle mein poachers ne camp bana liya hai.",
         "Daru More se south jao."
       ],
-      "hero": "any"
+      "hero": "any",
+      "call_rishi": [
+        "Daru aur Churchu ke jungle mein poachers ne camp bana liya hai.",
+        "Daru More se south jao."
+      ],
+      "call_kishu": [
+        "Kishu, Daru aur Churchu ke jungle mein poachers ne camp bana liya hai.",
+        "Daru More se south jao."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Jungle mein poachers. Purana dhandha."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Dhandha purana, par drone mera naya hai."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Poachers bhaag gaye. Jungle phir se shaant hai."
+      }
     },
     {
       "id": "M35",
@@ -1286,7 +2032,29 @@
         "Mandu Crossing pe poori district ki police ka jaal bichh raha hai.",
         "Naka todo aur Jheel tak bach ke aao."
       ],
-      "hero": "both"
+      "hero": "both",
+      "call_rishi": [
+        "Mandu Crossing pe poori district ki police ka jaal bichh raha hai.",
+        "Naka todo aur Jheel tak bach ke aao."
+      ],
+      "call_kishu": [
+        "Kishu beti, Mandu Crossing pe poori district ki police ka jaal bichh raha hai.",
+        "Naka todo aur Jheel tak bach ke aao."
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "District ka poora police force... badi party."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "Party toh hum bhi dete hain. Bas invitation alag hota hai."
+        }
+      ],
+      "passed": {
+        "speaker": "Kishu",
+        "line": "Mandu ka jaal toot gaya. Ab Jheel pe thodi der baithte hain."
+      }
     },
     {
       "id": "M36",
@@ -1327,7 +2095,29 @@
         "Bhai ab victory lap! Poore jile ka chakkar — Sindur, Katkamsandi, Barkagaon, Jheel.",
         "GPS follow kar aur race kar!"
       ],
-      "hero": "rishi"
+      "hero": "rishi",
+      "call_rishi": [
+        "Bhai ab victory lap! Poore jile ka chakkar — Sindur, Katkamsandi, Barkagaon, Jheel.",
+        "GPS follow kar aur race kar!"
+      ],
+      "call_kishu": [
+        "Kishu, ab victory lap! Poore jile ka chakkar: Sindur, Katkamsandi, Barkagaon, Jheel.",
+        "GPS follow karo aur race karo!"
+      ],
+      "banter": [
+        {
+          "speaker": "Rishi",
+          "line": "Victory lap... 4 saal baad ghar aaya tha."
+        },
+        {
+          "speaker": "Kishu",
+          "line": "4 saal me sheher badla. Hum bhi badle. Jeet hamari hai."
+        }
+      ],
+      "passed": {
+        "speaker": "Rishi",
+        "line": "Poora jila ghoom liya. Ghar jaisa kuch nahi."
+      }
     }
   ],
   "setting": "Neo-Hazaribagh, 2172"

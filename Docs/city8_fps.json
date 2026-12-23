@@ -1,6 +1,6 @@
 {
   "fps": [
-    {"place":"01_jhanda_chowk","fps":52.7,"frames":117},
+    {"place":"01_jhanda_chowk","fps":60.0,"frames":133},
     {"place":"03_jheel","fps":60.0,"frames":133},
     {"place":"08_highway","fps":60.0,"frames":133}
   ]

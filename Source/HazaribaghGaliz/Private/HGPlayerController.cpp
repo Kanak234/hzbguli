@@ -14,6 +14,7 @@
 #include "HGRadioSubsystem.h"
 #include "HGReelDirector.h"
 #include "HGStorySubsystem.h"
+#include "HGRescueSubsystem.h"
 #include "HGUISystem.h"
 #include "HGVehicleBase.h"
 #include "ChaosVehicleMovementComponent.h"
@@ -101,6 +102,12 @@ void AHGPlayerController::BeginPlay()
 		StartFreeRoamSimulator();
 		FTimerHandle StartTimer;
 		GetWorldTimerManager().SetTimer(StartTimer, this, &AHGPlayerController::StartCity8Test, 4.5f, false);
+	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("PlaythroughTest")))
+	{
+		StartFreeRoamSimulator();
+		FTimerHandle StartTimer;
+		GetWorldTimerManager().SetTimer(StartTimer, this, &AHGPlayerController::StartPlaythroughTest, 4.5f, false);
 	}
 	else if (FParse::Param(FCommandLine::Get(), TEXT("VoxelVisualTest")) || FParse::Param(FCommandLine::Get(), TEXT("Phase1Real3DTest")))
 	{
@@ -1514,6 +1521,10 @@ void AHGPlayerController::PlayerTick(float DeltaTime)
 	{
 		TickCity8Test(DeltaTime);
 	}
+	if (bRunPlaythroughTest)
+	{
+		TickPlaythroughTest(DeltaTime);
+	}
 }
 
 void AHGPlayerController::StartStep1DriveTest()
@@ -2502,10 +2513,11 @@ void AHGPlayerController::OnHeroSwitchFrameCaptured(int32 Width, int32 Height, c
 	}
 	TArray64<uint8> PngBytes;
 	FImageUtils::PNGCompressImageArray(Width, Height, Bitmap, PngBytes);
-	const FString OutPath = bCity8ShotPending ? PendingCity8Shot : PendingHeroShot;
+	const FString OutPath = bPlayShotPending ? PendingPlayShot : (bCity8ShotPending ? PendingCity8Shot : PendingHeroShot);
 	FFileHelper::SaveArrayToFile(PngBytes, *OutPath);
 	bSwitchVidPending = false;
 	bCity8ShotPending = false;
+	bPlayShotPending = false;
 }
 
 void AHGPlayerController::StartCity8Test()
@@ -2595,5 +2607,132 @@ void AHGPlayerController::TickCity8Test(float DeltaTime)
 		}
 		City8Idx++;
 		City8Timer = 0.0f;
+	}
+}
+
+void AHGPlayerController::StartPlaythroughTest()
+{
+	IFileManager::Get().MakeDirectory(TEXT("F:/Projects/HazaribaghGaliz/Docs/playthrough"), true);
+	bRunPlaythroughTest = true;
+	PlayMissionIdx = 0;
+	PlayPhase = 0;
+	PlayTimer = 0.0f;
+	PlayLogLines.Empty();
+	if (UWorld* W = GetWorld())
+	{
+		if (UHGEnvironmentSubsystem* Env = W->GetSubsystem<UHGEnvironmentSubsystem>())
+		{
+			Env->SetTimeOfDay(13.0f);
+			Env->SetWeather(EHGWeatherType::Clear);
+		}
+	}
+}
+
+void AHGPlayerController::TickPlaythroughTest(float DeltaTime)
+{
+	if (!bRunPlaythroughTest || bPlayShotPending) return;
+	UWorld* W = GetWorld();
+	UHGStorySubsystem* Story = W ? W->GetSubsystem<UHGStorySubsystem>() : nullptr;
+	if (!Story) return;
+
+	static const TCHAR* MissionIds[] = { TEXT("M01"), TEXT("M12"), TEXT("M22"), TEXT("M26") };
+	constexpr int32 NumM = UE_ARRAY_COUNT(MissionIds);
+	if (PlayMissionIdx >= NumM)
+	{
+		FString Report;
+		for (const FString& L : PlayLogLines) Report += L + TEXT("\n");
+		FFileHelper::SaveStringToFile(Report, TEXT("F:/Projects/HazaribaghGaliz/Docs/playthrough_report.txt"));
+		UE_LOG(LogHG, Display, TEXT("[PLAYTHROUGH DONE]\n%s"), *Report);
+		bRunPlaythroughTest = false;
+		FPlatformMisc::RequestExitWithStatus(false, 0);
+		return;
+	}
+
+	const FString MId = MissionIds[PlayMissionIdx];
+	auto Capture = [&](const TCHAR* Tag)
+	{
+		if (GEngine && GEngine->GameViewport)
+		{
+			PendingPlayShot = FString::Printf(TEXT("F:/Projects/HazaribaghGaliz/Docs/playthrough/%s_%s.png"), *MId, Tag);
+			bPlayShotPending = true;
+			GEngine->GameViewport->OnScreenshotCaptured().RemoveAll(this);
+			GEngine->GameViewport->OnScreenshotCaptured().AddUObject(this, &AHGPlayerController::OnHeroSwitchFrameCaptured);
+			FScreenshotRequest::RequestScreenshot(false);
+		}
+	};
+
+	if (PlayPhase == 0)
+	{
+		if (PlayTimer == 0.0f)
+		{
+			int32 FoundIdx = INDEX_NONE;
+			const TArray<FHGMissionDef>& All = Story->GetMissions();
+			for (int32 i = 0; i < All.Num(); ++i)
+			{
+				if (All[i].Id.Equals(MId, ESearchCase::IgnoreCase)) { FoundIdx = i; break; }
+			}
+			if (FoundIdx != INDEX_NONE)
+			{
+				Story->StartMissionByIndex(FoundIdx, 0);
+				if (APawn* P = GetPawn()) SetViewTargetWithBlend(P, 0.0f);
+				PlayLogLines.Add(FString::Printf(TEXT("%s START idx=%d callLines=%d"), *MId, FoundIdx, Story->GetCallLinesForActiveHero().Num()));
+				UE_LOG(LogHG, Display, TEXT("[PLAYTHROUGH] %s START idx=%d callLines=%d"), *MId, FoundIdx, Story->GetCallLinesForActiveHero().Num());
+			}
+		}
+		PlayTimer += DeltaTime;
+		if (PlayTimer >= 2.6f)
+		{
+			Capture(TEXT("start"));
+			PlayPhase = 1;
+			PlayTimer = 0.0f;
+		}
+	}
+	else if (PlayPhase == 1)
+	{
+		if (PlayTimer == 0.0f)
+		{
+			// Advance to mid stage (combat/rescue for M12/M26, Rahul Siyar for M22, driving for M01)
+			const TArray<FHGMissionDef>& AllM = Story->GetMissions();
+			const int32 CurIdx = Story->GetCurrentMissionIndex();
+			if (AllM.IsValidIndex(CurIdx) && AllM[CurIdx].Stages.Num() > 1)
+			{
+				Story->StartMissionByIndex(CurIdx, 1);
+			}
+			if (UHGRescueSubsystem* Rescue = W->GetSubsystem<UHGRescueSubsystem>())
+			{
+				if (MId == TEXT("M12") || MId == TEXT("M26"))
+				{
+					const FVector PLoc = GetPawn() ? GetPawn()->GetActorLocation() : FVector(-33561, 14398, 100);
+					Rescue->TriggerScriptedRescue(MId, MId == TEXT("M26"), PLoc);
+					PlayLogLines.Add(FString::Printf(TEXT("%s RESCUE active=%d both=%d"), *MId, Rescue->IsRescueActive() ? 1 : 0, MId == TEXT("M26") ? 1 : 0));
+					UE_LOG(LogHG, Display, TEXT("[PLAYTHROUGH] %s RESCUE triggered (both=%d)"), *MId, MId == TEXT("M26") ? 1 : 0);
+				}
+			}
+		}
+		PlayTimer += DeltaTime;
+		if (PlayTimer >= 2.6f)
+		{
+			Capture(TEXT("mid"));
+			PlayPhase = 2;
+			PlayTimer = 0.0f;
+		}
+	}
+	else if (PlayPhase == 2)
+	{
+		if (PlayTimer == 0.0f)
+		{
+			// Complete mission cleanly so real Mission Passed card & reward fire!
+			Story->ForceCompleteActiveMission();
+			PlayLogLines.Add(FString::Printf(TEXT("%s PASSED card='%s'"), *MId, *Story->GetMissionCardTitle()));
+			UE_LOG(LogHG, Display, TEXT("[PLAYTHROUGH] %s PASSED card='%s'"), *MId, *Story->GetMissionCardTitle());
+		}
+		PlayTimer += DeltaTime;
+		if (PlayTimer >= 2.2f)
+		{
+			Capture(TEXT("end"));
+			PlayMissionIdx++;
+			PlayPhase = 0;
+			PlayTimer = 0.0f;
+		}
 	}
 }

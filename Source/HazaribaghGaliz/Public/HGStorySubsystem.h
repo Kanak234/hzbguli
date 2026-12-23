@@ -10,13 +10,18 @@
 class AHGPedestrianNPC;
 class AHGVehicleBase;
 class AStaticMeshActor;
+class UHGRescueSubsystem;
 
 /**
- * Story Mode Campaign Subsystem (5 Chapters, 28 Missions, ~11.5 hours total).
+ * Story Mode Campaign Subsystem (6 Chapters, 36 Missions, ~15.5 hours total).
  * Why: Runs independently on top of the finished Hazaribagh City Simulator only when
  *      Story Mode is active, keeping Free Roam Simulator cleanly separated.
  * Flow: Loads Content/Data/missions.json -> StartMissionByIndex() spawns stage targets/vehicles ->
  *       Tick() evaluates ReachLocation / EnterVehicle / TalkNPC / NeutralizeTargets / EvadeWanted.
+ * v2.0 additions: Loads call_rishi, call_kishu, banter, passed lines; picks call by active hero;
+ *                 shows banter during driving stages; prompts hero switch for rishi/kishu missions;
+ *                 integrates with UHGRescueSubsystem for scripted Roshan/Sachin rescues; handles
+ *                 Rahul Siyar appearances in M07/M09/M22.
  */
 UCLASS()
 class HAZARIBAGHGALIZ_API UHGStorySubsystem : public UTickableWorldSubsystem
@@ -35,6 +40,7 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|Story")
 	void StopActiveMission();
+	void ForceCompleteActiveMission() { CompleteCurrentMission(); }
 
 	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|Story")
 	void RetryCurrentCheckpoint();
@@ -90,6 +96,18 @@ public:
 	FString GetMissionCardTitle() const { return MissionCardTitle; }
 	FString GetMissionCardBody() const { return MissionCardBody; }
 
+	// v2.0 §6A: Get hero-specific call lines and banter for UI
+	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Story")
+	TArray<FString> GetCallLinesForActiveHero() const;
+	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Story")
+	TArray<FHGStoryBanterEntry> GetBanterLines() const;
+	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Story")
+	FHGStoryPassedLine GetPassedLine() const;
+	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Story")
+	bool IsCurrentMissionHeroLocked() const; // true if mission hero is 'rishi' or 'kishu' (not 'both'/'any')
+	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Story")
+	FString GetRequiredHeroName() const; // "Rishi" or "Kishu" for locked missions
+
 	const TArray<FHGChapterDef>& GetChapters() const { return Chapters; }
 	const TArray<FHGMissionDef>& GetMissions() const { return Missions; }
 	const TArray<FString>& GetCompletedMissionIds() const { return CompletedMissionIds; }
@@ -108,6 +126,13 @@ private:
 	void UpdateObjectiveBeacon(bool bShow, const FVector& Loc);
 	FVector GetMissionStartLocation(int32 MissionIdx, bool& bFound) const;
 	void BuildDefaultCallForMission(int32 MissionIdx, FString& OutCaller, TArray<FString>& OutLines) const;
+
+	// v2.0 §6A: Hero-specific call, banter, and passed line logic
+	void PickCallLinesForActiveHero();
+	void MaybeShowBanter();
+	void MaybeTriggerRescue();
+	void MaybeShowRahulSiyarLine();
+	void MaybePromptHeroSwitch();
 
 	TArray<FHGChapterDef> Chapters;
 	TArray<FHGMissionDef> Missions;
@@ -134,6 +159,25 @@ private:
 	FString MissionCardTitle;
 	FString MissionCardBody;
 
+	// v2.0: Current hero-specific call lines (populated when mission starts)
+	TArray<FString> ActiveCallLines;
+	TArray<FHGStoryBanterEntry> ActiveBanterLines;
+	FHGStoryPassedLine ActivePassedLine;
+	int32 BanterLineIndex = 0;
+	float BanterTimer = 0.0f;
+	bool bBanterPlaying = false;
+
+	// v2.0: Rescue tracking (each rescue happens once per mission attempt)
+	TSet<FString> CompletedRescueMissions;
+	// v2.0: Rahul Siyar line tracking
+	TSet<FString> PlayedRahulSiyarMissions;
+	// v2.0: Hero switch prompt tracking
+	bool bHeroSwitchPromptShown = false;
+
 	UPROPERTY(Transient)
 	TObjectPtr<AStaticMeshActor> ObjectiveBeacon;
+
+	// v2.0: Reference to RescueSubsystem for scripted arrivals
+	UPROPERTY(Transient)
+	TObjectPtr<UHGRescueSubsystem> RescueSubsystem;
 };

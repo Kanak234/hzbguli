@@ -155,7 +155,7 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 				const float SunYaw = FMath::Lerp(-110.0f, 36.0f, DayFrac);
 				LightComp->SetAtmosphereSunLight(true);
 				SunLightActor->SetActorRotation(FRotator(-ElevDeg, SunYaw, 0.0f));
-				Intensity = FMath::Lerp(4100.0f, 5900.0f, DayCurve);
+				Intensity = FMath::Lerp(4300.0f, 6400.0f, DayCurve);
 				Color = FMath::Lerp(FLinearColor(1.0f, 0.62f, 0.42f), FLinearColor(1.0f, 0.94f, 0.86f), FMath::Pow(DayCurve, 0.65f));
 				Color = FMath::Lerp(Color, FLinearColor(1.0f, 0.56f, 0.52f), Dusk * 0.58f);
 			}
@@ -241,14 +241,14 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 	{
 		if (USkyLightComponent* SC = SkyLightActor->GetLightComponent())
 		{
-			// v2.0 Balanced day/sunset/night: keep sky fill moderate so open grass/soil stay rich, lift shadow floor softly!
-			const float BaseSky = FMath::Lerp(3.60f, 2.20f, NightGlow);
-			SC->SetIntensity(FMath::Lerp(BaseSky, 5.20f, Dusk * (1.0f - NightGlow * 0.10f)));
-			FLinearColor SkyTint = FMath::Lerp(FLinearColor(0.88f, 0.93f, 1.0f), FLinearColor(0.46f, 0.50f, 1.0f), NightGlow);
+			// v2.0 Balanced day/sunset/night: lift shadow sides halfway back WITHOUT washing out grass/jackets!
+			const float BaseSky = FMath::Lerp(5.40f, 2.40f, NightGlow);
+			SC->SetIntensity(FMath::Lerp(BaseSky, 6.40f, Dusk * (1.0f - NightGlow * 0.10f)));
+			FLinearColor SkyTint = FMath::Lerp(FLinearColor(0.90f, 0.94f, 1.0f), FLinearColor(0.46f, 0.50f, 1.0f), NightGlow);
 			SkyTint = FMath::Lerp(SkyTint, FLinearColor(1.0f, 0.56f, 0.74f), Dusk * 0.82f);
 			SC->SetLightColor(SkyTint);
 			SC->bLowerHemisphereIsBlack = true;
-			FLinearColor BounceCol = FMath::Lerp(FLinearColor(0.28f, 0.30f, 0.34f), FLinearColor(0.10f, 0.12f, 0.28f), NightGlow);
+			FLinearColor BounceCol = FMath::Lerp(FLinearColor(0.34f, 0.36f, 0.40f), FLinearColor(0.10f, 0.12f, 0.28f), NightGlow);
 			BounceCol = FMath::Lerp(BounceCol, FLinearColor(0.36f, 0.24f, 0.34f), Dusk * 0.85f);
 			SC->SetLowerHemisphereColor(BounceCol);
 		}
@@ -256,8 +256,8 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 
 	if (PostProcessVol.IsValid())
 	{
-		// v2.0 EV100 exposure (higher = darker/richer!). Prevents washed-out grass/soil/cobalt outside Jhanda Chowk!
-		const float DayMid = 10.95f, DuskMid = 8.40f, NightMid = 6.50f;
+		// v2.0 EV100 exposure halfway back: rich colours AND readable shadow faces / hero back!
+		const float DayMid = 10.25f, DuskMid = 8.15f, NightMid = 6.50f;
 		const float BaseMid = FMath::Lerp(DayMid, NightMid, NightGlow);
 		const float Mid = FMath::Lerp(BaseMid, DuskMid, Dusk);
 		FPostProcessSettings& PP = PostProcessVol->Settings;
@@ -281,8 +281,8 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 		const FVector4 ShCol = FMath::Lerp(FMath::Lerp(DaySh, DuskSh, Dusk), NightSh, NightGlow * (1.0f - Dusk * 0.5f));
 		PP.ColorGainShadows = ShCol;
 		PP.bOverride_ColorOffsetShadows = true;
-		const FVector4 DayOff(0.036f, 0.038f, 0.048f, 0.0f);
-		const FVector4 DuskOff(0.034f, 0.022f, 0.050f, 0.0f);
+		const FVector4 DayOff(0.052f, 0.054f, 0.066f, 0.0f);
+		const FVector4 DuskOff(0.038f, 0.024f, 0.054f, 0.0f);
 		const FVector4 NightOff(0.018f, 0.020f, 0.048f, 0.0f);
 		PP.ColorOffsetShadows = FMath::Lerp(FMath::Lerp(DayOff, DuskOff, Dusk), NightOff, NightGlow * (1.0f - Dusk * 0.45f));
 		PP.bOverride_ColorGainHighlights = true;

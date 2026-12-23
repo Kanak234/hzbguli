@@ -360,8 +360,33 @@ void AHGCityLoader::GenerateCityLayoutFromOsm()
 		return PolyIdx;
 	};
 
-	auto RegisterBuilding = [this](const FHGVoxelBuildingDef& B) -> int32
+	// v2.0 RELEASE BLOCKER FIX: Keep EVERY building (OSM, POI, synthesized core, macro far shell)
+	// at least 25 m clear of ALL 21 landmarks, mission starts, markers & vehicle spawns!
+	TArray<FVector2D> LandmarkKeepClearM;
+	if (UHGCityDataSubsystem* KeepCD = GetWorld() ? GetWorld()->GetSubsystem<UHGCityDataSubsystem>() : nullptr)
 	{
+		LandmarkKeepClearM.Reserve(KeepCD->GetLandmarks().Num() + 4);
+		for (const FHGLandmark& LM : KeepCD->GetLandmarks())
+		{
+			LandmarkKeepClearM.Emplace(LM.Location.X / 100.0, LM.Location.Y / 100.0);
+		}
+	}
+	LandmarkKeepClearM.Emplace(-335.61, 143.98);  // Jhanda Chowk
+	LandmarkKeepClearM.Emplace(-172.89, 664.50);  // Hazaribagh Bus Stand (M01)
+	LandmarkKeepClearM.Emplace( 201.00, -838.00); // Jheel Shoreline Pavilion
+	LandmarkKeepClearM.Emplace(-579.70, 55.38);   // Bara Bazar Gate
+
+	auto RegisterBuilding = [this, &LandmarkKeepClearM](const FHGVoxelBuildingDef& B) -> int32
+	{
+		for (const FVector2D& KC : LandmarkKeepClearM)
+		{
+			const float DX = FMath::Max3(static_cast<float>(B.MinX) - static_cast<float>(KC.X), 0.0f, static_cast<float>(KC.X) - static_cast<float>(B.MaxX + 1));
+			const float DY = FMath::Max3(static_cast<float>(B.MinY) - static_cast<float>(KC.Y), 0.0f, static_cast<float>(KC.Y) - static_cast<float>(B.MaxY + 1));
+			if (DX * DX + DY * DY < 25.0f * 25.0f)
+			{
+				return INDEX_NONE;
+			}
+		}
 		const int32 Idx = Buildings.Add(B);
 		const int32 SX0 = FMath::FloorToInt(static_cast<float>(B.MinX) / SectorSizeM);
 		const int32 SX1 = FMath::FloorToInt(static_cast<float>(B.MaxX) / SectorSizeM);
@@ -2535,8 +2560,8 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 		EmitBatch(R3D_RoadSeg, BlockMaterials[static_cast<int32>(EHGVoxelBlock::RoadMarkWhite)], 0, WhiteMarkXfs, false, false, 35000.0f);
 	EmitBatch(R3D_StreetLamp, nullptr, 0, LampXfs, true, false, 36000.0f);
 	EmitBatch(R3D_ElectricPole, nullptr, 0, PoleXfs, true, false, 36000.0f);
-	EmitBatch(R3D_TreePalm, nullptr, 0, PalmXfs, true, bIsDenseUrban, 42000.0f);
-	EmitBatch(R3D_TreeNeem, nullptr, 0, NeemXfs, true, bIsDenseUrban, 42000.0f);
+	EmitBatch(R3D_TreePalm, nullptr, 0, PalmXfs, true, false, 38000.0f);
+	EmitBatch(R3D_TreeNeem, nullptr, 0, NeemXfs, true, false, 38000.0f);
 
 	// 2B. v2.0 Seeded Roadside 3D Building Infill & Village Clusters (fills empty Matwari / Highway / village sectors using existing kit only!)
 	{
@@ -2545,11 +2570,21 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 		InfShopPal.SetNum(InfillNumPal); InfPlainPal.SetNum(InfillNumPal); InfWinPal.SetNum(InfillNumPal);
 		TArray<FTransform> InfRoofXfs, InfTankXfs, InfTreeNeemXfs, InfTreePalmXfs, InfStallXfs;
 
-		const FVector2D KeepClearPts[] = {
-			FVector2D(-335.61, 143.98), FVector2D(-172.89, 664.50), FVector2D(201.00, -838.00),
-			FVector2D(2135.72, -77.52), FVector2D(-579.70, 55.38),  FVector2D(-742.42, 332.25),
-			FVector2D(-1169.56, 996.75)
-		};
+		TArray<FVector2D> KeepClearPts;
+		if (UHGCityDataSubsystem* CD = GetWorld() ? GetWorld()->GetSubsystem<UHGCityDataSubsystem>() : nullptr)
+		{
+			for (const FHGLandmark& LM : CD->GetLandmarks())
+			{
+				KeepClearPts.Emplace(LM.Location.X / 100.0, LM.Location.Y / 100.0);
+			}
+		}
+		KeepClearPts.Emplace(-335.61, 143.98);
+		KeepClearPts.Emplace(-172.89, 664.50);
+		KeepClearPts.Emplace(201.00, -838.00);
+		KeepClearPts.Emplace(2135.72, -77.52);
+		KeepClearPts.Emplace(-579.70, 55.38);
+		KeepClearPts.Emplace(-742.42, 332.25);
+		KeepClearPts.Emplace(-1169.56, 996.75);
 		const float SectorDistFromTownM = FVector2D((XStart + 32.0), (YStart + 32.0)).Size();
 		const bool bIsOuterVillage = (SectorDistFromTownM > 1400.0f) && (SectorBldgCount == 0);
 		const float InfillPlotStepM = bIsOuterVillage ? 24.0f : 12.0f;
@@ -2574,7 +2609,7 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 				if (IsWaterAt(PtM.X * 100.0f, PtM.Y * 100.0f)) return false;
 				for (const FVector2D& KC : KeepClearPts)
 				{
-					if (FVector2D::Distance(PtM, KC) < 22.0f) return false;
+					if (FVector2D::Distance(PtM, KC) < 28.0f) return false;
 				}
 				if (const TArray<int32>* WIdxs = SectorToWaterPolys.Find(RegionCoord))
 				{
