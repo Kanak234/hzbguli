@@ -59,16 +59,38 @@ def make_smooth_mat(name, rgb, rough=0.88, metal=0.0, spec=0.35, use_tex_path=No
     unreal.log(f"[CITY MAT OK] {path}")
 
 
+def import_tex(png_name):
+    src = rf"F:\Projects\HazaribaghGaliz\Art\Export\Textures\PBR\{png_name}.png"
+    dst = f"/Game/Real3D/Textures/PBR/{png_name}"
+    if not os.path.exists(src):
+        return None
+    task = unreal.AssetImportTask()
+    task.filename = src
+    task.destination_path = "/Game/Real3D/Textures/PBR"
+    task.destination_name = png_name
+    task.automated = True
+    task.replace_existing = True
+    task.save = True
+    AT.import_asset_tasks([task])
+    return dst
+
+
 def main():
-    # Soft natural Jharkhand grass (never neon green voxel block!)
-    make_smooth_mat("M_R3D_GrassGround", (0.19, 0.30, 0.14), rough=0.92, spec=0.18)
-    # Warm dry soil / cultivated field earth
-    make_smooth_mat("M_R3D_SoilField",   (0.36, 0.27, 0.17), rough=0.94, spec=0.15)
-    # Glossy reflective dark teal lake/river water (Hazaribagh Jheel + Damodar/Konar streams!)
-    make_smooth_mat("M_R3D_WaterSmooth", (0.04, 0.16, 0.22), rough=0.06, metal=0.12, spec=0.88)
-    # Smooth sandstone-tinted far facade using existing weathered sandstone map (zero pixel boxes in distance!)
-    make_smooth_mat("M_R3D_FarFacade",   (0.92, 0.88, 0.82), rough=0.86, spec=0.25,
-                    use_tex_path="/Game/Real3D/Textures/PBR/T_Sandstone_BC", uv_tile=2.0)
+    g_tex = import_tex("T_Grass_Var")
+    s_tex = import_tex("T_Soil_Var")
+    w_tex = import_tex("T_FarFacade_Windows")
+
+    # Deep natural Jharkhand grass with mottled noise variation (never washed-out white-green!)
+    make_smooth_mat("M_R3D_GrassGround", (0.76, 0.80, 0.72), rough=0.93, spec=0.14,
+                    use_tex_path=g_tex, uv_tile=1.8)
+    # Rich dry soil / cultivated field earth with subtle furrow variation
+    make_smooth_mat("M_R3D_SoilField",   (0.78, 0.72, 0.66), rough=0.95, spec=0.12,
+                    use_tex_path=s_tex, uv_tile=2.0)
+    # Glossy mirror-reflective deep teal-blue lake/river water (Hazaribagh Jheel + Damodar/Konar streams!)
+    make_smooth_mat("M_R3D_WaterSmooth", (0.03, 0.16, 0.28), rough=0.04, metal=0.25, spec=1.0)
+    # Far building facade with multi-floor window grid texture (ZERO flat boxes in distance!)
+    make_smooth_mat("M_R3D_FarFacade",   (0.95, 0.92, 0.88), rough=0.84, spec=0.28,
+                    use_tex_path=w_tex, uv_tile=2.5)
     unreal.log("=== CITY GROUND & WATER MATS COMPLETE ===")
 
 

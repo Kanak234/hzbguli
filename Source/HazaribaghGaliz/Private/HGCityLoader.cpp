@@ -2240,24 +2240,24 @@ void AHGCityLoader::LoadReal3DAssets()
 		{
 			BlockMaterials[static_cast<int32>(EHGVoxelBlock::RoofSlab)] = ConcreteMI;
 		}
-		// Replace legacy pixel-window macro building materials with smooth textured far facades so horizon shows zero voxels!
-		if (R3D_WallPalettes.Num() > 0)
-		{
-			for (int32 i = 0; i < MacroBuildingMaterials.Num(); ++i)
-			{
-				if (MacroBuildingMaterials[i])
-				{
-					MacroBuildingMaterials[i] = R3D_WallPalettes[i % R3D_WallPalettes.Num()];
-				}
-			}
-		}
-
 	R3D_RoadMI      = LoadMI(TEXT("/Game/Real3D/Materials/MI_Road_Asphalt.MI_Road_Asphalt"));
 	R3D_PaverMI     = LoadMI(TEXT("/Game/Real3D/Materials/MI_Footpath_Pavers.MI_Footpath_Pavers"));
 	R3D_GrassMI     = LoadMI(TEXT("/Game/Real3D/Materials/M_R3D_GrassGround.M_R3D_GrassGround"));
 	R3D_SoilMI      = LoadMI(TEXT("/Game/Real3D/Materials/M_R3D_SoilField.M_R3D_SoilField"));
 	R3D_WaterMI     = LoadMI(TEXT("/Game/Real3D/Materials/M_R3D_WaterSmooth.M_R3D_WaterSmooth"));
 	R3D_FarFacadeMI = LoadMI(TEXT("/Game/Real3D/Materials/M_R3D_FarFacade.M_R3D_FarFacade"));
+
+	// Replace legacy pixel-window macro building materials with windowed far facade material (ZERO flat boxes!)
+	if (R3D_FarFacadeMI)
+	{
+		for (int32 i = 0; i < MacroBuildingMaterials.Num(); ++i)
+		{
+			if (MacroBuildingMaterials[i])
+			{
+				MacroBuildingMaterials[i] = R3D_FarFacadeMI;
+			}
+		}
+	}
 
 	bReal3DAssetsLoaded = (R3D_WallPlain != nullptr && R3D_RoadSeg != nullptr && R3D_JhandaPillar != nullptr);
 	UE_LOG(LogHG, Log, TEXT("LoadReal3DAssets: loaded=%d | WallPalettes=%d Signs=%d Neons=%d Grass=%d Soil=%d Water=%d"),
@@ -2328,7 +2328,8 @@ void AHGCityLoader::SpawnJhandaChowkHeroDressing()
 		struct FLmSpec { const TCHAR* Path; FVector Loc; float Yaw; FVector Scale; };
 		const FLmSpec Specs[] = {
 			{ TEXT("/Game/Real3D/Landmarks/SM_Landmark_BusStand.SM_Landmark_BusStand"),          FVector(-17289.0f,  66450.0f, 0.0f),   0.0f, FVector::OneVector },
-			{ TEXT("/Game/Real3D/Landmarks/SM_Landmark_JheelPavilion.SM_Landmark_JheelPavilion"),FVector( 37629.0f, -55375.0f, 0.0f),  25.0f, FVector::OneVector },
+			// Place Jheel Pavilion right on the western shoreline facing East across the real Hazaribagh Jheel water polygon (20766..27654, -87501..-80163)!
+			{ TEXT("/Game/Real3D/Landmarks/SM_Landmark_JheelPavilion.SM_Landmark_JheelPavilion"),FVector( 20100.0f, -83800.0f, 0.0f),   0.0f, FVector::OneVector },
 			{ TEXT("/Game/Real3D/Landmarks/SM_Landmark_CanaryTower.SM_Landmark_CanaryTower"),    FVector(213572.0f,  -7752.0f, 0.0f),   0.0f, FVector::OneVector },
 			{ TEXT("/Game/Real3D/Landmarks/SM_Landmark_BaraBazarGate.SM_Landmark_BaraBazarGate"),FVector(-57970.0f,   5538.0f, 0.0f),  90.0f, FVector::OneVector },
 			{ TEXT("/Game/Real3D/Landmarks/SM_Landmark_Garage.SM_Landmark_Garage"),              FVector(-74242.0f,  33225.0f, 0.0f), 180.0f, FVector::OneVector },
@@ -2413,7 +2414,7 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 				}
 				if (bInWater)
 				{
-					WaterXfs.Emplace(FRotator::ZeroRotator, FVector((gx + 4.0f) * 100.0f, (gy + 4.0f) * 100.0f, -8.0f), FVector(8.0f, 8.0f, 1.0f));
+					WaterXfs.Emplace(FRotator::ZeroRotator, FVector((gx + 4.0f) * 100.0f, (gy + 4.0f) * 100.0f, -2.0f), FVector(8.0f, 8.0f, 1.0f));
 				}
 			}
 		}
@@ -2536,6 +2537,163 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 	EmitBatch(R3D_ElectricPole, nullptr, 0, PoleXfs, true, false, 36000.0f);
 	EmitBatch(R3D_TreePalm, nullptr, 0, PalmXfs, true, bIsDenseUrban, 42000.0f);
 	EmitBatch(R3D_TreeNeem, nullptr, 0, NeemXfs, true, bIsDenseUrban, 42000.0f);
+
+	// 2B. v2.0 Seeded Roadside 3D Building Infill & Village Clusters (fills empty Matwari / Highway / village sectors using existing kit only!)
+	{
+		const int32 InfillNumPal = FMath::Max(1, R3D_WallPalettes.Num());
+		TArray<TArray<FTransform>> InfShopPal, InfPlainPal, InfWinPal;
+		InfShopPal.SetNum(InfillNumPal); InfPlainPal.SetNum(InfillNumPal); InfWinPal.SetNum(InfillNumPal);
+		TArray<FTransform> InfRoofXfs, InfTankXfs, InfTreeNeemXfs, InfTreePalmXfs, InfStallXfs;
+
+		const FVector2D KeepClearPts[] = {
+			FVector2D(-335.61, 143.98), FVector2D(-172.89, 664.50), FVector2D(201.00, -838.00),
+			FVector2D(2135.72, -77.52), FVector2D(-579.70, 55.38),  FVector2D(-742.42, 332.25),
+			FVector2D(-1169.56, 996.75)
+		};
+		const float SectorDistFromTownM = FVector2D((XStart + 32.0), (YStart + 32.0)).Size();
+		const bool bIsOuterVillage = (SectorDistFromTownM > 1400.0f) && (SectorBldgCount == 0);
+		const float InfillPlotStepM = bIsOuterVillage ? 24.0f : 12.0f;
+
+		if (const TArray<FHGSectorSegment2D>* InfRoads = SectorToRoads.Find(RegionCoord))
+		{
+			auto PointNearAnyRoad = [&](const FVector2D& PtM, float MinClearM) -> bool
+			{
+				for (const FHGSectorSegment2D& RS : *InfRoads)
+				{
+					const FVector2D AB = RS.B - RS.A;
+					const float LenSq = AB.SizeSquared();
+					if (LenSq < 0.01f) continue;
+					const float T = FMath::Clamp(FVector2D::DotProduct(PtM - RS.A, AB) / LenSq, 0.0f, 1.0f);
+					const FVector2D Closest = RS.A + AB * T;
+					if (FVector2D::Distance(PtM, Closest) < RS.HalfWidthM + MinClearM) return true;
+				}
+				return false;
+			};
+			auto PointClearOfWaterAndLandmarks = [&](const FVector2D& PtM) -> bool
+			{
+				if (IsWaterAt(PtM.X * 100.0f, PtM.Y * 100.0f)) return false;
+				for (const FVector2D& KC : KeepClearPts)
+				{
+					if (FVector2D::Distance(PtM, KC) < 22.0f) return false;
+				}
+				if (const TArray<int32>* WIdxs = SectorToWaterPolys.Find(RegionCoord))
+				{
+					for (int32 WI : *WIdxs)
+					{
+						if (WaterPolys.IsValidIndex(WI) && WaterPolys[WI].BoundsM.IsInside(PtM) && HGVoxelCityHelper::PointInPoly2D(PtM, WaterPolys[WI].PtsM))
+							return false;
+					}
+				}
+				if (BldgIndicesPre)
+				{
+					for (int32 BI : *BldgIndicesPre)
+					{
+						if (!Buildings.IsValidIndex(BI)) continue;
+						const FHGVoxelBuildingDef& EB = Buildings[BI];
+						if (PtM.X >= EB.MinX - 5.0f && PtM.X <= EB.MaxX + 6.0f && PtM.Y >= EB.MinY - 5.0f && PtM.Y <= EB.MaxY + 6.0f)
+							return false;
+					}
+				}
+				return true;
+			};
+
+			TArray<FVector2D> PlacedCenters;
+			for (const FHGSectorSegment2D& Seg : *InfRoads)
+			{
+				const float SegLen = FVector2D::Distance(Seg.A, Seg.B);
+				if (SegLen < 9.0f) continue;
+				const FVector2D MidM = (Seg.A + Seg.B) * 0.5f;
+				if (FIntPoint(FMath::FloorToInt(MidM.X / SectorSizeM), FMath::FloorToInt(MidM.Y / SectorSizeM)) != RegionCoord) continue;
+
+				const FVector2D Dir = (Seg.B - Seg.A) / SegLen;
+				const FVector2D Perp(-Dir.Y, Dir.X);
+				const float RoadYaw = FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X));
+
+				for (float d = 5.0f; d < SegLen - 4.0f; d += InfillPlotStepM)
+				{
+					for (int32 SideIdx = 0; SideIdx < 2; ++SideIdx)
+					{
+						const float Side = (SideIdx == 0) ? 1.0f : -1.0f;
+						const uint32 Seed = HGVoxelCityHelper::Hash2D(FMath::RoundToInt(Seg.A.X + d * Dir.X), FMath::RoundToInt(Seg.A.Y + d * Dir.Y), 4409 + SideIdx * 71);
+						if (bIsOuterVillage && (Seed % 3u) == 0u) continue; // Loose village cluster!
+						if (!bIsOuterVillage && (Seed % 7u) == 0u) continue; // Occasional alleyway / stall pocket!
+
+						const float WidthM = 5.0f + static_cast<float>(Seed % 5u) * 1.3f;  // 5..10.2m plot
+						const float DepthM = 5.0f + static_cast<float>((Seed >> 4) % 4u);  // 5..8m depth
+						const float SetbackM = Seg.HalfWidthM + DepthM * 0.5f + (bIsOuterVillage ? 6.0f : 3.6f);
+						const FVector2D CenterM = Seg.A + Dir * d + Perp * Side * SetbackM;
+
+						if (CenterM.X < XStart + 2.0f || CenterM.X > XStart + SectorSizeM - 2.0f || CenterM.Y < YStart + 2.0f || CenterM.Y > YStart + SectorSizeM - 2.0f) continue;
+						if (PointNearAnyRoad(CenterM, DepthM * 0.5f + 1.4f)) continue;
+						if (!PointClearOfWaterAndLandmarks(CenterM)) continue;
+
+						bool bOverlap = false;
+						for (const FVector2D& PC : PlacedCenters)
+						{
+							if (FVector2D::Distance(CenterM, PC) < (WidthM * 0.85f + 1.5f)) { bOverlap = true; break; }
+						}
+						if (bOverlap) continue;
+						PlacedCenters.Add(CenterM);
+
+						const int32 PalIdx = static_cast<int32>(Seed % static_cast<uint32>(InfillNumPal));
+						const int32 Floors = bIsOuterVillage ? (1 + static_cast<int32>((Seed >> 8) % 2u)) : (2 + static_cast<int32>((Seed >> 8) % 4u));
+						const float FrontYaw = RoadYaw + (Side > 0 ? -90.0f : 90.0f);
+						const FVector Pos(CenterM.X * 100.0f, CenterM.Y * 100.0f, 0.0f);
+						const float SX = DepthM / 4.0f;
+						const float SY = WidthM / 4.0f;
+
+						// Build clean 4-sided compact building using existing 4m kit bays (ZERO voxel cubes!)
+						for (int32 Face = 0; Face < 4; ++Face)
+						{
+							const bool bFront = (Face == 0);
+							const float FYaw = FrontYaw + Face * 90.0f;
+							const FRotator FRot(0.0f, FYaw, 0.0f);
+							const float HalfOut = ((Face % 2) == 0 ? DepthM : WidthM) * 50.0f;
+							const float FaceScaleY = ((Face % 2) == 0 ? SY : SX);
+							const FVector FaceBase = Pos + FRot.Vector() * HalfOut;
+
+							if (bFront && !bIsOuterVillage) InfShopPal[PalIdx].Emplace(FRot, FaceBase, FVector(1.0f, FaceScaleY, 1.0f));
+							else InfPlainPal[PalIdx].Emplace(FRot, FaceBase, FVector(1.0f, FaceScaleY, 1.0f));
+
+							for (int32 fl = 1; fl < Floors; ++fl)
+							{
+								const FVector FlBase = FaceBase + FVector(0.0f, 0.0f, fl * 300.0f);
+								if (bFront || (Face == 2) || ((Seed + fl) % 2u == 0u)) InfWinPal[PalIdx].Emplace(FRot, FlBase, FVector(1.0f, FaceScaleY, 1.0f));
+								else InfPlainPal[PalIdx].Emplace(FRot, FlBase, FVector(1.0f, FaceScaleY, 1.0f));
+							}
+						}
+						InfRoofXfs.Emplace(FRotator(0.0f, FrontYaw, 0.0f), Pos + FVector(0.0f, 0.0f, Floors * 300.0f), FVector(SX, SY, 1.0f));
+						if ((Seed % 2u) == 0u) InfTankXfs.Emplace(FRotator(0.0f, FrontYaw, 0.0f), Pos + FVector(0.0f, 0.0f, Floors * 300.0f), FVector::OneVector);
+
+						// Roadside tree / chai stall accent in front pocket
+						const FVector2D FrontPtM = Seg.A + Dir * d + Perp * Side * (Seg.HalfWidthM + 2.5f);
+						if ((Seed % 5u) == 1u && !bIsOuterVillage && R3D_ChaiStall)
+						{
+							InfStallXfs.Emplace(FRotator(0.0f, FrontYaw, 0.0f), FVector(FrontPtM.X * 100.0f, FrontPtM.Y * 100.0f, 0.0f), FVector::OneVector);
+						}
+						else if ((Seed % 3u) == 0u)
+						{
+							if ((Seed & 1u) == 0u) InfTreeNeemXfs.Emplace(FRotator(0.0f, Seed % 360u, 0.0f), FVector(FrontPtM.X * 100.0f, FrontPtM.Y * 100.0f, 0.0f), FVector(0.82f));
+							else InfTreePalmXfs.Emplace(FRotator(0.0f, Seed % 360u, 0.0f), FVector(FrontPtM.X * 100.0f, FrontPtM.Y * 100.0f, 0.0f), FVector(0.92f));
+						}
+					}
+				}
+			}
+		}
+
+		for (int32 p = 0; p < InfillNumPal; ++p)
+		{
+			UMaterialInterface* PalMI = R3D_WallPalettes.IsValidIndex(p) ? R3D_WallPalettes[p] : nullptr;
+			EmitBatch(R3D_ShopOpen,   PalMI, 0, InfShopPal[p],  true, false, 45000.0f);
+			EmitBatch(R3D_WallPlain,  PalMI, 0, InfPlainPal[p], true, false, 45000.0f);
+			EmitBatch(R3D_WallWindow, PalMI, 0, InfWinPal[p],   true, false, 45000.0f);
+		}
+		EmitBatch(R3D_RoofSlab,  nullptr, 0, InfRoofXfs,     true, false, 48000.0f);
+		EmitBatch(R3D_WaterTank, nullptr, 0, InfTankXfs,     false, false, 38000.0f);
+		EmitBatch(R3D_ChaiStall, nullptr, 0, InfStallXfs,    true, false, 32000.0f);
+		EmitBatch(R3D_TreeNeem,  nullptr, 0, InfTreeNeemXfs, false, false, 42000.0f);
+		EmitBatch(R3D_TreePalm,  nullptr, 0, InfTreePalmXfs, false, false, 42000.0f);
+	}
 
 	// 3. Modular 3m Bevelled Buildings in sunny crime-city palette (turquoise, coral, yellow, pink, cream, terracotta, brick!)
 	//    + Hindi/English signboards + 2172 neon strips & blade signs + rooftop tanks, AC units, solar panels!

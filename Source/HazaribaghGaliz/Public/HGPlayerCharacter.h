@@ -177,6 +177,24 @@ protected:
 	TObjectPtr<UStaticMeshComponent> KishuBagMesh;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
 	TObjectPtr<UStaticMeshComponent> KishuBagStrapMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> HairSideLMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> HairSideRMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> HairBackMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> JacketCollarMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> JacketStripeMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> BeltMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> BuckleMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> LeftSoleMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> RightSoleMesh;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VFX")
 	TObjectPtr<class UPointLightComponent> MuzzleFlashLight;
 	float MuzzleFlashTimer = 0.0f;

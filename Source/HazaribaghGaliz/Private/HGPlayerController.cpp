@@ -2403,7 +2403,7 @@ void AHGPlayerController::TickHeroSwitchTest(float DeltaTime)
 	}
 	else if (HeroSwitchStep == 1 && HeroSwitchTimer >= 0.4f)
 	{
-		OnSwitchHero(); // Switch to Kishu!
+		if (Party->GetActiveHeroId() != EHGHeroId::Kishu) OnSwitchHero(); // Guarantee Kishu is active!
 		HeroSwitchStep = 2; HeroSwitchTimer = 0.0f;
 	}
 	else if (HeroSwitchStep == 2 && HeroSwitchTimer >= 1.2f)
@@ -2533,14 +2533,14 @@ void AHGPlayerController::TickCity8Test(float DeltaTime)
 	if (!bRunCity8Test || bCity8ShotPending) return;
 	struct FCitySpot { const TCHAR* Name; FVector PlayerLoc; FVector CamOffset; FRotator CamRot; bool bLogFps; };
 	static const FCitySpot Spots[] = {
-		{ TEXT("01_jhanda_chowk"), FVector(-34400, 14100, 100),  FVector(550, -520, 240),   FRotator(-10, 138, 0), true  },
-		{ TEXT("02_bus_stand"),    FVector(-17289, 65000, 100),  FVector(-2200, -1800, 1600), FRotator(-28, 39, 0), false },
-		{ TEXT("03_jheel"),        FVector(35200, -54500, 100),  FVector(-1600, -1000, 460), FRotator(-12, 22, 0), true  },
-		{ TEXT("04_canary_hill"),  FVector(211000, -8200, 100),  FVector(1600, -1400, 950), FRotator(-14, 142, 0), false },
-		{ TEXT("05_bara_bazar"),   FVector(-57970, 4200, 100),   FVector(-1800, -1600, 1500), FRotator(-28, 42, 0), false },
-		{ TEXT("06_matwari"),      FVector(101701, 79500, 100),  FVector(-1200, -1000, 340), FRotator(-10, 40, 0), false },
-		{ TEXT("07_village"),      FVector(-155000, -145000, 100), FVector(-1400, -1000, 380), FRotator(-11, 35, 0), false },
-		{ TEXT("08_highway"),      FVector(195266, -400915, 100), FVector(-1800, -1100, 440), FRotator(-10, 28, 0), true  },
+		{ TEXT("01_jhanda_chowk"), FVector(-34400, 14100, 100),  FVector::ZeroVector, FRotator(-6, 18, 0),   true  },
+		{ TEXT("02_bus_stand"),    FVector(-17289, 64850, 100),  FVector::ZeroVector, FRotator(-5, 90, 0),   false },
+		{ TEXT("03_jheel"),        FVector(19200, -83800, 100),  FVector::ZeroVector, FRotator(-8, 0, 0),    true  },
+		{ TEXT("04_canary_hill"),  FVector(211600, -7752, 100),  FVector::ZeroVector, FRotator(-4, 0, 0),    false },
+		{ TEXT("05_bara_bazar"),   FVector(-59600, 5538, 100),   FVector::ZeroVector, FRotator(-5, 0, 0),    false },
+		{ TEXT("06_matwari"),      FVector(101701, 79500, 100),  FVector::ZeroVector, FRotator(-5, 90, 0),   false },
+		{ TEXT("07_village"),      FVector(-155000, -145000, 100), FVector::ZeroVector, FRotator(-6, 35, 0), false },
+		{ TEXT("08_highway"),      FVector(195266, -400915, 100), FVector::ZeroVector, FRotator(-5, 15, 0),  true  },
 	};
 	constexpr int32 NumSpots = UE_ARRAY_COUNT(Spots);
 	if (City8Idx >= NumSpots)
@@ -2563,13 +2563,10 @@ void AHGPlayerController::TickCity8Test(float DeltaTime)
 	{
 		if (APawn* P = GetPawn())
 		{
-			P->SetActorLocation(S.PlayerLoc, false, nullptr, ETeleportType::TeleportPhysics);
-		}
-		if (City8Cam)
-		{
-			City8Cam->SetActorLocation(S.PlayerLoc + S.CamOffset);
-			City8Cam->SetActorRotation(S.CamRot);
-			SetViewTargetWithBlend(City8Cam, 0.0f);
+			P->SetActorLocationAndRotation(S.PlayerLoc, FRotator(0.0f, S.CamRot.Yaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			SetControlRotation(S.CamRot);
+			// Normal player-height third-person camera (with CameraBoom collision test active!)
+			SetViewTargetWithBlend(P, 0.0f);
 		}
 		City8FpsFrames = 0;
 		City8FpsAccum = 0.0f;

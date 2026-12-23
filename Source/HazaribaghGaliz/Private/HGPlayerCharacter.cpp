@@ -55,6 +55,9 @@ AHGPlayerCharacter::AHGPlayerCharacter()
 	// v1.2.1: without a cap the camera slid across the whole city after fast travel, and the sector streamer
 	// (which follows the camera) unloaded the destination again -> "adhoora shehar" for several seconds.
 	CameraBoom->CameraLagMaxDistance = 250.0f;
+	CameraBoom->bDoCollisionTest = true;
+	CameraBoom->ProbeSize = 18.0f;
+	CameraBoom->ProbeChannel = ECC_Camera;
 
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
@@ -126,10 +129,19 @@ void AHGPlayerCharacter::BuildCharacterMeshRig()
 	FaceMouthMesh = MakeBlock(TEXT("PlayerMouth"),     RootComponent, FVector(15.4f,  0.0f, 41.8f), FVector(0.02f, 0.088f, 0.020f));
 	LeftShoeMesh  = MakeBlock(TEXT("PlayerLeftShoe"),  LeftLegPivot,  FVector(3.0f,   0.0f, -59.0f), FVector(0.28f, 0.21f, 0.10f));
 	RightShoeMesh = MakeBlock(TEXT("PlayerRightShoe"), RightLegPivot, FVector(3.0f,   0.0f, -59.0f), FVector(0.28f, 0.21f, 0.10f));
-	KishuPonytailMesh = MakeBlock(TEXT("KishuPonytail"), RootComponent, FVector(-17.0f, 0.0f, 52.0f), FVector(0.10f, 0.10f, 0.26f));
-	KishuBagMesh      = MakeBlock(TEXT("KishuBag"),      RootComponent, FVector(-16.0f, 10.0f, -6.0f), FVector(0.14f, 0.22f, 0.24f));
+	KishuPonytailMesh = MakeBlock(TEXT("KishuPonytail"), RootComponent, FVector(-17.5f, 0.0f, 48.0f), FVector(0.11f, 0.12f, 0.34f));
+	KishuBagMesh      = MakeBlock(TEXT("KishuBag"),      RootComponent, FVector(-16.5f, 10.0f, -6.0f), FVector(0.16f, 0.24f, 0.26f));
 	KishuBagStrapMesh = MakeBlock(TEXT("KishuBagStrap"), RootComponent, FVector(0.0f, 0.0f, 8.0f), FVector(0.29f, 0.06f, 0.50f));
 	KishuBagStrapMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, 28.0f));
+	HairSideLMesh     = MakeBlock(TEXT("HairSideL"),     RootComponent, FVector(-3.0f, -15.5f, 55.0f), FVector(0.26f, 0.04f, 0.18f));
+	HairSideRMesh     = MakeBlock(TEXT("HairSideR"),     RootComponent, FVector(-3.0f,  15.5f, 55.0f), FVector(0.26f, 0.04f, 0.18f));
+	HairBackMesh      = MakeBlock(TEXT("HairBack"),      RootComponent, FVector(-15.5f, 0.0f, 53.0f),  FVector(0.05f, 0.32f, 0.24f));
+	JacketCollarMesh  = MakeBlock(TEXT("JacketCollar"),  RootComponent, FVector(0.0f, 0.0f, 33.5f),    FVector(0.28f, 0.34f, 0.06f));
+	JacketStripeMesh  = MakeBlock(TEXT("JacketStripe"),  RootComponent, FVector(13.3f, 0.0f, 4.0f),    FVector(0.02f, 0.05f, 0.54f));
+	BeltMesh          = MakeBlock(TEXT("HeroBelt"),      RootComponent, FVector(0.0f, 0.0f, -22.5f),   FVector(0.28f, 0.45f, 0.06f));
+	BuckleMesh        = MakeBlock(TEXT("HeroBuckle"),    RootComponent, FVector(14.3f, 0.0f, -22.5f),  FVector(0.02f, 0.09f, 0.06f));
+	LeftSoleMesh      = MakeBlock(TEXT("LeftShoeSole"),  LeftLegPivot,  FVector(3.0f, 0.0f, -64.0f),   FVector(0.30f, 0.22f, 0.03f));
+	RightSoleMesh     = MakeBlock(TEXT("RightShoeSole"), RightLegPivot, FVector(3.0f, 0.0f, -64.0f),   FVector(0.30f, 0.22f, 0.03f));
 	KishuPonytailMesh->SetVisibility(false);
 	KishuBagMesh->SetVisibility(false);
 	KishuBagStrapMesh->SetVisibility(false);
@@ -343,7 +355,7 @@ void AHGPlayerCharacter::SetFirstPersonView(bool bFirstPerson)
 	GetCharacterMovement()->bOrientRotationToMovement = !bFirstPerson;
 
 	// v2.0 HYBRID: Show voxel head parts in TPP, hide them in FPP
-	UStaticMeshComponent* HeadParts[] = { HeadMesh, HairCapMesh, KishuPonytailMesh,
+	UStaticMeshComponent* HeadParts[] = { HeadMesh, HairCapMesh, HairSideLMesh, HairSideRMesh, HairBackMesh, KishuPonytailMesh,
 		FaceEyeWhiteL, FaceEyeWhiteR, FacePupilL, FacePupilR,
 		FaceBrowL, FaceBrowR, FaceNoseMesh, FaceMouthMesh };
 	for (UStaticMeshComponent* Part : HeadParts)
@@ -670,16 +682,24 @@ void AHGPlayerCharacter::LoadHeroSkeletalAppearance(EHGHeroId InHeroId)
 		Skel->SetHiddenInGame(true, false);
 	}
 	const bool bIsKishu = (InHeroId == EHGHeroId::Kishu);
-	const FLinearColor JacketCol = bIsKishu ? FLinearColor(0.06f, 0.56f, 0.58f) : FLinearColor(0.08f, 0.30f, 0.78f);
-	const FLinearColor PantsCol  = bIsKishu ? FLinearColor(0.18f, 0.21f, 0.16f) : FLinearColor(0.07f, 0.10f, 0.17f);
-	const FLinearColor SkinCol   = FLinearColor(0.56f, 0.38f, 0.26f);
-	const FLinearColor HairCol   = FLinearColor(0.05f, 0.04f, 0.04f);
-	const FLinearColor BagCol    = FLinearColor(0.36f, 0.20f, 0.10f);
-	const FLinearColor StrapCol  = FLinearColor(0.20f, 0.11f, 0.06f);
-	const FLinearColor ShoeCol   = FLinearColor(0.14f, 0.15f, 0.18f);
+	// Sun-safe saturated colours so noon light keeps Rishi rich cobalt & Kishu deep teal!
+	const FLinearColor JacketCol = bIsKishu ? FLinearColor(0.02f, 0.34f, 0.38f) : FLinearColor(0.03f, 0.14f, 0.62f);
+	const FLinearColor CollarCol = JacketCol * 0.65f;
+	const FLinearColor StripeCol = bIsKishu ? FLinearColor(0.08f, 0.85f, 0.90f) : FLinearColor(0.88f, 0.92f, 0.98f);
+	const FLinearColor PantsCol  = bIsKishu ? FLinearColor(0.11f, 0.14f, 0.09f) : FLinearColor(0.05f, 0.07f, 0.13f);
+	const FLinearColor SkinCol   = FLinearColor(0.42f, 0.25f, 0.16f);
+	const FLinearColor HairCol   = FLinearColor(0.04f, 0.03f, 0.03f);
+	const FLinearColor BagCol    = FLinearColor(0.28f, 0.14f, 0.06f);
+	const FLinearColor StrapCol  = FLinearColor(0.14f, 0.07f, 0.03f);
+	const FLinearColor BeltCol   = FLinearColor(0.10f, 0.06f, 0.04f);
+	const FLinearColor BuckleCol = FLinearColor(0.76f, 0.62f, 0.24f);
+	const FLinearColor ShoeCol   = FLinearColor(0.10f, 0.11f, 0.14f);
+	const FLinearColor SoleCol   = FLinearColor(0.68f, 0.66f, 0.62f);
 
 	UStaticMeshComponent* CubeParts[] = {
-		JacketTorsoMesh, HeadMesh, HairCapMesh, LeftArmMesh, RightArmMesh, LeftLegMesh, RightLegMesh,
+		JacketTorsoMesh, HeadMesh, HairCapMesh, HairSideLMesh, HairSideRMesh, HairBackMesh,
+		JacketCollarMesh, JacketStripeMesh, BeltMesh, BuckleMesh, LeftSoleMesh, RightSoleMesh,
+		LeftArmMesh, RightArmMesh, LeftLegMesh, RightLegMesh,
 		FaceEyeWhiteL, FaceEyeWhiteR, FacePupilL, FacePupilR, FaceBrowL, FaceBrowR, FaceNoseMesh,
 		FaceMouthMesh, LeftShoeMesh, RightShoeMesh
 	};
@@ -692,10 +712,17 @@ void AHGPlayerCharacter::LoadHeroSkeletalAppearance(EHGHeroId InHeroId)
 	TintVoxelLimb(JacketTorsoMesh,   JacketCol);
 	TintVoxelLimb(LeftArmMesh,       JacketCol);
 	TintVoxelLimb(RightArmMesh,      JacketCol);
+	TintVoxelLimb(JacketCollarMesh,  CollarCol);
+	TintVoxelLimb(JacketStripeMesh,  StripeCol);
 	TintVoxelLimb(LeftLegMesh,       PantsCol);
 	TintVoxelLimb(RightLegMesh,      PantsCol);
+	TintVoxelLimb(BeltMesh,          BeltCol);
+	TintVoxelLimb(BuckleMesh,        BuckleCol);
 	TintVoxelLimb(HeadMesh,          SkinCol);
 	TintVoxelLimb(HairCapMesh,       HairCol);
+	TintVoxelLimb(HairSideLMesh,     HairCol);
+	TintVoxelLimb(HairSideRMesh,     HairCol);
+	TintVoxelLimb(HairBackMesh,      HairCol);
 	TintVoxelLimb(KishuPonytailMesh, HairCol);
 	TintVoxelLimb(KishuBagMesh,      BagCol);
 	TintVoxelLimb(KishuBagStrapMesh, StrapCol);
@@ -706,9 +733,11 @@ void AHGPlayerCharacter::LoadHeroSkeletalAppearance(EHGHeroId InHeroId)
 	TintVoxelLimb(FaceBrowL,         HairCol);
 	TintVoxelLimb(FaceBrowR,         HairCol);
 	TintVoxelLimb(FaceNoseMesh,      SkinCol * 0.85f);
-	TintVoxelLimb(FaceMouthMesh,     bIsKishu ? FLinearColor(0.70f, 0.24f, 0.26f) : FLinearColor(0.46f, 0.22f, 0.18f));
+	TintVoxelLimb(FaceMouthMesh,     bIsKishu ? FLinearColor(0.62f, 0.20f, 0.22f) : FLinearColor(0.40f, 0.19f, 0.15f));
 	TintVoxelLimb(LeftShoeMesh,      ShoeCol);
 	TintVoxelLimb(RightShoeMesh,     ShoeCol);
+	TintVoxelLimb(LeftSoleMesh,      SoleCol);
+	TintVoxelLimb(RightSoleMesh,     SoleCol);
 }
 
 void AHGPlayerCharacter::RestoreFullHealth()
