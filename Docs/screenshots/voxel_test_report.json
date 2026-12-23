@@ -1,12 +1,12 @@
 {
-  "player_blocky_humanoid": true,
-  "total_vehicles": 30,
-  "moving_ai_vehicles": 26,
+  "player_real_skeletal_rig": true,
+  "total_vehicles": 36,
+  "moving_ai_vehicles": 34,
   "non_upright_vehicles": 0,
   "non_upright_details": [],
   "total_npcs": 55,
-  "male_npcs": 29,
-  "female_npcs": 26,
+  "male_npcs": 35,
+  "female_npcs": 20,
   "total_city_buildings": 6800,
-  "detailed_buildings_loaded": 160
+  "detailed_buildings_loaded": 575
 }

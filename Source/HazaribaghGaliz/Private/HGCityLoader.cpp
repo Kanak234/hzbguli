@@ -13,6 +13,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/VolumetricCloudComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
@@ -222,6 +223,7 @@ void AHGCityLoader::BuildRuntimeCityWorld()
 	}
 
 	LoadVoxelAssets();
+	LoadReal3DAssets();
 	GenerateCityLayoutFromOsm();
 	if (UHGCityDataSubsystem* SharedCity = GetWorld()->GetSubsystem<UHGCityDataSubsystem>())
 	{
@@ -1144,8 +1146,11 @@ void AHGCityLoader::BuildStaticMacroAndCloudHISMs()
 			FVector(-35974.0f + FMath::Cos(YawRad) * DistUU, 16832.0f + FMath::Sin(YawRad) * DistUU, SZ),
 			FVector(StarScale));
 	}
-	NightStarHISM->AddInstances(StarTransforms, false);
-	NightStarHISM->SetVisibility(false);
+	// v2.0 Real3D: Hide legacy blocky voxel clouds/moon/stars (replaced by native UE Sky Atmosphere & Volumetric Clouds).
+	if (SkyCloudHISM) SkyCloudHISM->SetVisibility(false);
+	if (NightSkyDomeHISM) NightSkyDomeHISM->SetVisibility(false);
+	if (NightMoonHISM) NightMoonHISM->SetVisibility(false);
+	if (NightStarHISM) NightStarHISM->SetVisibility(false);
 }
 
 void AHGCityLoader::ForceStreamAroundLocation(const FVector& WorldLoc, int32 OverrideRegionRadius)
@@ -1175,15 +1180,23 @@ void AHGCityLoader::UpdateNightStreetlampLights(const FVector& FocusLoc)
 		bShowMoonAndStars = (H >= 19.5f || H < 5.0f);
 	}
 
-	if (NightSkyDomeHISM) NightSkyDomeHISM->SetVisibility(bShowMoonAndStars);
-	if (NightMoonHISM) NightMoonHISM->SetVisibility(bShowMoonAndStars);
-	if (NightStarHISM) NightStarHISM->SetVisibility(bShowMoonAndStars);
-	if (SkyCloudHISM) SkyCloudHISM->SetVisibility(!bShowMoonAndStars);
+	// v2.0 Real3D: Keep legacy blocky voxel sky dome/moon/stars/clouds permanently HIDDEN
+	// so native UE 5.8 SkyAtmosphere + VolumetricCloud render crisp blue noon, pink-orange-violet sunset, and dark night skies!
+	if (NightSkyDomeHISM) NightSkyDomeHISM->SetVisibility(false);
+	if (NightMoonHISM) NightMoonHISM->SetVisibility(false);
+	if (NightStarHISM) NightStarHISM->SetVisibility(false);
+	if (SkyCloudHISM) SkyCloudHISM->SetVisibility(false);
 
-	// v1.2.1: soft shadowless fill so walls in shadow stay readable (they were pure black by day)
+	// v2.0 FIX: Disable legacy ShadowFillLights completely!
+	// Why: (1) Two active directional fill lights with ForwardShadingPriority=0 caused the orange UE warning
+	//          "Multiple directional lights are competing...", and (2) 300 lx fill washed out night walls!
 	for (UDirectionalLightComponent* Fill : ShadowFillLights)
 	{
-		if (Fill) Fill->SetIntensity(FMath::Lerp(1800.0f, 300.0f, NightFactor));
+		if (Fill)
+		{
+			Fill->SetIntensity(0.0f);
+			Fill->SetVisibility(false);
+		}
 	}
 
 	if (NightFactor <= 0.05f)
@@ -1216,7 +1229,7 @@ void AHGCityLoader::UpdateNightStreetlampLights(const FVector& FocusLoc)
 		if (k < Closest.Num())
 		{
 			PL->SetWorldLocation(Closest[k].Value);
-			PL->SetIntensity(175.0f * NightFactor);
+			PL->SetIntensity(1450.0f * NightFactor);
 		}
 		else
 		{
@@ -1285,8 +1298,16 @@ void AHGCityLoader::ProcessStreamingQueue(int32 MaxSectorsThisFrame)
 		PendingSectorQueue.RemoveAt(0, 1, EAllowShrinking::No);
 		if (ActiveRegions.Contains(RC)) continue;
 		FHGVoxelRegionSlot& Slot = ActiveRegions.Add(RC);
-		PopulateRegionHISMs(Slot, RC);
-		AddNeonDetailsForSector(Slot, RC);
+		if (bReal3DAssetsLoaded && IsInPhase1Real3DZone(RC))
+		{
+			PopulateReal3DRegionHISMs(Slot, RC);
+			SpawnJhandaChowkHeroDressing();
+		}
+		else
+		{
+			PopulateRegionHISMs(Slot, RC);
+			AddNeonDetailsForSector(Slot, RC);
+		}
 		++Built;
 	}
 }
@@ -1904,6 +1925,14 @@ void AHGCityLoader::RefreshMacroBuildingVisibility()
 
 	for (const FHGVoxelBuildingDef& B : Buildings)
 	{
+		// v2.0 Real3D: Skip legacy macro voxel boxes inside the Phase 1 Jhanda Chowk real-3D slice!
+		const FIntPoint BC(
+			FMath::FloorToInt(static_cast<float>((B.MinX + B.MaxX) / 2) / SectorSizeM),
+			FMath::FloorToInt(static_cast<float>((B.MinY + B.MaxY) / 2) / SectorSizeM));
+		if (bReal3DAssetsLoaded && IsInPhase1Real3DZone(BC))
+		{
+			continue;
+		}
 		const float W = static_cast<float>(B.MaxX - B.MinX + 1);
 		const float D = static_cast<float>(B.MaxY - B.MinY + 1);
 		// Step 3 anti-flicker: macro roof sits 75 cm BELOW the detailed voxel roof slab top
@@ -1988,6 +2017,7 @@ void AHGCityLoader::SpawnAtmosphereAndLighting()
 				LC->SetIntensity(11500.0f);
 				LC->SetLightColor(FLinearColor(1.0f, 0.96f, 0.88f));
 				LC->SetAtmosphereSunLight(true);
+				LC->SetForwardShadingPriority(2);
 				LC->LightSourceAngle = 1.6f;
 				LC->bEnableLightShaftOcclusion = true;
 				LC->bEnableLightShaftBloom = true;
@@ -2001,6 +2031,13 @@ void AHGCityLoader::SpawnAtmosphereAndLighting()
 	if (Existing.Num() == 0)
 	{
 		World->SpawnActor<ASkyAtmosphere>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
+	}
+
+	// v2.0 Real3D: Native UE 5.8 Volumetric Clouds for sunny noon / pink-orange sunset / stormy night skies
+	UGameplayStatics::GetAllActorsOfClass(World, AVolumetricCloud::StaticClass(), Existing);
+	if (Existing.Num() == 0)
+	{
+		World->SpawnActor<AVolumetricCloud>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
 	}
 
 	UGameplayStatics::GetAllActorsOfClass(World, ASkyLight::StaticClass(), Existing);
@@ -2074,45 +2111,509 @@ void AHGCityLoader::SpawnAtmosphereAndLighting()
 		PPV->Settings.ColorSaturation = FVector4(1.02f, 1.02f, 1.02f, 1.0f);
 	}
 
-	// v1.2.1: two weak, shadowless fill lights from opposite corners. Together they reach all four wall
-	// directions, so doors and windows stay visible on the shadow side at any time of day.
-	// They are components of this actor (not ADirectionalLight actors), so the environment subsystem never
-	// mistakes them for the sun. Intensity is driven in UpdateNightStreetlampLights().
-	if (ShadowFillLights.Num() == 0)
+	// v2.0 Real3D: Legacy directional ShadowFillLights disabled (Lumen + SkyLight handle fill cleanly,
+	// avoiding both washed-out night walls and the competing directional light warning).
+	if (ShadowFillLights.Num() > 0)
 	{
-		for (float FillYaw : { 135.0f, -45.0f })
+		for (UDirectionalLightComponent* Fill : ShadowFillLights)
 		{
-			UDirectionalLightComponent* Fill = NewObject<UDirectionalLightComponent>(this);
-			Fill->SetupAttachment(RootScene);
-			Fill->SetMobility(EComponentMobility::Movable);
-			Fill->SetRelativeRotation(FRotator(-25.0f, FillYaw, 0.0f));
-			Fill->SetCastShadows(false);
-			Fill->SetAtmosphereSunLight(false);
-			Fill->SetLightColor(FLinearColor(0.70f, 0.74f, 1.0f));
-			Fill->SetIntensity(1800.0f);
-			Fill->SetSpecularScale(0.0f);
-			Fill->RegisterComponent();
-			ShadowFillLights.Add(Fill);
+			if (Fill) { Fill->SetIntensity(0.0f); Fill->SetVisibility(false); }
 		}
 	}
 
-	// 18 pooled warm amber streetlamp PointLights snapped cleanly onto active sector bulbs at night
+	// 32 pooled warm sodium / cyan / magenta streetlamp PointLights snapped onto active sector bulbs at night
 	if (StreetlampLightPool.Num() == 0)
 	{
-		for (int32 i = 0; i < 18; ++i)
+		for (int32 i = 0; i < 32; ++i)
 		{
 			UPointLightComponent* PL = NewObject<UPointLightComponent>(this);
 			PL->SetupAttachment(RootScene);
-			// v1.1 2172 palette: alternate neon cyan / magenta / sodium amber pools
-			static const FColor Pal[3] = { FColor(60, 230, 255), FColor(255, 60, 200), FColor(255, 190, 110) };
-			PL->SetLightColor(Pal[i % 3]);
-			PL->SetAttenuationRadius(3400.0f);
+			static const FColor Pal[4] = { FColor(255, 196, 118), FColor(60, 232, 255), FColor(255, 76, 198), FColor(255, 178, 92) };
+			PL->SetLightColor(Pal[i % 4]);
+			PL->SetAttenuationRadius(3800.0f);
 			PL->bUseInverseSquaredFalloff = false;
-			PL->LightFalloffExponent = 1.5f;
+			PL->LightFalloffExponent = 1.6f;
 			PL->SetCastShadows(false);
 			PL->SetIntensity(0.0f);
 			PL->RegisterComponent();
 			StreetlampLightPool.Add(PL);
+		}
+	}
+}
+
+
+// ============================================================================
+// v2.0 REAL 3D VERTICAL SLICE — Jhanda Chowk (~200 m radius, ZERO voxels!)
+// Why: Replaces every visible voxel block around Jhanda Chowk with real bevelled
+//      Blender 5.3 modular kit pieces, Poly Haven 2K CC0 PBR materials, Devanagari
+//      shop signboards, wettable asphalt roads, raised paver footpaths, organic
+//      neem & palm trees, and the hero octagonal clock & flag tower.
+// Flow: BuildRuntimeCityWorld() -> LoadReal3DAssets()
+//       ProcessStreamingQueue() -> IsInPhase1Real3DZone() -> PopulateReal3DRegionHISMs()
+//       Keeps GroundGrid, OccGrid, IsAsphaltAt, IsWaterAt, GetTotalBuildingCount intact.
+// ============================================================================
+
+void AHGCityLoader::LoadReal3DAssets()
+{
+	auto LoadSM = [](const TCHAR* Path) -> UStaticMesh*
+	{
+		return LoadObject<UStaticMesh>(nullptr, Path);
+	};
+	auto LoadMI = [](const TCHAR* Path) -> UMaterialInterface*
+	{
+		return LoadObject<UMaterialInterface>(nullptr, Path);
+	};
+
+	R3D_ShopOpen     = LoadSM(TEXT("/Game/Real3D/Buildings/SM_Bldg_Shopfront_Open.SM_Bldg_Shopfront_Open"));
+	R3D_ShopClosed   = LoadSM(TEXT("/Game/Real3D/Buildings/SM_Bldg_Shopfront_Closed.SM_Bldg_Shopfront_Closed"));
+	R3D_WallPlain    = LoadSM(TEXT("/Game/Real3D/Buildings/SM_Bldg_Wall_Plain.SM_Bldg_Wall_Plain"));
+	R3D_WallWindow   = LoadSM(TEXT("/Game/Real3D/Buildings/SM_Bldg_Wall_Window.SM_Bldg_Wall_Window"));
+	R3D_WallBalcony  = LoadSM(TEXT("/Game/Real3D/Buildings/SM_Bldg_Wall_Balcony.SM_Bldg_Wall_Balcony"));
+	R3D_Parapet      = LoadSM(TEXT("/Game/Real3D/Buildings/SM_Bldg_Parapet.SM_Bldg_Parapet"));
+	R3D_RoofSlab     = LoadSM(TEXT("/Game/Real3D/Buildings/SM_Bldg_RoofSlab.SM_Bldg_RoofSlab"));
+	R3D_WaterTank    = LoadSM(TEXT("/Game/Real3D/Buildings/SM_Bldg_WaterTank.SM_Bldg_WaterTank"));
+	R3D_ACUnit       = LoadSM(TEXT("/Game/Real3D/Buildings/SM_Bldg_ACUnit.SM_Bldg_ACUnit"));
+	R3D_SolarPanel   = LoadSM(TEXT("/Game/Real3D/Buildings/SM_Bldg_SolarPanel.SM_Bldg_SolarPanel"));
+	R3D_Signboard    = LoadSM(TEXT("/Game/Real3D/Buildings/SM_Bldg_Signboard.SM_Bldg_Signboard"));
+	R3D_NeonStrip    = LoadSM(TEXT("/Game/Real3D/Buildings/SM_Bldg_NeonStrip.SM_Bldg_NeonStrip"));
+	R3D_BladeSign    = LoadSM(TEXT("/Game/Real3D/Buildings/SM_Bldg_BladeSign.SM_Bldg_BladeSign"));
+	R3D_RoadSeg      = LoadSM(TEXT("/Game/Real3D/Roads/SM_Road_Segment.SM_Road_Segment"));
+	R3D_FootpathTile = LoadSM(TEXT("/Game/Real3D/Roads/SM_Footpath_Tile.SM_Footpath_Tile"));
+	R3D_JhandaPillar = LoadSM(TEXT("/Game/Real3D/Landmarks/SM_JhandaChowkPillar.SM_JhandaChowkPillar"));
+	R3D_StreetLamp   = LoadSM(TEXT("/Game/Real3D/Props/SM_Prop_StreetLamp.SM_Prop_StreetLamp"));
+	R3D_ElectricPole = LoadSM(TEXT("/Game/Real3D/Props/SM_Prop_ElectricPole.SM_Prop_ElectricPole"));
+	R3D_ChaiStall    = LoadSM(TEXT("/Game/Real3D/Props/SM_Prop_ChaiStall.SM_Prop_ChaiStall"));
+	R3D_ThelaCart    = LoadSM(TEXT("/Game/Real3D/Props/SM_Prop_ThelaCart.SM_Prop_ThelaCart"));
+	R3D_Bench        = LoadSM(TEXT("/Game/Real3D/Props/SM_Prop_Bench.SM_Prop_Bench"));
+	R3D_TreeNeem     = LoadSM(TEXT("/Game/Real3D/Props/SM_Tree_Neem.SM_Tree_Neem"));
+	R3D_TreePalm     = LoadSM(TEXT("/Game/Real3D/Props/SM_Tree_Palm.SM_Tree_Palm"));
+	R3D_BikeParked   = LoadSM(TEXT("/Game/Real3D/Props/SM_Prop_BikeParked.SM_Prop_BikeParked"));
+	R3D_Hoarding     = LoadSM(TEXT("/Game/Real3D/Props/SM_Prop_Hoarding.SM_Prop_Hoarding"));
+	R3D_WallAd       = LoadSM(TEXT("/Game/Real3D/Props/SM_Prop_WallAd.SM_Prop_WallAd"));
+	R3D_CableSag     = LoadSM(TEXT("/Game/Real3D/Props/SM_Prop_CableSag.SM_Prop_CableSag"));
+	R3D_Mumty        = LoadSM(TEXT("/Game/Real3D/Buildings/SM_Bldg_Mumty.SM_Bldg_Mumty"));
+	R3D_DishAntenna  = LoadSM(TEXT("/Game/Real3D/Buildings/SM_Bldg_DishAntenna.SM_Bldg_DishAntenna"));
+
+	R3D_WallPalettes.Reset();
+	for (const TCHAR* Name : {
+		TEXT("MI_Wall_Turquoise"), TEXT("MI_Wall_Coral"), TEXT("MI_Wall_Yellow"),
+		TEXT("MI_Wall_Pink"), TEXT("MI_Wall_Cream"), TEXT("MI_Wall_Terracotta"), TEXT("MI_Wall_Brick") })
+	{
+		if (UMaterialInterface* M = LoadMI(*FString::Printf(TEXT("/Game/Real3D/Materials/%s.%s"), Name, Name)))
+			R3D_WallPalettes.Add(M);
+	}
+
+	R3D_SignMIs.Reset();
+	for (const TCHAR* Name : {
+		TEXT("MI_T_Sign_BholaChai"), TEXT("MI_T_Sign_HzbTech"), TEXT("MI_T_Sign_JantaMed"),
+		TEXT("MI_T_Sign_RanchiSilk"), TEXT("MI_T_Sign_CanarySweets"), TEXT("MI_T_Sign_DamodarHub") })
+	{
+		if (UMaterialInterface* M = LoadMI(*FString::Printf(TEXT("/Game/Real3D/Materials/%s.%s"), Name, Name)))
+			R3D_SignMIs.Add(M);
+	}
+
+	R3D_NeonMIs.Reset();
+	for (const TCHAR* Name : { TEXT("MI_Neon_Cyan"), TEXT("MI_Neon_Magenta"), TEXT("MI_Neon_Amber"), TEXT("MI_Neon_Lime") })
+	{
+		if (UMaterialInterface* M = LoadMI(*FString::Printf(TEXT("/Game/Real3D/Materials/%s.%s"), Name, Name)))
+			R3D_NeonMIs.Add(M);
+	}
+
+	R3D_WallAdMIs.Reset();
+	for (const TCHAR* Name : { TEXT("MI_WallAd_1"), TEXT("MI_WallAd_2") })
+	{
+		if (UMaterialInterface* M = LoadMI(*FString::Printf(TEXT("/Game/Real3D/Materials/%s.%s"), Name, Name)))
+			R3D_WallAdMIs.Add(M);
+	}
+
+	R3D_HoardingMIs.Reset();
+	for (const TCHAR* Name : { TEXT("MI_Hoarding_1"), TEXT("MI_Hoarding_2") })
+	{
+		if (UMaterialInterface* M = LoadMI(*FString::Printf(TEXT("/Game/Real3D/Materials/%s.%s"), Name, Name)))
+			R3D_HoardingMIs.Add(M);
+	}
+
+	// Replace legacy pixel-window macro building materials with clean weathered plaster so distant skyline shows zero voxels!
+	if (R3D_WallPalettes.Num() > 0)
+	{
+		for (int32 i = 0; i < MacroBuildingMaterials.Num(); ++i)
+		{
+			if (MacroBuildingMaterials[i])
+			{
+				MacroBuildingMaterials[i] = R3D_WallPalettes[i % R3D_WallPalettes.Num()];
+			}
+		}
+	}
+
+	R3D_RoadMI  = LoadMI(TEXT("/Game/Real3D/Materials/MI_Road_Asphalt.MI_Road_Asphalt"));
+	R3D_PaverMI = LoadMI(TEXT("/Game/Real3D/Materials/MI_Footpath_Pavers.MI_Footpath_Pavers"));
+
+	bReal3DAssetsLoaded = (R3D_WallPlain != nullptr && R3D_RoadSeg != nullptr && R3D_JhandaPillar != nullptr);
+	UE_LOG(LogHG, Log, TEXT("LoadReal3DAssets: loaded=%d | WallPalettes=%d Signs=%d Neons=%d"),
+		bReal3DAssetsLoaded ? 1 : 0, R3D_WallPalettes.Num(), R3D_SignMIs.Num(), R3D_NeonMIs.Num());
+}
+
+bool AHGCityLoader::IsInPhase1Real3DZone(const FIntPoint& RegionCoord) const
+{
+	// Jhanda Chowk is at (-335.6m, 144.0m) -> Sector (-6, 2). Cover ~220m radius around it cleanly
+	// so every building, road, prop, and vista in the Phase 1 vertical slice has zero voxels in view.
+	return RegionCoord.X >= -9 && RegionCoord.X <= -2 && RegionCoord.Y >= -1 && RegionCoord.Y <= 6;
+}
+
+void AHGCityLoader::SpawnJhandaChowkHeroDressing()
+{
+	if (bJhandaHeroSpawned || !GetWorld() || !bReal3DAssetsLoaded) return;
+	bJhandaHeroSpawned = true;
+
+	auto SpawnProp = [&](UStaticMesh* Mesh, const FVector& Loc, const FRotator& Rot, const FVector& Scale, bool bCollide, UMaterialInterface* MatOverride = nullptr, int32 MatSlot = 0)
+	{
+		if (!Mesh) return;
+		UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(this);
+		Comp->SetupAttachment(RootScene);
+		Comp->SetStaticMesh(Mesh);
+		if (MatOverride) Comp->SetMaterial(MatSlot, MatOverride);
+		Comp->SetWorldLocationAndRotation(Loc, Rot);
+		Comp->SetWorldScale3D(Scale);
+		Comp->SetCollisionEnabled(bCollide ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+		if (bCollide) Comp->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		Comp->SetCastShadow(true);
+		Comp->RegisterComponent();
+	};
+
+	const FVector Chowk(-33561.0f, 14398.0f, 0.0f);
+	// 1. Hero octagonal Jhanda Chowk clock & Indian tricolour flag tower
+	SpawnProp(R3D_JhandaPillar, Chowk, FRotator::ZeroRotator, FVector::OneVector, true);
+
+	// 2. Bhola Chacha's chai stall, thela carts, benches, parked bikes, hoardings & overhead wires framing the Chowk!
+	SpawnProp(R3D_ChaiStall,  Chowk + FVector( 720.0f,  680.0f, 0.0f), FRotator(0.0f, 162.0f, 0.0f), FVector::OneVector, true);
+	SpawnProp(R3D_ThelaCart,  Chowk + FVector(-680.0f,  720.0f, 0.0f), FRotator(0.0f,  18.0f, 0.0f), FVector::OneVector, true);
+	SpawnProp(R3D_ThelaCart,  Chowk + FVector( 980.0f, -680.0f, 0.0f), FRotator(0.0f, -135.0f, 0.0f), FVector::OneVector, true);
+	SpawnProp(R3D_Bench,      Chowk + FVector( 490.0f,  420.0f, 0.0f), FRotator(0.0f, -140.0f, 0.0f), FVector::OneVector, true);
+	SpawnProp(R3D_Bench,      Chowk + FVector(-490.0f, -420.0f, 0.0f), FRotator(0.0f,   40.0f, 0.0f), FVector::OneVector, true);
+	SpawnProp(R3D_BikeParked, Chowk + FVector( 560.0f,  860.0f, 0.0f), FRotator(0.0f,  112.0f, 0.0f), FVector::OneVector, true);
+	SpawnProp(R3D_BikeParked, Chowk + FVector( 740.0f,  910.0f, 0.0f), FRotator(0.0f,  106.0f, 0.0f), FVector::OneVector, true);
+	SpawnProp(R3D_BikeParked, Chowk + FVector(-820.0f,  460.0f, 0.0f), FRotator(0.0f,  -20.0f, 0.0f), FVector::OneVector, true);
+	SpawnProp(R3D_Hoarding,   Chowk + FVector(1220.0f, -180.0f, 0.0f), FRotator(0.0f,  175.0f, 0.0f), FVector::OneVector, true,
+		R3D_HoardingMIs.IsValidIndex(0) ? R3D_HoardingMIs[0] : nullptr, 1);
+	SpawnProp(R3D_Hoarding,   Chowk + FVector(-1180.0f, -720.0f, 0.0f), FRotator(0.0f,   20.0f, 0.0f), FVector::OneVector, true,
+		R3D_HoardingMIs.IsValidIndex(1) ? R3D_HoardingMIs[1] : nullptr, 1);
+	// Overhead catenary power wires crossing high above the street (never blocking eye-level camera!)
+	SpawnProp(R3D_CableSag, Chowk + FVector(0.0f, 200.0f, 760.0f), FRotator(0.0f, 12.0f, 0.0f), FVector(1.05f, 1.0f, 1.0f), false);
+	SpawnProp(R3D_CableSag, Chowk + FVector(250.0f, -650.0f, 820.0f), FRotator(0.0f, 96.0f, 0.0f), FVector(0.95f, 1.0f, 1.0f), false);
+
+	// v2.0 Review-2: Place the neem tree strictly clear of the green building facade so its trunk & full crown read cleanly!
+	SpawnProp(R3D_TreePalm, Chowk + FVector( 980.0f, -940.0f, 0.0f), FRotator(0.0f,  25.0f, 0.0f), FVector(1.08f), true);
+	SpawnProp(R3D_TreePalm, Chowk + FVector(-1080.0f, 960.0f, 0.0f), FRotator(0.0f, 145.0f, 0.0f), FVector(0.98f), true);
+	SpawnProp(R3D_TreeNeem, Chowk + FVector( 680.0f,  980.0f, 0.0f), FRotator(0.0f,  70.0f, 0.0f), FVector(0.95f), true);
+	SpawnProp(R3D_TreeNeem, Chowk + FVector(-1420.0f,-920.0f, 0.0f), FRotator(0.0f, 195.0f, 0.0f), FVector(0.90f), true);
+	SpawnProp(R3D_TreePalm, Chowk + FVector( 1680.0f, 450.0f, 0.0f), FRotator(0.0f, -60.0f, 0.0f), FVector(1.12f), true);
+	SpawnProp(R3D_TreeNeem, Chowk + FVector(-1850.0f,1380.0f, 0.0f), FRotator(0.0f,  12.0f, 0.0f), FVector(0.92f), true);
+
+	UE_LOG(LogHG, Log, TEXT("SpawnJhandaChowkHeroDressing: Placed clock tower, chai stall, carts, bikes, hoardings, cables, leafy neem & palms."));
+}
+
+void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FIntPoint& RegionCoord)
+{
+	Slot.RegionCoord = RegionCoord;
+	Slot.StreetlampBulbs.Reset();
+
+	const int32 XStart = RegionCoord.X * SectorSizeM;
+	const int32 YStart = RegionCoord.Y * SectorSizeM;
+
+	// Helper to register one HISM batch cleanly with optional material override & collision
+	auto EmitBatch = [&](UStaticMesh* Mesh, UMaterialInterface* MatOverride, int32 MatSlotIdx,
+		const TArray<FTransform>& Xfs, bool bCollide, bool bShadow, float CullEnd = 45000.0f)
+	{
+		if (!Mesh || Xfs.Num() == 0) return;
+		UHierarchicalInstancedStaticMeshComponent* Comp = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+		Comp->SetupAttachment(RootScene);
+		Comp->SetStaticMesh(Mesh);
+		if (MatOverride) Comp->SetMaterial(MatSlotIdx, MatOverride);
+		Comp->SetCollisionEnabled(bCollide ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
+		if (bCollide)
+		{
+			Comp->SetCollisionProfileName(UCollisionProfile::BlockAll_ProfileName);
+		}
+		Comp->SetCastShadow(bShadow);
+		if (CullEnd > 0.0f) Comp->SetCullDistances(CullEnd * 0.85f, CullEnd);
+		Comp->AddInstances(Xfs, false);
+		Comp->RegisterComponent();
+		Slot.BlockHISMs.Add(Comp);
+	};
+
+	// 1. Flat continuous paver ground slab across the 64x64m sector (sits at Z=-14cm so roads at Z=0 sit cleanly proud,
+	//    and zero grass/dirt voxel blocks ever appear inside Jhanda Chowk!)
+	{
+		TArray<FTransform> SectorGround;
+		SectorGround.Emplace(FRotator::ZeroRotator, FVector((XStart + SectorSizeM * 0.5f) * 100.0f, (YStart + SectorSizeM * 0.5f) * 100.0f, -15.0f),
+			FVector(static_cast<float>(SectorSizeM), static_cast<float>(SectorSizeM), 1.0f));
+		EmitBatch(R3D_FootpathTile, R3D_PaverMI, 0, SectorGround, false, false, 60000.0f);
+	}
+
+	// 2. Smooth rotated asphalt roads + raised paver footpaths + yellow/white lane markings (ZERO staircase voxels!)
+	TArray<FTransform> RoadXfs, FootpathXfs, YellowMarkXfs, WhiteMarkXfs, LampXfs, PoleXfs, PalmXfs, NeemXfs;
+	if (const TArray<FHGSectorSegment2D>* Roads = SectorToRoads.Find(RegionCoord))
+	{
+		for (const FHGSectorSegment2D& Seg : *Roads)
+		{
+			const float SegLen = FVector2D::Distance(Seg.A, Seg.B);
+			if (SegLen < 0.25f) continue;
+			const FVector2D MidM = (Seg.A + Seg.B) * 0.5f;
+			const FIntPoint MidSector(FMath::FloorToInt(MidM.X / SectorSizeM), FMath::FloorToInt(MidM.Y / SectorSizeM));
+			if (MidSector != RegionCoord) continue;
+
+			const FVector2D Dir = (Seg.B - Seg.A) / SegLen;
+			const FVector2D Perp(-Dir.Y, Dir.X);
+			const float YawDeg = FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X));
+			const FRotator Rot(0.0f, YawDeg, 0.0f);
+
+			// Exact Z=0.0 top surface (mesh top is at Z=0!) so Chaos vehicle physics stays unchanged!
+			const float WidthM = Seg.HalfWidthM * 2.0f;
+			RoadXfs.Emplace(Rot, FVector(MidM.X * 100.0f, MidM.Y * 100.0f, 0.0f), FVector(SegLen + 1.2f, WidthM, 1.0f));
+
+			// Raised bevelled footpaths on both edges of the road (gentle 4cm kerb — cars never flip!)
+			const float FootW = 2.4f;
+			const float FootOff = Seg.HalfWidthM + FootW * 0.5f;
+			FootpathXfs.Emplace(Rot, FVector((MidM.X + Perp.X * FootOff) * 100.0f, (MidM.Y + Perp.Y * FootOff) * 100.0f, -10.0f), FVector(SegLen + 1.0f, FootW, 1.0f));
+			FootpathXfs.Emplace(Rot, FVector((MidM.X - Perp.X * FootOff) * 100.0f, (MidM.Y - Perp.Y * FootOff) * 100.0f, -10.0f), FVector(SegLen + 1.0f, FootW, 1.0f));
+
+			// Smooth oriented lane lines (using wettable road ribbon scale cleanly flush at Z=+1cm)
+			if (Seg.bYellowDivider)
+			{
+				YellowMarkXfs.Emplace(Rot, FVector(MidM.X * 100.0f, MidM.Y * 100.0f, 1.2f), FVector(SegLen, 0.16f, 0.08f));
+			}
+			else if (Seg.bWhiteDashes)
+			{
+				for (float d = 1.5f; d < SegLen - 1.0f; d += 6.0f)
+				{
+					const float DL = FMath::Min(2.8f, SegLen - d);
+					if (DL < 0.5f) continue;
+					const FVector2D DP = Seg.A + Dir * (d + DL * 0.5f);
+					WhiteMarkXfs.Emplace(Rot, FVector(DP.X * 100.0f, DP.Y * 100.0f, 1.2f), FVector(DL, 0.14f, 0.08f));
+				}
+			}
+
+			// Slim curved streetlamps & electric poles flanking main roads (BlockAll collision!)
+			if (Seg.HalfWidthM >= 2.2f)
+			{
+				constexpr float LampStepM = 18.0f;
+				const float FirstLamp = FMath::CeilToFloat((Seg.CumDistStartM + 2.0f) / LampStepM) * LampStepM;
+				for (float Cum = FirstLamp; Cum <= Seg.CumDistStartM + SegLen; Cum += LampStepM)
+				{
+					const FVector2D RP = Seg.A + Dir * (Cum - Seg.CumDistStartM);
+					const int32 Idx = FMath::RoundToInt(Cum / LampStepM);
+					const float Side = ((Idx % 2) == 0) ? 1.0f : -1.0f;
+					const FVector2D LP = RP + Perp * Side * (Seg.HalfWidthM + 1.35f);
+					const float LampYaw = YawDeg + (Side > 0 ? -90.0f : 90.0f);
+					LampXfs.Emplace(FRotator(0.0f, LampYaw, 0.0f), FVector(LP.X * 100.0f, LP.Y * 100.0f, 10.0f), FVector::OneVector);
+					Slot.StreetlampBulbs.Emplace((LP.X - Perp.X * Side * 1.4f) * 100.0f, (LP.Y - Perp.Y * Side * 1.4f) * 100.0f, 610.0f);
+
+					if ((Idx % 3) == 1)
+					{
+						const FVector2D PP = RP - Perp * Side * (Seg.HalfWidthM + 1.9f);
+						PoleXfs.Emplace(FRotator(0.0f, YawDeg, 0.0f), FVector(PP.X * 100.0f, PP.Y * 100.0f, 10.0f), FVector::OneVector);
+					}
+					else if ((Idx % 4) == 2 && Seg.HalfWidthM >= 4.0f)
+					{
+						const FVector2D TP = RP + Perp * Side * (Seg.HalfWidthM + 2.6f);
+						if ((Idx % 8) == 2) PalmXfs.Emplace(FRotator(0.0f, Idx * 47.0f, 0.0f), FVector(TP.X * 100.0f, TP.Y * 100.0f, 10.0f), FVector(0.95f));
+						else NeemXfs.Emplace(FRotator(0.0f, Idx * 63.0f, 0.0f), FVector(TP.X * 100.0f, TP.Y * 100.0f, 10.0f), FVector(0.80f));
+					}
+				}
+			}
+		}
+	}
+
+	EmitBatch(R3D_RoadSeg, R3D_RoadMI, 0, RoadXfs, false, false, 60000.0f);
+	EmitBatch(R3D_FootpathTile, R3D_PaverMI, 0, FootpathXfs, true, false, 50000.0f);
+	if (R3D_NeonMIs.IsValidIndex(2)) EmitBatch(R3D_RoadSeg, R3D_NeonMIs[2], 0, YellowMarkXfs, false, false, 35000.0f);
+	if (BlockMaterials.IsValidIndex(static_cast<int32>(EHGVoxelBlock::RoadMarkWhite)))
+		EmitBatch(R3D_RoadSeg, BlockMaterials[static_cast<int32>(EHGVoxelBlock::RoadMarkWhite)], 0, WhiteMarkXfs, false, false, 35000.0f);
+	EmitBatch(R3D_StreetLamp, nullptr, 0, LampXfs, true, true, 40000.0f);
+	EmitBatch(R3D_ElectricPole, nullptr, 0, PoleXfs, true, true, 40000.0f);
+	EmitBatch(R3D_TreePalm, nullptr, 0, PalmXfs, true, true, 45000.0f);
+	EmitBatch(R3D_TreeNeem, nullptr, 0, NeemXfs, true, true, 45000.0f);
+
+	// 3. Modular 3m Bevelled Buildings in sunny crime-city palette (turquoise, coral, yellow, pink, cream, terracotta, brick!)
+	//    + Hindi/English signboards + 2172 neon strips & blade signs + rooftop tanks, AC units, solar panels!
+	const TArray<int32>* BldgIndices = SectorToBuildings.Find(RegionCoord);
+	if (!BldgIndices) return;
+
+	const int32 NumPal = FMath::Max(1, R3D_WallPalettes.Num());
+	const int32 NumSigns = FMath::Max(1, R3D_SignMIs.Num());
+	const int32 NumNeons = FMath::Max(1, R3D_NeonMIs.Num());
+
+	TArray<TArray<FTransform>> ShopOpenByPal, ShopClosedByPal, WallPlainByPal, WallWinByPal, WallBalByPal, ParapetByPal;
+	ShopOpenByPal.SetNum(NumPal); ShopClosedByPal.SetNum(NumPal);
+	WallPlainByPal.SetNum(NumPal); WallWinByPal.SetNum(NumPal);
+	WallBalByPal.SetNum(NumPal); ParapetByPal.SetNum(NumPal);
+
+	TArray<TArray<FTransform>> SignByMI; SignByMI.SetNum(NumSigns);
+	TArray<TArray<FTransform>> NeonByMI; NeonByMI.SetNum(NumNeons);
+	TArray<TArray<FTransform>> BladeByMI; BladeByMI.SetNum(NumNeons);
+	TArray<FTransform> RoofXfs, TankXfs, ACXfs, SolarXfs, MumtyXfs, DishXfs, WallAd0Xfs, WallAd1Xfs;
+
+	for (int32 BIdx : *BldgIndices)
+	{
+		if (!Buildings.IsValidIndex(BIdx)) continue;
+		const FHGVoxelBuildingDef& B = Buildings[BIdx];
+		// Emit each building strictly once from the sector owning its center (zero duplicate buildings!)
+		const FIntPoint OwnerSector(
+			FMath::FloorToInt(static_cast<float>((B.MinX + B.MaxX) / 2) / SectorSizeM),
+			FMath::FloorToInt(static_cast<float>((B.MinY + B.MaxY) / 2) / SectorSizeM));
+		if (OwnerSector != RegionCoord) continue;
+
+		const uint32 Seed = HGVoxelCityHelper::Hash2D(B.MinX, B.MinY, 2172);
+		const int32 PalIdx = static_cast<int32>(Seed % static_cast<uint32>(NumPal));
+		const int32 NeonIdx = static_cast<int32>((Seed >> 4) % static_cast<uint32>(NumNeons));
+		// Vary heights naturally (2..6 floors) so skyline isn't a flat plateau!
+		const int32 Floors = FMath::Clamp(B.Floors + static_cast<int32>((Seed % 3u) - 1u), 2, 6);
+		const float X0 = B.MinX * 100.0f, X1 = (B.MaxX + 1) * 100.0f;
+		const float Y0 = B.MinY * 100.0f, Y1 = (B.MaxY + 1) * 100.0f;
+		const float CX = (X0 + X1) * 0.5f, CY = (Y0 + Y1) * 0.5f;
+		const float SpanXM = FMath::Max(4.0f, (X1 - X0) / 100.0f);
+		const float SpanYM = FMath::Max(4.0f, (Y1 - Y0) / 100.0f);
+		const float TopZ = Floors * 300.0f;
+
+		// Clear small open plaza around Jhanda Chowk pillar AND widen clearance for hero street vista
+		if (FVector2D::Distance(FVector2D(CX, CY), FVector2D(-33561.0f, 14398.0f)) < 1400.0f)
+		{
+			continue;
+		}
+
+		// Roof slab + varied roof clutter (water tank, solar array, mumty stair room, DTH dish antennas!)
+		RoofXfs.Emplace(FRotator::ZeroRotator, FVector(CX, CY, TopZ), FVector(SpanXM / 4.0f, SpanYM / 4.0f, 1.0f));
+		if (B.bHasWaterTank || (Seed % 2u) == 1u)
+		{
+			TankXfs.Emplace(FRotator(0.0f, (Seed % 4) * 90.0f, 0.0f), FVector(X0 + 160.0f, Y0 + 160.0f, TopZ), FVector::OneVector);
+		}
+		if ((Seed % 2u) == 0u)
+		{
+			SolarXfs.Emplace(FRotator(0.0f, 180.0f, 0.0f), FVector(CX + 80.0f, CY, TopZ), FVector::OneVector);
+		}
+		if ((Seed % 3u) != 0u && SpanXM >= 6.0f && SpanYM >= 6.0f)
+		{
+			MumtyXfs.Emplace(FRotator(0.0f, ((Seed >> 2) % 4u) * 90.0f, 0.0f), FVector(X1 - 190.0f, Y1 - 190.0f, TopZ), FVector::OneVector);
+		}
+		if ((Seed % 2u) == 0u)
+		{
+			DishXfs.Emplace(FRotator(0.0f, (Seed * 37u) % 360u, 0.0f), FVector(X0 + 140.0f, Y1 - 140.0f, TopZ), FVector::OneVector);
+		}
+
+		// Build all 4 facades using 4m-wide modular kit bays (scaled slightly to fit exact footprint edge cleanly!)
+		for (int32 Face = 0; Face < 4; ++Face)
+		{
+			const bool bFront = (Face == static_cast<int32>(B.DoorFace));
+			const float LenM = (Face < 2) ? SpanYM : SpanXM;
+			const int32 Bays = FMath::Max(1, FMath::RoundToInt(LenM / 4.0f));
+			const float BayStepM = LenM / static_cast<float>(Bays);
+			const float ScaleY = BayStepM / 4.0f;
+			const float YawDeg = (Face == 0) ? 0.0f : (Face == 1 ? 180.0f : (Face == 2 ? 90.0f : -90.0f));
+			const FRotator FRot(0.0f, YawDeg, 0.0f);
+			const FVector Normal = FRot.Vector();
+
+			for (int32 bi = 0; bi < Bays; ++bi)
+			{
+				const float AlongCm = (-LenM * 0.5f + (bi + 0.5f) * BayStepM) * 100.0f;
+				FVector BasePos(CX, CY, 0.0f);
+				if (Face == 0) BasePos = FVector(X1, CY + AlongCm, 0.0f);
+				else if (Face == 1) BasePos = FVector(X0, CY + AlongCm, 0.0f);
+				else if (Face == 2) BasePos = FVector(CX + AlongCm, Y1, 0.0f);
+				else BasePos = FVector(CX + AlongCm, Y0, 0.0f);
+
+				// Ground floor: shopfronts on street-facing side!
+				if (bFront)
+				{
+					const bool bOpen = (((Seed + bi) % 3u) != 0u);
+					(bOpen ? ShopOpenByPal : ShopClosedByPal)[PalIdx].Emplace(FRot, BasePos, FVector(1.0f, ScaleY, 1.0f));
+					// Devanagari/English signboard above shopfront!
+					const int32 SIdx = static_cast<int32>((Seed + bi * 3u) % static_cast<uint32>(NumSigns));
+					SignByMI[SIdx].Emplace(FRot, BasePos + Normal * 34.0f + FVector(0, 0, 298.0f), FVector(1.0f, FMath::Min(1.0f, ScaleY), 1.0f));
+					// Thin horizontal neon accent strip above awning
+					NeonByMI[NeonIdx].Emplace(FRot, BasePos + Normal * 28.0f + FVector(0, 0, 355.0f), FVector(1.0f, ScaleY, 1.0f));
+				}
+				else
+				{
+					WallPlainByPal[PalIdx].Emplace(FRot, BasePos, FVector(1.0f, ScaleY, 1.0f));
+					// Painted Hindi wall ad on blank side walls facing the street
+					if (bi == 0 && (Seed % 3u) == 0u)
+					{
+						((Seed % 2u) == 0u ? WallAd0Xfs : WallAd1Xfs).Emplace(FRot, BasePos + Normal * 8.0f + FVector(0, 0, 210.0f), FVector::OneVector);
+					}
+				}
+
+				// Upper floors: alternate balconies, chhajja windows & wall-mounted AC condensers!
+				for (int32 fl = 1; fl < Floors; ++fl)
+				{
+					const FVector FlPos = BasePos + FVector(0.0f, 0.0f, fl * 300.0f);
+					if (bFront && ((bi + fl) % 2 == 0))
+					{
+						WallBalByPal[PalIdx].Emplace(FRot, FlPos, FVector(1.0f, ScaleY, 1.0f));
+					}
+					else if ((bi % 2 == 0) || bFront)
+					{
+						WallWinByPal[PalIdx].Emplace(FRot, FlPos, FVector(1.0f, ScaleY, 1.0f));
+						if ((Seed + bi + fl) % 3u == 0u)
+						{
+							ACXfs.Emplace(FRot, FlPos + Normal * 24.0f + FVector(0.0f, 0.0f, 42.0f), FVector::OneVector);
+						}
+					}
+					else
+					{
+						WallPlainByPal[PalIdx].Emplace(FRot, FlPos, FVector(1.0f, ScaleY, 1.0f));
+					}
+				}
+
+				// Parapet + glowing roofline neon trim
+				ParapetByPal[PalIdx].Emplace(FRot, BasePos + FVector(0.0f, 0.0f, TopZ), FVector(1.0f, ScaleY, 1.0f));
+				if (bFront)
+				{
+					NeonByMI[(NeonIdx + 1) % NumNeons].Emplace(FRot, BasePos + Normal * 18.0f + FVector(0.0f, 0.0f, TopZ + 102.0f), FVector(1.0f, ScaleY, 1.0f));
+				}
+			}
+
+			// Vertical cyberpunk blade sign on corners of taller buildings
+			if (bFront && Floors >= 3)
+			{
+				const FVector BladePos = (Face == 0) ? FVector(X1 + 12.0f, Y1 - 80.0f, 520.0f)
+					: (Face == 1) ? FVector(X0 - 12.0f, Y0 + 80.0f, 520.0f)
+					: (Face == 2) ? FVector(X1 - 80.0f, Y1 + 12.0f, 520.0f)
+					: FVector(X0 + 80.0f, Y0 - 12.0f, 520.0f);
+				BladeByMI[(NeonIdx + 2) % NumNeons].Emplace(FRot, BladePos, FVector::OneVector);
+			}
+		}
+	}
+
+	// Emit all modular building batches!
+	for (int32 p = 0; p < NumPal; ++p)
+	{
+		UMaterialInterface* WallMI = R3D_WallPalettes.IsValidIndex(p) ? R3D_WallPalettes[p] : nullptr;
+		EmitBatch(R3D_ShopOpen,    WallMI, 0, ShopOpenByPal[p],   true, true, 50000.0f);
+		EmitBatch(R3D_ShopClosed,  WallMI, 0, ShopClosedByPal[p], true, true, 50000.0f);
+		EmitBatch(R3D_WallPlain,   WallMI, 0, WallPlainByPal[p],  true, true, 50000.0f);
+		EmitBatch(R3D_WallWindow,  WallMI, 0, WallWinByPal[p],    true, true, 50000.0f);
+		EmitBatch(R3D_WallBalcony, WallMI, 0, WallBalByPal[p],    true, true, 50000.0f);
+		EmitBatch(R3D_Parapet,     WallMI, 0, ParapetByPal[p],    true, true, 50000.0f);
+	}
+	EmitBatch(R3D_RoofSlab,    nullptr, 0, RoofXfs,  true,  true,  55000.0f);
+	EmitBatch(R3D_WaterTank,   nullptr, 0, TankXfs,  false, true,  40000.0f);
+	EmitBatch(R3D_ACUnit,      nullptr, 0, ACXfs,    false, false, 30000.0f);
+	EmitBatch(R3D_SolarPanel,  nullptr, 0, SolarXfs, false, true,  40000.0f);
+	EmitBatch(R3D_Mumty,       nullptr, 0, MumtyXfs, false, true,  45000.0f);
+	EmitBatch(R3D_DishAntenna, nullptr, 0, DishXfs,  false, true,  40000.0f);
+	EmitBatch(R3D_WallAd, R3D_WallAdMIs.IsValidIndex(0) ? R3D_WallAdMIs[0] : nullptr, 0, WallAd0Xfs, false, false, 35000.0f);
+	EmitBatch(R3D_WallAd, R3D_WallAdMIs.IsValidIndex(1) ? R3D_WallAdMIs[1] : nullptr, 0, WallAd1Xfs, false, false, 35000.0f);
+
+	for (int32 s = 0; s < NumSigns; ++s)
+	{
+		if (R3D_SignMIs.IsValidIndex(s)) EmitBatch(R3D_Signboard, R3D_SignMIs[s], 1, SignByMI[s], false, false, 35000.0f);
+	}
+	for (int32 n = 0; n < NumNeons; ++n)
+	{
+		if (R3D_NeonMIs.IsValidIndex(n))
+		{
+			EmitBatch(R3D_NeonStrip, R3D_NeonMIs[n], 0, NeonByMI[n], false, false, 38000.0f);
+			EmitBatch(R3D_BladeSign, R3D_NeonMIs[n], 0, BladeByMI[n], false, false, 38000.0f);
 		}
 	}
 }

@@ -134,41 +134,43 @@ float UHGEnvironmentSubsystem::GetTrafficWeatherSpeedMultiplier() const
 void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 {
 	LastAppliedHours = TimeOfDayHours;
-	// Convert 24h clock into solar pitch angle (-180 deg midnight -> -90 noon -> 0 sunset)
-	const float NormalizedDay = TimeOfDayHours / 24.0f;
-	const float SunPitch = (NormalizedDay * 360.0f) - 90.0f;
-	const bool bIsDaytime = (TimeOfDayHours >= 6.0f && TimeOfDayHours <= 18.5f);
-	// v1.2.1: neon sunset. 1.0 at 18:10, fading out by about 16:30 and 19:50 -> pink/orange sky haze.
-	const float Dusk = FMath::Clamp(1.0f - FMath::Abs(TimeOfDayHours - 18.17f) / 1.67f, 0.0f, 1.0f);
+	const bool bIsDaytime = (TimeOfDayHours >= 5.75f && TimeOfDayHours <= 18.45f);
+	// v2.0 Sunset band: peaks at 17:45 (pink / orange / violet sky & warm walls vs purple shadows)
+	const float Dusk = FMath::Clamp(1.0f - FMath::Abs(TimeOfDayHours - 17.75f) / 1.15f, 0.0f, 1.0f);
 
 	if (SunLightActor.IsValid())
 	{
 		if (UDirectionalLightComponent* LightComp = Cast<UDirectionalLightComponent>(SunLightActor->GetLightComponent()))
 		{
-			float Intensity = 380.0f; // Deep indigo moonlight so dark skyline + neon rooflines pop
-			FLinearColor Color(0.28f, 0.24f, 0.85f);
+			// v2.0 Night: dim cool indigo moonlight so neon signs, shopfronts & streetlamps are the main light!
+			float Intensity = 38.0f;
+			FLinearColor Color(0.26f, 0.30f, 0.78f);
 
 			if (bIsDaytime)
 			{
+				const float DayFrac = FMath::Clamp((TimeOfDayHours - 5.75f) / 12.70f, 0.0f, 1.0f);
+				const float DayCurve = FMath::Sin(DayFrac * PI);
+				// Balanced solar arc: warm golden-pink low angle at sunset (16 deg) & crisp sunny noon (62 deg)
+				const float ElevDeg = FMath::Lerp(16.0f, 62.0f, DayCurve);
+				const float SunYaw = FMath::Lerp(-110.0f, 36.0f, DayFrac);
 				LightComp->SetAtmosphereSunLight(true);
-				SunLightActor->SetActorRotation(FRotator(-SunPitch, -45.0f, 0.0f));
-				const float DayCurve = FMath::Sin(((TimeOfDayHours - 6.0f) / 12.5f) * PI);
-				Intensity = FMath::Lerp(6500.0f, 9200.0f, DayCurve);
-				// Balanced warm daylight without washing out voxel grass/buildings to pure white
-				Color = FMath::Lerp(FLinearColor(1.0f, 0.66f, 0.38f), FLinearColor(1.0f, 0.94f, 0.86f), DayCurve);
+				SunLightActor->SetActorRotation(FRotator(-ElevDeg, SunYaw, 0.0f));
+				Intensity = FMath::Lerp(4800.0f, 7600.0f, DayCurve);
+				Color = FMath::Lerp(FLinearColor(1.0f, 0.62f, 0.42f), FLinearColor(1.0f, 0.94f, 0.86f), FMath::Pow(DayCurve, 0.65f));
+				Color = FMath::Lerp(Color, FLinearColor(1.0f, 0.56f, 0.52f), Dusk * 0.58f);
 			}
 			else
 			{
-				// High overhead moonlight so walls aren't blasted with harsh sideways shadows at night
 				LightComp->SetAtmosphereSunLight(false);
-				SunLightActor->SetActorRotation(FRotator(-74.0f, 135.0f, 0.0f));
-				Color = FLinearColor(0.28f, 0.24f, 0.85f); // deep indigo 2172 moonlight matching logo
+				SunLightActor->SetActorRotation(FRotator(-58.0f, 140.0f, 0.0f));
+				Intensity = 120.0f;
+				Color = FLinearColor(0.32f, 0.38f, 0.92f);
 			}
 
 			if (CurrentWeather == EHGWeatherType::Rain)
 			{
-				Intensity *= 0.65f;
-				Color = FMath::Lerp(Color, FLinearColor(0.62f, 0.70f, 0.82f), 0.55f);
+				Intensity *= bIsDaytime ? 0.65f : 0.75f;
+				Color = FMath::Lerp(Color, FLinearColor(0.48f, 0.56f, 0.82f), 0.45f);
 			}
 			else if (CurrentWeather == EHGWeatherType::Fog)
 			{
@@ -176,7 +178,6 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 				Color = FMath::Lerp(Color, FLinearColor(0.82f, 0.85f, 0.90f), 0.50f);
 			}
 
-			Color = FMath::Lerp(Color, FLinearColor(1.0f, 0.42f, 0.36f), bIsDaytime ? Dusk * 0.7f : 0.0f);
 			LightComp->SetIntensity(Intensity);
 			LightComp->SetLightColor(Color);
 		}
@@ -186,48 +187,49 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 	{
 		if (UExponentialHeightFogComponent* FogComp = HeightFogActor->GetComponent())
 		{
-			float Density = 0.00018f;
-			FLinearColor FogColor(0.68f, 0.78f, 0.92f);
+			float Density = 0.00024f;
+			FLinearColor FogColor(0.58f, 0.78f, 0.98f);
 
 			if (bIsDaytime)
 			{
-				// v1.1 2172: faint teal smog haze over the voxel skyline in daytime
-				FogColor = FLinearColor(0.55f, 0.72f, 0.78f);
-				Density = 0.00035f;
+				FogColor = FLinearColor(0.58f, 0.78f, 0.96f);
+				Density = 0.00032f;
 			}
 			else
 			{
-				// v1.1 2172 night: deep violet smog that the cyan/magenta neon glows through
-				FogColor = FLinearColor(0.16f, 0.05f, 0.26f);
-				Density = 0.0016f;
+				// Rich indigo-violet night horizon so sky is NEVER pitch black!
+				FogColor = FLinearColor(0.18f, 0.14f, 0.44f);
+				Density = 0.0032f;
 			}
-			FogColor = FMath::Lerp(FogColor, FLinearColor(0.95f, 0.30f, 0.46f), Dusk * 0.8f);
-			Density = FMath::Lerp(Density, 0.0020f, Dusk);
+			// Pink / orange / violet sunset sky haze + subtle indigo-violet night horizon glow (never pure black sky!)
+			FogColor = FMath::Lerp(FogColor, FLinearColor(1.0f, 0.46f, 0.74f), Dusk * 0.94f);
+			Density = FMath::Lerp(Density, 0.0034f, Dusk);
 			if (CurrentWeather == EHGWeatherType::Rain)
 			{
-				Density = 0.018f;
-				FogColor = bIsDaytime ? FLinearColor(0.45f, 0.52f, 0.60f) : FLinearColor(0.12f, 0.16f, 0.26f);
+				Density = bIsDaytime ? 0.0018f : 0.0036f;
+				FogColor = bIsDaytime ? FLinearColor(0.48f, 0.58f, 0.70f) : FLinearColor(0.20f, 0.16f, 0.48f);
 			}
 			else if (CurrentWeather == EHGWeatherType::Fog)
 			{
 				Density = 0.045f;
-				FogColor = bIsDaytime ? FLinearColor(0.76f, 0.80f, 0.84f) : FLinearColor(0.20f, 0.26f, 0.36f);
+				FogColor = bIsDaytime ? FLinearColor(0.76f, 0.80f, 0.84f) : FLinearColor(0.18f, 0.20f, 0.36f);
 			}
 
 			FogComp->SetFogDensity(Density);
 			FogComp->SetFogInscatteringColor(FogColor);
+			FogComp->SetFogMaxOpacity(bIsDaytime ? 0.85f : 0.94f);
 		}
 	}
 
 	// Drive emissive windows, streetlamps, SkyLight fill & Auto Exposure dynamically across day/sunset/night
 	float NightGlow = 0.0f;
-	if (TimeOfDayHours >= 18.25f || TimeOfDayHours <= 5.5f)
+	if (TimeOfDayHours >= 18.65f || TimeOfDayHours <= 5.5f)
 	{
 		NightGlow = 1.0f;
 	}
-	else if (TimeOfDayHours > 17.0f && TimeOfDayHours < 18.25f)
+	else if (TimeOfDayHours > 17.1f && TimeOfDayHours < 18.65f)
 	{
-		NightGlow = (TimeOfDayHours - 17.0f) / 1.25f;
+		NightGlow = (TimeOfDayHours - 17.1f) / 1.55f;
 	}
 	else if (TimeOfDayHours > 5.5f && TimeOfDayHours < 6.5f)
 	{
@@ -239,38 +241,51 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 	{
 		if (USkyLightComponent* SC = SkyLightActor->GetLightComponent())
 		{
-			// Crisp daylight sky fill without whiteout; deep indigo night matching HG 2172 logo
-			SC->SetIntensity(FMath::Lerp(2.60f, 0.95f, NightGlow)); // v1.2.1: 1.85/0.55 left shadows black
+			// v2.0 Review-2: Lift noon shade bounce, strong pink-violet sunset ground fill, readable indigo night!
+			const float BaseSky = FMath::Lerp(6.20f, 2.85f, NightGlow);
+			SC->SetIntensity(FMath::Lerp(BaseSky, 9.80f, Dusk * (1.0f - NightGlow * 0.10f)));
+			FLinearColor SkyTint = FMath::Lerp(FLinearColor(0.92f, 0.96f, 1.0f), FLinearColor(0.46f, 0.50f, 1.0f), NightGlow);
+			SkyTint = FMath::Lerp(SkyTint, FLinearColor(1.0f, 0.56f, 0.74f), Dusk * 0.82f);
+			SC->SetLightColor(SkyTint);
 		}
 	}
 
 	if (PostProcessVol.IsValid())
 	{
-		// v1.2 anti-flicker + exposure fix: raise DayMid to 9.35 EV so daylight grass/roads/buildings
-		// stop washing out white; keep narrow +-0.45 EV window so auto-exposure never pumps.
-		const float DayMid = 9.35f, NightMid = 7.5f; // v1.2.1: night/dusk ~0.45 EV brighter, streets were too dark
-		const float Mid = FMath::Lerp(DayMid, NightMid, NightGlow);
+		// v2.0 Review-2: EV100 exposure (lower = brighter!). Prevent crushed black noon shadows,
+		// bright warm pink-orange-violet sunset ground, and vibrant readable rainy night!
+		const float DayMid = 9.55f, DuskMid = 7.75f, NightMid = 6.45f;
+		const float BaseMid = FMath::Lerp(DayMid, NightMid, NightGlow);
+		const float Mid = FMath::Lerp(BaseMid, DuskMid, Dusk);
 		FPostProcessSettings& PP = PostProcessVol->Settings;
-		PP.AutoExposureMinBrightness = Mid - 0.45f;
-		PP.AutoExposureMaxBrightness = Mid + 0.45f;
+		PP.AutoExposureMinBrightness = Mid - 0.30f;
+		PP.AutoExposureMaxBrightness = Mid + 0.30f;
 		PP.bOverride_AutoExposureSpeedUp = true;
-		PP.AutoExposureSpeedUp = 0.8f;
+		PP.AutoExposureSpeedUp = 1.6f;
 		PP.bOverride_AutoExposureSpeedDown = true;
-		PP.AutoExposureSpeedDown = 0.6f;
+		PP.AutoExposureSpeedDown = 1.4f;
 
-		// v1.2 "2172" grade: crisp neon bloom without blinding road glare, cool indigo shadows
 		PP.bOverride_BloomIntensity = true;
-		PP.BloomIntensity = FMath::Lerp(0.35f, 0.88f, NightGlow);
+		PP.BloomIntensity = FMath::Lerp(0.24f, 1.55f, NightGlow);
 		PP.bOverride_SceneFringeIntensity = true;
-		PP.SceneFringeIntensity = 0.35f;
+		PP.SceneFringeIntensity = FMath::Lerp(0.04f, 0.28f, NightGlow);
 		PP.bOverride_VignetteIntensity = true;
-		PP.VignetteIntensity = 0.38f;
+		PP.VignetteIntensity = FMath::Lerp(0.14f, 0.36f, NightGlow);
 		PP.bOverride_ColorGainShadows = true;
-		PP.ColorGainShadows = FVector4(0.92f, 0.96f, 1.10f, 1.0f);   // cool teal shadows
+		const FVector4 DaySh(1.02f, 1.03f, 1.06f, 1.0f);
+		const FVector4 DuskSh(1.04f, 0.84f, 1.24f, 1.0f);
+		const FVector4 NightSh(0.84f, 0.86f, 1.26f, 1.0f);
+		const FVector4 ShCol = FMath::Lerp(FMath::Lerp(DaySh, DuskSh, Dusk), NightSh, NightGlow * (1.0f - Dusk * 0.5f));
+		PP.ColorGainShadows = ShCol;
+		PP.bOverride_ColorOffsetShadows = true;
+		const FVector4 DayOff(0.012f, 0.013f, 0.016f, 0.0f);
+		const FVector4 DuskOff(0.030f, 0.018f, 0.046f, 0.0f);
+		const FVector4 NightOff(0.016f, 0.018f, 0.046f, 0.0f);
+		PP.ColorOffsetShadows = FMath::Lerp(FMath::Lerp(DayOff, DuskOff, Dusk), NightOff, NightGlow * (1.0f - Dusk * 0.45f));
 		PP.bOverride_ColorGainHighlights = true;
-		PP.ColorGainHighlights = FVector4(1.06f, 0.97f, 1.04f, 1.0f); // warm magenta highlights
+		PP.ColorGainHighlights = FMath::Lerp(FVector4(1.02f, 1.00f, 0.97f, 1.0f), FVector4(1.08f, 0.90f, 1.04f, 1.0f), FMath::Max(Dusk * 0.85f, NightGlow));
 		PP.bOverride_ColorSaturation = true;
-		PP.ColorSaturation = FVector4(1.12f, 1.12f, 1.12f, 1.0f);
+		PP.ColorSaturation = FVector4(1.04f, 1.04f, 1.06f, 1.0f);
 	}
 
 	if (!VoxelWorldMPC)
@@ -280,6 +295,17 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 	if (VoxelWorldMPC && GetWorld())
 	{
 		UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), VoxelWorldMPC, TEXT("NightGlow"), NightGlow);
+	}
+	// v2.0 Real3D MPC: drives neon sign intensity, road wetness puddle sheen, and sunset grade smoothly!
+	if (UMaterialParameterCollection* R3DMpc = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Real3D/Materials/MPC_Real3DWorld.MPC_Real3DWorld")))
+	{
+		if (GetWorld())
+		{
+			const float Wetness = (CurrentWeather == EHGWeatherType::Rain) ? 1.0f : (Dusk * 0.15f);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), R3DMpc, TEXT("NightGlow"), FMath::Max(NightGlow, Dusk * 0.65f));
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), R3DMpc, TEXT("Wetness"), Wetness);
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), R3DMpc, TEXT("SunsetFactor"), Dusk);
+		}
 	}
 }
 
@@ -307,7 +333,7 @@ void UHGEnvironmentSubsystem::DrawRainOverlayIfRaining(float DeltaTime)
 		Root->RegisterComponent();
 		RainISM = NewObject<UInstancedStaticMeshComponent>(RainHolderActor);
 		RainISM->SetupAttachment(Root);
-		if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"))) RainISM->SetStaticMesh(Cube);
+		if (UStaticMesh* Cyl = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"))) RainISM->SetStaticMesh(Cyl);
 		RainISM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		RainISM->SetCastShadow(false);
 		if (UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Voxel/Materials/MV_CharacterBlock.MV_CharacterBlock")))

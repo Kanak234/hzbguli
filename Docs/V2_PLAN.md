@@ -22,12 +22,18 @@ Every row in `Docs/HZB_GALIZ_V2_REAL3D_PROMPT.md` §1 matches the actual codebas
 
 ---
 
-## 2. Art Direction (Neo-Hazaribagh 2172)
+## 2. Art Direction (Sunny Crime-City by Day, Cyberpunk by Night — Neo-Hazaribagh 2172)
 
-- **Style:** Realistic small-town Indian city (Hazaribagh, Jharkhand) with a grounded cyberpunk 2172 layer on top — GTA-style third-person readability.
-- **Materials:** PBR (Base Color, Normal, ORM/Roughness). 2K textures primarily from Poly Haven (CC0). Weathered concrete/plaster (cream, ochre, dusty pink, faded blue, terracotta, brick), corrugated rusted shutters, cracked asphalt, interlocking concrete pavers, warm wood, brushed steel.
-- **2172 Layer:** Thin bevelled neon strips (cyan, magenta, amber, lime) above shopfronts and rooflines, vertical blade signs with invented Hindi/English shop names, solar/antenna clusters, cable trays.
-- **Lighting:** Lumen + Virtual Shadow Maps (High/Medium; Low disables Lumen cleanly), Sky Atmosphere, Volumetric Clouds, Exponential Height Fog. Warm dusty daylight; pink/orange dusk; wet neon night. Shadow sides never pure black.
+- **One city, two faces:** Modern open-world crime-city sunlight mixed with cyberpunk 2172 in Hazaribagh (inspiration only — zero GTA/Vice City assets, names, logos, or fonts; everything reads unmistakably as Hazaribagh: Hindi signs, autos, chai, temples, neem trees).
+- **Smooth Time-of-Day Palette** (driven continuously by `UHGEnvironmentSubsystem` clock, no hard switch):
+  - **Day (06:00–17:00):** Strong warm sun, crisp shadows, clear blue sky, light haze; bright, saturated building walls in **turquoise, coral, yellow, pink, cream, terracotta**; calm 2172 layer (solar panels, cable trays, low holograms).
+  - **Sunset (17:00–19:00):** Long **pink, orange, and violet** gradient sky, warm sun glare on glass; warm walls against **purple shadows**; neon/holograms and street lights smoothly fading on.
+  - **Rainy Night (19:00–06:00):** Deep **blue-violet** ambient (never pure black!), **wet reflective roads** (lowered roughness / puddle sheen driven by rain/night MPC), steam/rain streaks, glowing food stalls; full **magenta, cyan, and amber** neon signs, vehicle underglow, and sky-traffic light trails.
+- **District Roles:** Jheel = beach-side strip (palms, promenade, food stalls, sunset reflections); Bara Bazar = dense neon market; Canary Hill = panoramic overlook.
+- **Materials:** PBR (Base Color, Normal, ORM/Roughness). 2K textures primarily from Poly Haven (CC0) tinted cleanly into the turquoise/coral/yellow/pink palette.
+- **Lighting:** Lumen + Virtual Shadow Maps (High/Medium; Low disables Lumen cleanly), Sky Atmosphere, Volumetric Clouds, Exponential Height Fog. Shadow sides never pure black.
+- **HUD/Phone/Map:** Clean modern accents in magenta, orange, and cyan matching sunset; readable in bright noon sun and at night.
+- **Phase 1 Screenshot Requirement:** Show **the same Jhanda Chowk street three times: noon, sunset, and rainy night**.
 - **Zero Voxels:** No `SM_VoxelCube`, `MV_*`, `T_Voxel_*`, or `/Engine/BasicShapes/Cube` visible in finished areas.
 
 ---

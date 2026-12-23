@@ -124,6 +124,16 @@ protected:
 	void BeginStep1Vehicle(int32 VehIdx);
 	void FinishStep1DriveTest();
 	void OnStep1ScreenshotCaptured(int32 Width, int32 Height, const TArray<FColor>& Bitmap);
+
+	// Review 2 real-road Jhanda Chowk drive test (-JhandaDriveTest) & 20s PNG video recorder (-RecordP1Video)
+	void StartJhandaDriveTest();
+	void TickJhandaDriveTest(float DeltaTime);
+	void FinishJhandaDriveTest();
+	void StartP1VideoCapture();
+	void TickP1VideoCapture(float DeltaTime);
+	void OnVideoFrameCaptured(int32 Width, int32 Height, const TArray<FColor>& Bitmap);
+	bool VerifyFrameHasActor(AActor* Actor, const TCHAR* Label, FString& OutDiag) const;
+
 	virtual void PlayerTick(float DeltaTime) override;
 
 	// Input Handlers
@@ -203,8 +213,45 @@ protected:
 	// Automated 4-shot voxel visual test state machine
 	int32 VoxelTestStepIndex = 0;
 	bool bRunVoxelVisualTest = false;
+	bool bPhase1FrameCheckFailed = false;
+	TWeakObjectPtr<AHGVehicleBase> P1ShowcaseAuto;
 	FString PendingScreenshotFilename = TEXT("shipping_visual_test.png");
 	TArray<FString> VoxelTestTelemetryLines;
+
+	// Review 2 real-road Jhanda Chowk drive test state (-JhandaDriveTest)
+	bool bRunJhandaDriveTest = false;
+	int32 JhandaPhase = 0;
+	float JhandaTimer = 0.0f;
+	float JhandaMaxSpeedKmh = 0.0f;
+	float JhandaMaxPitchDeg = 0.0f;
+	float JhandaMaxRollDeg = 0.0f;
+	float JhandaMinUpZ = 1.0f;
+	float JhandaDistM = 0.0f;
+	float JhandaStartYaw = 0.0f;
+	float JhandaLeftYaw = 0.0f;
+	float JhandaRightYaw = 0.0f;
+	float JhandaBrakeSpeed = 0.0f;
+	float JhandaRevDispM = 0.0f;
+	float JhandaRevSpeed = 0.0f;
+	int32 JhandaWheelContacts = 0;
+	int32 JhandaTrafficWheelContacts = 0;
+	float JhandaTrafficMaxPitch = 0.0f;
+	float JhandaTrafficMaxRoll = 0.0f;
+	FVector JhandaStartLoc = FVector::ZeroVector;
+	FVector JhandaFwdDir = FVector::ForwardVector;
+	UPROPERTY(Transient) TObjectPtr<AHGVehicleBase> JhandaAuto;
+	UPROPERTY(Transient) TObjectPtr<AHGVehicleBase> JhandaTrafficAuto;
+	TArray<FString> JhandaLogLines;
+
+	// Review 2 20-second video capture state (-RecordP1Video -> Blender FFmpeg MP4)
+	bool bRunP1Video = false;
+	int32 P1VideoFrameIdx = 0;
+	int32 P1VideoMaxFrames = 200; // 20s @ 10fps
+	float P1VideoElapsed = 0.0f;
+	float P1VideoNextFrameAt = 0.0f;
+	bool P1VideoShotPending = false;
+	bool P1VideoEnteredAuto = false;
+	UPROPERTY(Transient) TObjectPtr<AHGVehicleBase> P1VideoAuto;
 
 	// Step 1 live vehicle driving test harness state (-Step1DriveTest)
 	bool bRunStep1DriveTest = false;

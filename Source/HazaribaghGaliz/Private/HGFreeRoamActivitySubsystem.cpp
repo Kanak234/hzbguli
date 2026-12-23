@@ -186,7 +186,7 @@ void UHGFreeRoamActivitySubsystem::UpdateWaypointBeacon(bool bShow, const FVecto
 		{
 			MeshComp->SetStaticMesh(Cyl);
 		}
-		if (UMaterialInterface* Amber = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Voxel/Materials/MV_NeonAmber.MV_NeonAmber")))
+		if (UMaterialInterface* Amber = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Real3D/Materials/MI_Neon_Amber.MI_Neon_Amber")))
 		{
 			MeshComp->SetMaterial(0, Amber);
 		}

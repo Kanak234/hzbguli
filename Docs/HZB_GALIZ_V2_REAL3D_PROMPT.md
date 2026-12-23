@@ -154,12 +154,84 @@ Modelling a good human from nothing through MCP is slow and usually looks bad, s
 
 - **Rig and animation:** use the UE5 Mannequin skeleton and Epic's animations that ship with UE 5.8 (idle, walk, run, jump, sit, hit, fall). They are licensed for use in Unreal games.
 - **Bodies:** generate in Blender with the MPFB (MakeHuman) add-on, after confirming its asset licence. Rig to the Mannequin skeleton. If this fails after two honest attempts, use MetaHuman, and tell me.
-- **Clothes and hair in Blender:** the player (Rana Verma: cobalt jacket, dark jeans); at least 8 pedestrian looks (kurta, saree, salwar, school uniform, shirt and trousers, gamcha, elderly man, shopkeeper); police; gang members.
+- **Clothes and hair in Blender:** both heroes (Rishi: cobalt jacket, dark jeans; Kishu: see section 6A); at least 8 pedestrian looks (kurta, saree, salwar, school uniform, shirt and trousers, gamcha, elderly man, shopkeeper); police; gang members.
 - Colour variation through material instances, so 8 looks read as many more.
 - Replace arm and leg swinging code with an animation blueprint or a C++ anim instance driven by speed. Feet must not slide.
 - Keep capsule sizes, NPC behaviour, knock-down and holster logic. Rename `IsUsingBlockyHumanoidRig` and invert its test: it must now fail if a cube body is present.
 
+## 6A. Two playable heroes: Rishi and Kishu (owner's final decision)
+
+The game has **two full heroes, and the player switches between them**, as in modern two-lead open-world crime games. Kishu is not a side character: every ability, mission system and control works for both.
+
+**Who they are (original, fictional characters):**
+- **Rishi** replaces the old hero (Rohan "Rana") everywhere. Same backstory: cyber-mechanic, back in Hazaribagh to save his father's garage. Stronger in driving, repair and hand-to-hand.
+- **Kishu**, a courier and drone pilot who knows every gali and roof. She has her own goals, her own calls and her own opinions. Stronger in stealth, hacking cameras and drones, and foot escape.
+- They are equal partners who trust and tease each other. Do not write a romance.
+- Kishu's face and body are generated and original. Never model her on a photo, name or detail of a real person. Dress her practically: jacket, cargo trousers or kurta with sneakers, tied hair, 2172 wrist device. No sexualised design or camera.
+- Only small differences in strength. Neither hero may make a mission impossible for the other.
+
+**Switching:**
+- `[Tab]` switches hero on foot and in vehicles. Check that the key is free first. Show both portraits, health and the active hero on the HUD, in the existing magenta and cyan style.
+- Together (within about 60 m): instant switch with a short camera move.
+- Apart: a quick camera rise, move and drop to the other hero, under 3 seconds, with city streaming ready before control returns. Never drop a hero through the ground.
+- Blocked, with a short on-screen reason, while knocked out, falling, or at a scripted moment.
+- The other hero stays in the world: follows, takes cover, drives or rides along, fights back lightly, never blocks doors or the player's car, and catches up safely when left behind.
+
+**Rules:** money, story progress and garage are shared. Health, position, weapon state and current vehicle are per hero. Wanted level is per hero when apart and shared when together. If one is knocked out, control passes to the other, who can help them up; the mission fails only if both are down.
+
+**Story:** 36 missions stay. Mark each one in `Data/missions.json` as `rishi`, `kishu`, `both` (switch allowed) or `any`. Aim for roughly 10 / 10 / 12 / 4. At least 6 `both` missions must really need two people: one drives while the other hacks, one distracts while the other enters, two places at once. M01 introduces Rishi, and Kishu becomes playable by M02 or M03. Write new Hinglish calls and lines so both are addressed by name.
+
+**New villain: Rahul Siyar.** A mafia boss who runs smuggling and illegal toll points in the galiyaan for the Koyla Combine. Sly, well dressed, always has an escape plan ("Siyar" means jackal). He works under the main boss, Kaala Heera, and does not replace him. Introduce him in Chapter 2, let him escape once, and beat him in one existing `both` mission in Chapter 4 or 5. Do not add extra missions for him. He is fully fictional: invent his face, age, voice and history, and give him no college, team, job or real-life reference. Keep the "all characters are fictional" line on the credits screen.
+
+**No caste markers (owner's rule, applies to everything).** No character may have a surname, title, accent, job, look or line that points to a caste, community or tribe. No caste words, jokes or stereotypes, and no villain or criminal linked to any community. Use a first name or an invented nickname only. If a chat message says "Rishi Verma", this rule is newer: he is just **Rishi**.
+
+| Old name | New name |
+|---|---|
+| Rohan "Rana" Verma | Rishi |
+| Shankar "Koyla" Mahto | Kaala Heera (main boss, codename only) |
+| Vikram "Munshi" Dubey | Vikram "Munshi" (his job as the Combine's accountant) |
+| Naina Tirkey | Naina |
+| Ramesh Seth | Ramesh Bhaiya |
+| Guddu "Spark" Yadav | Guddu Spark |
+| SP Arvind Rathore | SP Toofan |
+
+Change these in `Data/missions.json`, `Data/npc_dialogue_hinglish.json`, their packaged copies in `Content/Data/`, `HGOllamaDialogueSubsystem.cpp`, `HGPedestrianSubsystem.cpp`, `HGPlayerCharacter.*`, `HGPlayerController.*`, docs and store text. Also check random pedestrian names and tell the local AI dialogue prompt to follow this rule. Contact names are used as lookup keys, so change code and data together and rerun the mission tests. Finish with a search for every old surname and show that none is left in story, dialogue or code. Do not change real street, shop or place names from OpenStreetMap, or the real developers' names in the credits.
+
+**Rescue friends: Roshan and Sachin.** Two loyal friends who turn up when Rishi and Kishu are in real trouble. They are not playable.
+- **Story rescues:** two scripted ones inside existing missions, no extra missions. First, one of them alone in Chapter 3 (suggested: M12, the ambush). Then both together in Chapter 5 (suggested: M26). Introduce them early with one friendly phone call or chai-stall scene, so the rescue feels earned.
+- **Free-roam rescue:** when a hero is nearly knocked out, or the partner is down and enemies are close, they may arrive in a vehicle, stun or distract the enemies, help the hero up, offer a lift and leave. Cooldown about 10 minutes, so it stays special and never removes the challenge.
+- They arrive by road from outside the camera view. Never spawn them in view, inside walls or on top of the player. If no safe road point exists, skip the rescue. Non-lethal, like the heroes.
+- Roshan drives (auto or jeep) and always brings fruit, which restores health. Sachin rides a bike and handles distraction and smoke.
+- Reuse the partner AI. Build the story rescues first; the free-roam rescue is the first of the two to be cut if time is short.
+- First names only. Invent their faces, voices and histories. Do not copy the real people's photos or private details, and write them only in a positive light.
+
+**Credits:** developers stay Kanak, Roshan and Sheetal. Add a "Special Thanks" line: Sachin.
+
+**Code (check before changing):** today many files assume one player, for example `HGPlayerController`, `HGStorySubsystem`, `HGWantedDirectorSubsystem`, `HGTrafficSubsystem`, `HGHUD`, `HGCityLoader` streaming and `HGGameInstance` saves.
+- One `AHGPlayerCharacter` class with data for each hero, not two copied classes. One small party subsystem owns both heroes, the active one and the switch. Other systems ask it instead of caching a single pawn.
+- An AI controller drives the inactive hero.
+- Save format gets a version number. Old saves must load, with Kishu placed safely beside Rishi.
+- Replace "Rana" in missions, dialogue, code, docs, credits and store text.
+
+**Tests:** switch 200 times on foot, in cars, at night, in rain and during a chase: no crash, no lost hero, no fall through the ground, no stuck input. Save and load as each hero. Complete at least one `rishi`, one `kishu` and one `both` mission from start to finish. All 36 missions still pass their lifecycle test.
+
 ## 7. Look and feel
+
+**Theme: sunny crime-city by day, cyberpunk by night.** HACK CITY has a GTA VI-inspired theme. We take the mood of a modern open-world crime game and mix it with cyberpunk 2172, in Hazaribagh. This is one city with two faces, not two styles side by side.
+
+| | Day (about 6:00 to 17:00) | Sunset (about 17:00 to 19:00) | Night |
+|---|---|---|---|
+| Light | Strong warm sun, crisp shadows, clear blue sky, light haze | Long pink, orange and violet gradient sky, sun glare on glass | Deep blue-violet ambient, neon as the main light |
+| Colour | Bright, saturated walls in turquoise, coral, yellow and pink, lively bazaar cloth and fruit | Warm walls against purple shadows | Magenta, cyan and amber signs, dark walls |
+| Street | Busy: crowds, vendors, traffic, music from shops | Lights switching on one by one, Jheel lakeside crowd | Wet reflective roads after rain, steam, food stalls glowing |
+| 2172 layer | Visible but calm: solar panels, drones, cable trays, holograms switched low | Neon and holograms fade in | Full: holographic billboards, neon under-glow on vehicles, flying cars with light trails |
+
+- Drive the change from the existing day and night clock, smoothly, with no sudden switch.
+- **Jheel is the city's beach-side strip:** palms, promenade, food stalls, sunset reflections. Bara Bazar is the dense neon market. Canary Hill is the view over the whole skyline.
+- Colour variety and life in the street matter more than extra polygons.
+- HUD, map and phone: clean modern layout with magenta, orange and cyan accents that match the sunset. Text must stay readable in bright sun and at night.
+- **Inspiration only.** No GTA or Vice City names, logo, fonts, characters, map, music, radio names, mission copies, or loading-screen art style. Everything must read as Hazaribagh: Hindi signs, autos, chai, temples, neem trees.
+- Phase 1 screenshots must show the same Jhanda Chowk street three times: noon, sunset and rainy night.
 
 - Lumen, Virtual Shadow Maps, Sky Atmosphere, volumetric clouds, exponential height fog.
 - Warm dusty daylight; pink and orange dusk; wet neon night. Shadow sides must never be pure black.
@@ -175,12 +247,12 @@ Work in this order. Commit at the end of each phase. After each phase give me at
 |---|---|---|
 | 0. Check, baseline, plan | 23 Dec | Blender MCP answers, baseline tests recorded |
 | 1. **Vertical slice:** 150 m of street at Jhanda Chowk, the auto-rickshaw, the player, 2 NPC looks | 25 Dec | I can walk, enter the auto and drive the street with zero voxels in view |
-| 2. Zone A complete, all 5 vehicles | 28 Dec | Mission M01 can be played from start to finish |
-| 3. All characters, Zone B landmarks | 30 Dec | No cube bodies left in the game |
+| 2. Zone A complete, all 5 vehicles | 28 Dec | Mission M01 can be played from start to finish. **Both heroes exist and switching works** on foot and in the auto |
+| 3. All characters, Zone B landmarks | 30 Dec | No cube bodies left in the game. Partner AI, HUD, saves and hero marking of all 36 missions done |
 | 4. Zone C, sky traffic, props, effects | 1 Jan | A 10-minute drive shows zero voxels |
 | 5. Bugs, performance, packaged build | 2 Jan | Section 9 passes |
 
-**2 January is a hard stop because my exams follow.** If you are late, cut in this order: Zone C variety, sky traffic detail, Zone B. Never cut collision, the vertical slice or the tests. A small area that looks great beats a large ugly one.
+**2 January is a hard stop because my exams follow.** If you are late, cut in this order: Zone C variety, sky traffic detail, Zone B detail, the extra `both` missions (keep at least 3), and long-distance switching (keep switching when close). Never cut the second hero, basic switching, collision, the vertical slice or the tests. A small area that looks great beats a large ugly one.
 
 **Stop after Phase 1 and wait for my approval of the look.** All other phases continue without asking.
 

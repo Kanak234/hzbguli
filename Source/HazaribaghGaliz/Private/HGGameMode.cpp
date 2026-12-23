@@ -215,7 +215,7 @@ void AHGGameMode::BeginPlay()
 	}
 
 	static const EHGVehicleKind VehKinds[6] = {
-		EHGVehicleKind::Bus,
+		EHGVehicleKind::AutoRickshaw, // Replaced voxel Bus in Phase 1 until Phase 2 real 3D bus mesh is ready
 		EHGVehicleKind::AutoRickshaw,
 		EHGVehicleKind::SUV,
 		EHGVehicleKind::Bike,

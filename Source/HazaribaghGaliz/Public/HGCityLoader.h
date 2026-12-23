@@ -115,6 +115,54 @@ public:
 
 protected:
 	void LoadVoxelAssets();
+	// v2.0 Real3D vertical slice: loads bevelled Blender kit meshes, Poly Haven PBR MIs, Devanagari signs
+	void LoadReal3DAssets();
+	bool IsInPhase1Real3DZone(const FIntPoint& RegionCoord) const;
+	void SpawnJhandaChowkHeroDressing();
+	void PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FIntPoint& RegionCoord);
+
+	UPROPERTY(Transient)
+	bool bReal3DAssetsLoaded = false;
+
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_ShopOpen;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_ShopClosed;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_WallPlain;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_WallWindow;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_WallBalcony;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_Parapet;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_RoofSlab;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_WaterTank;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_ACUnit;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_SolarPanel;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_Signboard;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_NeonStrip;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_BladeSign;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_RoadSeg;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_FootpathTile;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_JhandaPillar;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_StreetLamp;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_ElectricPole;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_ChaiStall;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_ThelaCart;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_Bench;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_TreeNeem;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_TreePalm;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_BikeParked;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_Hoarding;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_WallAd;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_CableSag;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_Mumty;
+	UPROPERTY(Transient) TObjectPtr<UStaticMesh> R3D_DishAntenna;
+
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> R3D_WallPalettes; // softened dusty turquoise, coral, yellow, pink, cream, terracotta, brick
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> R3D_SignMIs;      // 6 Devanagari/English shop signs
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> R3D_NeonMIs;      // cyan, magenta, amber, lime
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> R3D_WallAdMIs;    // 2 weathered Hindi wall ads
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> R3D_HoardingMIs;  // 2 roadside 2172 hoardings
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> R3D_RoadMI;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> R3D_PaverMI;
+	bool bJhandaHeroSpawned = false;
+
 	void GenerateCityLayoutFromOsm();
 	void BuildStaticMacroAndCloudHISMs();
 	void SpawnAtmosphereAndLighting();

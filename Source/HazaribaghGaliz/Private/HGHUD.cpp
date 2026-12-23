@@ -244,8 +244,28 @@ void AHGHUD::DrawPhoneCall(float ScreenW, float ScreenH)
 	UHGStorySubsystem* Story = GetWorld()->GetSubsystem<UHGStorySubsystem>();
 	if (!Story || !Story->IsPhoneCallActive()) return;
 
-	// Jugaad-Phone: slim neon phone on the right edge, GTA-IV style
-	const float PW = 300.0f, PH = 150.0f;
+	// Word-wrap the current line first so the card height always fits all rows + footer cleanly.
+	const FString Line = Story->GetPhoneCurrentLine();
+	TArray<FString> Words;
+	Line.ParseIntoArray(Words, TEXT(" "));
+	TArray<FString> WrappedLines;
+	FString Row;
+	for (const FString& Wd : Words)
+	{
+		if (!Row.IsEmpty() && Row.Len() + 1 + Wd.Len() > 38)
+		{
+			WrappedLines.Add(Row);
+			Row.Reset();
+		}
+		Row += (Row.IsEmpty() ? TEXT("") : TEXT(" ")) + Wd;
+	}
+	if (!Row.IsEmpty()) WrappedLines.Add(Row);
+	if (WrappedLines.Num() == 0) WrappedLines.Add(TEXT(""));
+
+	// Jugaad-Phone: slim neon phone on the right edge, GTA-IV style (auto-sized height -> zero overlap!)
+	const float PW = 310.0f;
+	const float LineH = 21.0f;
+	const float PH = 64.0f + WrappedLines.Num() * LineH + 34.0f;
 	const float PX = ScreenW - PW - 24.0f;
 	const float PY = ScreenH * 0.5f - PH * 0.5f;
 	DrawRect(FLinearColor(0.02f, 0.02f, 0.06f, 0.94f), PX, PY, PW, PH);
@@ -254,25 +274,13 @@ void AHGHUD::DrawPhoneCall(float ScreenW, float ScreenH)
 	DrawText(TEXT("JUGAAD-PHONE  ·  INCOMING"), FLinearColor(0.1f, 0.95f, 1.0f), PX + 12, PY + 8, nullptr, 0.85f);
 	DrawText(Story->GetPhoneCaller(), FLinearColor(1.0f, 0.3f, 0.85f), PX + 12, PY + 28, nullptr, 1.25f);
 
-	// Word-wrap the current line to ~38 chars per row
-	const FString Line = Story->GetPhoneCurrentLine();
-	TArray<FString> Words;
-	Line.ParseIntoArray(Words, TEXT(" "));
-	FString Row;
 	float RowY = PY + 60.0f;
-	for (const FString& Wd : Words)
+	for (const FString& WLine : WrappedLines)
 	{
-		if (Row.Len() + Wd.Len() > 38)
-		{
-			DrawText(Row, FLinearColor(0.95f, 0.96f, 1.0f), PX + 12, RowY, nullptr, 0.92f);
-			RowY += 20.0f;
-			Row.Reset();
-			if (RowY > PY + PH - 26.0f) break;
-		}
-		Row += (Row.IsEmpty() ? TEXT("") : TEXT(" ")) + Wd;
+		DrawText(WLine, FLinearColor(0.95f, 0.96f, 1.0f), PX + 12, RowY, nullptr, 0.92f);
+		RowY += LineH;
 	}
-	if (!Row.IsEmpty() && RowY <= PY + PH - 26.0f) DrawText(Row, FLinearColor(0.95f, 0.96f, 1.0f), PX + 12, RowY, nullptr, 0.92f);
-	DrawText(TEXT("[T] dobara suno"), FLinearColor(0.6f, 0.65f, 0.75f), PX + 12, PY + PH - 20.0f, nullptr, 0.8f);
+	DrawText(TEXT("[T] dobara suno"), FLinearColor(0.65f, 0.72f, 0.82f), PX + 12, PY + PH - 24.0f, nullptr, 0.80f);
 }
 
 void AHGHUD::DrawMissionCard(float ScreenW, float ScreenH)

@@ -147,7 +147,7 @@ TSharedRef<SWidget> UHGMainMenuWidget::RebuildWidget()
 	BoxSlot->SetSize(FVector2D(520.0f, 780.0f));
 
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("HAZARIBAGH GALIZ 2172"), 40, FLinearColor(1.0f, 0.48f, 0.10f)));
-	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("HACK CITY AI · Team Wanted Level AI · Neon voxel open world, Neo-Hazaribagh 2172"), 14, FLinearColor(0.75f, 0.82f, 0.92f)));
+	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("HACK CITY AI · Team Wanted Level AI · Neo-Hazaribagh 2172"), 14, FLinearColor(0.75f, 0.82f, 0.92f)));
 	StatusSummaryText = HGUIStyle::MakeText(this, TEXT("Ready in Hazaribagh (OSM Road Graph + AI Director)"), 13, FLinearColor(0.45f, 0.90f, 0.65f));
 	Box->AddChildToVerticalBox(StatusSummaryText);
 

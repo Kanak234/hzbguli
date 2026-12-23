@@ -140,7 +140,7 @@ AHGVehicleBase::AHGVehicleBase()
 	if (USkeletalMeshComponent* SkelMesh = GetMesh())
 	{
 		static ConstructorHelpers::FObjectFinder<USkeletalMesh> DefaultVehSkel(
-			TEXT("/Game/Vehicles/SK_AutoRickshaw/SK_AutoRickshaw/SkeletalMeshes/SK_AutoRickshaw.SK_AutoRickshaw"));
+			TEXT("/Game/Vehicles/SK_AutoRickshaw_V2/SK_AutoRickshaw/SkeletalMeshes/SK_AutoRickshaw.SK_AutoRickshaw"));
 		if (DefaultVehSkel.Succeeded())
 		{
 			SkelMesh->SetSkeletalMesh(DefaultVehSkel.Object);
@@ -357,6 +357,20 @@ void AHGVehicleBase::UpdateDriverAndLightVisuals()
 	CachedDriverVisState = DriverState;
 	CachedNightLightState = LightState;
 
+	if (VehicleKind == EHGVehicleKind::AutoRickshaw)
+	{
+		// v2.0 Real3D: Hero Auto-Rickshaw has real pleated seats, handlebar, headlights, taillights,
+		// and neon trim baked into SK_AutoRickshaw_V2. Hide ALL legacy cube vehicle overlay blocks!
+		if (DriverSeatMesh) DriverSeatMesh->SetVisibility(false);
+		if (PassengerSeatMesh) PassengerSeatMesh->SetVisibility(false);
+		if (SteeringControlMesh) SteeringControlMesh->SetVisibility(false);
+		if (HeadlightBarMesh) HeadlightBarMesh->SetVisibility(false);
+		if (TaillightBarMesh) TaillightBarMesh->SetVisibility(false);
+		if (DriverRoot) DriverRoot->SetVisibility(false, true);
+		if (HeadlightSpot) HeadlightSpot->SetIntensity(LightState ? 14000.0f : 0.0f);
+		return;
+	}
+
 	if (DriverRoot)
 	{
 		DriverRoot->SetVisibility(DriverState > 0, true);
@@ -466,6 +480,22 @@ void AHGVehicleBase::Tick(float DeltaTime)
 
 	const FRotator CurRot = GetActorRotation();
 	const FVector Loc = GetActorLocation();
+
+	// Hard speed cap for AutoRickshaw near 62 km/h so circles/downhills never hit ~114 km/h
+	if (VehicleKind == EHGVehicleKind::AutoRickshaw && !bKinematicAIMode)
+	{
+		if (USkeletalMeshComponent* Skel = GetMesh(); Skel && Skel->IsSimulatingPhysics())
+		{
+			const FVector Vel = Skel->GetPhysicsLinearVelocity();
+			const float MaxCmPerSec = 62.0f / 0.036f; // ~1722 cm/s
+			const float HorizSq = Vel.X * Vel.X + Vel.Y * Vel.Y;
+			if (HorizSq > MaxCmPerSec * MaxCmPerSec)
+			{
+				const float Scale = MaxCmPerSec / FMath::Sqrt(HorizSq);
+				Skel->SetPhysicsLinearVelocity(FVector(Vel.X * Scale, Vel.Y * Scale, Vel.Z));
+			}
+		}
+	}
 
 	// Anti-roll / anti-pitch stabilizer.
 	// v1.1 FIX (cars spinning / jittering): the old code TELEPORTED the rotation back to +-12 deg every
@@ -748,17 +778,18 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 	switch (VehicleKind)
 	{
 	case EHGVehicleKind::AutoRickshaw:
-		AssetPath = TEXT("/Game/Vehicles/SK_AutoRickshaw/SK_AutoRickshaw/SkeletalMeshes/SK_AutoRickshaw.SK_AutoRickshaw");
+		AssetPath = TEXT("/Game/Vehicles/SK_AutoRickshaw_V2/SK_AutoRickshaw/SkeletalMeshes/SK_AutoRickshaw.SK_AutoRickshaw");
 		ChassisMass = 950.0f;
-		MaxTorque = 520.0f;
-		MaxRPM = 5800.0f;
-		FinalRatio = 3.20f;
-		DragCoeff = 0.38f;
+		MaxTorque = 360.0f;
+		MaxRPM = 4800.0f;
+		FinalRatio = 4.20f;
+		DragCoeff = 0.65f;
 		MaxSteerDeg = 40.0f; // Tight galiyaan turning radius
 		FrontWheelRad = 28.0f;
 		RearWheelRad = 28.0f;
-		CoMOverride = FVector(0.0f, 0.0f, 18.0f);
-		InertiaScale = FVector(1.8f, 1.8f, 1.0f);
+		// Forward-biased low CoM keeps front wheels firmly planted even under launch torque!
+		CoMOverride = FVector(18.0f, 0.0f, 15.0f);
+		InertiaScale = FVector(2.2f, 2.4f, 1.1f);
 		FallbackScale = FVector(2.3f, 1.35f, 1.5f);
 		FrontWheelCls = UHGWheel_AutoF::StaticClass();
 		RearWheelCls = UHGWheel_AutoR::StaticClass();
@@ -906,6 +937,7 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 	if (USkeletalMesh* LoadedSkel = LoadObject<USkeletalMesh>(nullptr, *AssetPath))
 	{
 		GetMesh()->SetSkeletalMesh(LoadedSkel);
+		// Uses permanently saved SK_AutoRickshaw_PhysicsAsset (built via -run=HGAssetFix, Root box MinZ=42cm).
 		GetMesh()->SetSimulatePhysics(true);
 		GetMesh()->SetCenterOfMass(FVector::ZeroVector); // Prevent double-stacking with Chaos CenterOfMassOverride
 		// Match UE 5.8 TP_VehicleAdvPawn: 0.0 angular damping on ground (3.0 airborne in Tick).
@@ -1197,6 +1229,11 @@ void AHGVehicleBase::UpdatePlayerDriveControls(float DeltaTime)
 				MoveComp->SetTargetGear(1, true);
 			}
 			ThrottleOut = DesiredDriveAxis;
+			if (VehicleKind == EHGVehicleKind::AutoRickshaw)
+			{
+				// Cap auto-rickshaw comfortably near ~60 km/h (fade throttle from 53 -> 60 km/h)
+				ThrottleOut *= FMath::Clamp((60.0f - SignedSpeedKmh) / 7.0f, 0.0f, 1.0f);
+			}
 			BrakeOut = 0.0f;
 		}
 	}

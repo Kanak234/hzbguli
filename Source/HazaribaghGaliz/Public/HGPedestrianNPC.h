@@ -166,6 +166,11 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hazaribagh|NPC")
 	bool bIsFemale = false;
 
+	UPROPERTY(Transient) TObjectPtr<class UAnimSequence> AnimIdle;
+	UPROPERTY(Transient) TObjectPtr<class UAnimSequence> AnimWalk;
+	UPROPERTY(Transient) TObjectPtr<class UAnimSequence> AnimJog;
+	UPROPERTY(Transient) TObjectPtr<class UAnimSequence> AnimDeath;
+	UPROPERTY(Transient) TObjectPtr<class UAnimSequence> CurrentPlayedAnim;
 	float WalkAnimPhase = 0.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Hazaribagh|NPC")

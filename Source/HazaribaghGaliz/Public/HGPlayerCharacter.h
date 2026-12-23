@@ -77,9 +77,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Player")
 	AHGVehicleBase* GetCurrentVehicle() const { return CurrentVehicle.Get(); }
 
-	// Returns true when all visual limbs are crisp blocky cubes (never capsule/cylinder/sphere)
+	// v2.0 Real3D: Returns true when the character uses a real skeletal mesh with ZERO visible cube limbs
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Player")
-	bool IsUsingBlockyHumanoidRig() const;
+	bool IsUsingRealSkeletalRig() const;
 
 protected:
 	void BuildCharacterMeshRig();
@@ -163,6 +163,14 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VFX")
 	TObjectPtr<UStaticMeshComponent> EmpBeamMesh;
 
+	// Real-time retargeted animation sequences driven smoothly by speed / airborne state!
+	UPROPERTY(Transient) TObjectPtr<class UAnimSequence> AnimIdle;
+	UPROPERTY(Transient) TObjectPtr<class UAnimSequence> AnimWalk;
+	UPROPERTY(Transient) TObjectPtr<class UAnimSequence> AnimJog;
+	UPROPERTY(Transient) TObjectPtr<class UAnimSequence> AnimJump;
+	UPROPERTY(Transient) TObjectPtr<class UAnimSequence> AnimFall;
+	UPROPERTY(Transient) TObjectPtr<class UAnimSequence> AnimDeath;
+	UPROPERTY(Transient) TObjectPtr<class UAnimSequence> CurrentPlayedAnim;
 	float WalkAnimPhase = 0.0f;
 
 	float Health = 100.0f;

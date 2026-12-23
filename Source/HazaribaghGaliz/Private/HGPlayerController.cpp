@@ -16,6 +16,8 @@
 #include "HGUISystem.h"
 #include "HGVehicleBase.h"
 #include "ChaosVehicleMovementComponent.h"
+#include "ChaosWheeledVehicleMovementComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "HGWantedDirectorSubsystem.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -73,7 +75,19 @@ void AHGPlayerController::BeginPlay()
 		FTimerHandle StartTimer;
 		GetWorldTimerManager().SetTimer(StartTimer, this, &AHGPlayerController::StartStep1DriveTest, 3.0f, false);
 	}
-	else if (FParse::Param(FCommandLine::Get(), TEXT("VoxelVisualTest")))
+	else if (FParse::Param(FCommandLine::Get(), TEXT("JhandaDriveTest")))
+	{
+		StartFreeRoamSimulator();
+		FTimerHandle StartTimer;
+		GetWorldTimerManager().SetTimer(StartTimer, this, &AHGPlayerController::StartJhandaDriveTest, 4.0f, false);
+	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("RecordP1Video")))
+	{
+		StartFreeRoamSimulator();
+		FTimerHandle StartTimer;
+		GetWorldTimerManager().SetTimer(StartTimer, this, &AHGPlayerController::StartP1VideoCapture, 4.5f, false);
+	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("VoxelVisualTest")) || FParse::Param(FCommandLine::Get(), TEXT("Phase1Real3DTest")))
 	{
 		bRunVoxelVisualTest = true;
 		VoxelTestStepIndex = 0;
@@ -117,7 +131,93 @@ void AHGPlayerController::AdvanceVoxelVisualTestStep()
 	float TestHour = 9.75f;
 	float SettleDelay = 2.0f;
 
-	if (VoxelTestStepIndex == 0)
+	EHGWeatherType TestWeather = EHGWeatherType::Clear;
+	const bool bPhase1Test = FParse::Param(FCommandLine::Get(), TEXT("Phase1Real3DTest"));
+	if (bPhase1Test)
+	{
+		// Exact same CLEAR, UNOBSTRUCTED NORMAL THIRD-PERSON view from BEHIND the player!
+		// Player stands at (-34580, 14160, 100) facing +12 deg toward the clock tower, tricolour flag,
+		// auto-rickshaw (right foreground), spoked thela cart, iron bench, chai stall, neem & palm trees!
+		const FVector SameStreetLoc(-34580.0f, 14160.0f, 100.0f);
+		const FRotator SameStreetRot(-8.0f, 12.0f, 0.0f);
+		const FVector Chowk(-33561.0f, 14398.0f, 0.0f);
+		const FVector AutoShowcaseLoc = Chowk + FVector(-520.0f, -60.0f, 4.0f);
+
+		// Guarantee a real AutoRickshaw exists on purpose for Phase 1 showcase (never rely on random traffic!)
+		if (!P1ShowcaseAuto.IsValid())
+		{
+			TArray<AActor*> Vehs; UGameplayStatics::GetAllActorsOfClass(World, AHGVehicleBase::StaticClass(), Vehs);
+			for (AActor* A : Vehs)
+			{
+				if (AHGVehicleBase* V = Cast<AHGVehicleBase>(A); V && V->GetVehicleKind() == EHGVehicleKind::AutoRickshaw)
+				{
+					P1ShowcaseAuto = V;
+					break;
+				}
+			}
+			if (!P1ShowcaseAuto.IsValid() && World)
+			{
+				P1ShowcaseAuto = AHGVehicleBase::SpawnConfiguredVehicle(
+					World, FTransform(FRotator(0.0f, -135.0f, 0.0f), AutoShowcaseLoc), EHGVehicleKind::AutoRickshaw);
+				UE_LOG(LogHG, Display, TEXT("[P1 CHECK] Explicitly spawned showcase AutoRickshaw: %s"),
+					P1ShowcaseAuto.IsValid() ? TEXT("OK") : TEXT("FAILED"));
+			}
+		}
+		if (P1ShowcaseAuto.IsValid())
+		{
+			P1ShowcaseAuto->bIsTrafficAI = false;
+			P1ShowcaseAuto->ResetPhysicsUprightZeroVelocity(AutoShowcaseLoc, -135.0f);
+		}
+		if (AHGPlayerCharacter* PCChar = Cast<AHGPlayerCharacter>(P))
+		{
+			PCChar->SetFirstPersonView(false);
+		}
+
+		if (VoxelTestStepIndex == 0)
+		{
+			PendingScreenshotFilename = TEXT("p1_jhanda_noon.png");
+			TargetLoc = SameStreetLoc; CamRot = SameStreetRot; TestHour = 12.5f; TestWeather = EHGWeatherType::Clear; SettleDelay = 4.5f;
+		}
+		else if (VoxelTestStepIndex == 1)
+		{
+			PendingScreenshotFilename = TEXT("p1_jhanda_sunset.png");
+			TargetLoc = SameStreetLoc; CamRot = SameStreetRot; TestHour = 17.75f; TestWeather = EHGWeatherType::Clear; SettleDelay = 2.8f;
+		}
+		else if (VoxelTestStepIndex == 2)
+		{
+			PendingScreenshotFilename = TEXT("p1_jhanda_rainy_night.png");
+			TargetLoc = SameStreetLoc; CamRot = SameStreetRot; TestHour = 22.5f; TestWeather = EHGWeatherType::Rain; SettleDelay = 3.2f;
+		}
+		else if (VoxelTestStepIndex == 3)
+		{
+			PendingScreenshotFilename = TEXT("p1_auto_closeup.png");
+			TestHour = 13.0f; TestWeather = EHGWeatherType::Clear; SettleDelay = 2.4f;
+			if (P1ShowcaseAuto.IsValid())
+			{
+				const FVector VPos = P1ShowcaseAuto->GetActorLocation();
+				TargetLoc = VPos + P1ShowcaseAuto->GetActorForwardVector() * 460.0f - P1ShowcaseAuto->GetActorRightVector() * 280.0f + FVector(0, 0, 128);
+				CamRot = (VPos + FVector(0, 0, 78) - TargetLoc).Rotation();
+			}
+			else
+			{
+				TargetLoc = SameStreetLoc; CamRot = SameStreetRot;
+			}
+		}
+		else if (VoxelTestStepIndex == 4)
+		{
+			PendingScreenshotFilename = TEXT("p1_characters_closeup.png");
+			// Direct behind-player view showing Rishi clearly in cobalt jacket + jeans + clock tower & chai stall!
+			TargetLoc = FVector(-34320.0f, 14190.0f, 100.0f);
+			CamRot = FRotator(-6.0f, 10.0f, 0.0f);
+			TestHour = 12.75f; TestWeather = EHGWeatherType::Clear; SettleDelay = 2.5f;
+		}
+		else
+		{
+			PendingScreenshotFilename = TEXT("p1_aerial_jhanda.png");
+			TargetLoc = FVector(-38500.0f, 19500.0f, 5200.0f); CamRot = FRotator(-42.0f, -45.0f, 0.0f); TestHour = 13.0f; TestWeather = EHGWeatherType::Clear; SettleDelay = 2.5f;
+		}
+	}
+	else if (VoxelTestStepIndex == 0)
 	{
 		PendingScreenshotFilename = TEXT("voxel_jhanda_chowk.png");
 		if (P) TargetLoc = P->GetActorLocation();
@@ -186,14 +286,15 @@ void AHGPlayerController::AdvanceVoxelVisualTestStep()
 	if (Env)
 	{
 		Env->SetTimePaused(true);
-		Env->SetWeather(EHGWeatherType::Clear);
+		Env->SetWeather(TestWeather);
 		Env->SetTimeOfDay(TestHour);
 	}
 
 	if (P)
 	{
-		if (VoxelTestStepIndex == 4 || VoxelTestStepIndex == 5)
+		if (VoxelTestStepIndex == 3 || VoxelTestStepIndex == 5)
 		{
+			// Hide player strictly for auto closeup & aerial shots so we see the auto cleanly!
 			P->SetActorHiddenInGame(true);
 			if (AHGPlayerCharacter* PCChar = Cast<AHGPlayerCharacter>(P))
 			{
@@ -207,6 +308,14 @@ void AHGPlayerController::AdvanceVoxelVisualTestStep()
 		else
 		{
 			P->SetActorHiddenInGame(false);
+			if (AHGPlayerCharacter* PCChar = Cast<AHGPlayerCharacter>(P))
+			{
+				if (UPrimitiveComponent* RootPrim = Cast<UPrimitiveComponent>(PCChar->GetRootComponent()))
+				{
+					RootPrim->SetEnableGravity(true);
+				}
+				PCChar->SetActorEnableCollision(true);
+			}
 		}
 		P->SetActorLocationAndRotation(TargetLoc, FRotator(0.0f, CamRot.Yaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
 	}
@@ -288,8 +397,8 @@ void AHGPlayerController::CaptureNextVoxelShot()
 					else MaleNpcs++;
 				}
 			}
-			const bool bBlockyPlayer = CachedPlayerChar.IsValid() && CachedPlayerChar->IsUsingBlockyHumanoidRig();
-			VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"player_blocky_humanoid\": %s,"), bBlockyPlayer ? TEXT("true") : TEXT("false")));
+			const bool bRealRigPlayer = CachedPlayerChar.IsValid() && CachedPlayerChar->IsUsingRealSkeletalRig();
+			VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"player_real_skeletal_rig\": %s,"), bRealRigPlayer ? TEXT("true") : TEXT("false")));
 			VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"total_vehicles\": %d,"), LastTotalVeh));
 			VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"moving_ai_vehicles\": %d,"), BestMovingAi));
 			VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"non_upright_vehicles\": %d,"), WorstNonUpright));
@@ -303,6 +412,52 @@ void AHGPlayerController::CaptureNextVoxelShot()
 	{
 		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"total_city_buildings\": %d,"), Loader->GetTotalBuildingCount()));
 		VoxelTestTelemetryLines.Add(FString::Printf(TEXT("  \"detailed_buildings_loaded\": %d"), Loader->GetActiveLoadedBuildingCount()));
+	}
+
+	if (FParse::Param(FCommandLine::Get(), TEXT("Phase1Real3DTest")) && World)
+	{
+		FString PDiag, ADiag;
+		const bool bWantPlayer = (VoxelTestStepIndex == 0 || VoxelTestStepIndex == 1 || VoxelTestStepIndex == 2 || VoxelTestStepIndex == 4);
+		const bool bWantAuto   = (VoxelTestStepIndex == 3);
+		const bool bPlayerOk = VerifyFrameHasActor(GetPawn(), TEXT("Player"), PDiag);
+		const bool bAutoOk   = VerifyFrameHasActor(P1ShowcaseAuto.Get(), TEXT("AutoRickshaw"), ADiag);
+		UE_LOG(LogHG, Display, TEXT("[P1 FRAME %s] Player=%d (%s) | Auto=%d (%s)"),
+			*PendingScreenshotFilename, bPlayerOk ? 1 : 0, *PDiag, bAutoOk ? 1 : 0, *ADiag);
+		if (APawn* P = GetPawn())
+		{
+			FVector CamLoc = FVector::ZeroVector; FRotator CamRot = FRotator::ZeroRotator;
+			GetPlayerViewPoint(CamLoc, CamRot);
+			UE_LOG(LogHG, Display, TEXT("[P1 CAM %s] ViewLoc=%s ViewRot=%s PawnLoc=%s Hidden=%d"),
+				*PendingScreenshotFilename, *CamLoc.ToCompactString(), *CamRot.ToCompactString(), *P->GetActorLocation().ToCompactString(), P->IsHidden() ? 1 : 0);
+			if (AHGPlayerCharacter* PCChar = Cast<AHGPlayerCharacter>(P))
+			{
+				if (USkeletalMeshComponent* Sk = PCChar->GetMesh())
+				{
+					UE_LOG(LogHG, Display, TEXT("[RANA VIS] Vis=%d HiddenInGame=%d OwnerNoSee=%d RenderMain=%d Reg=%d Scale=%s Asset=%s Pelvis=%s Head=%s FootL=%s BoundsOrigin=%s BoundsExt=%s RealRig=%d"),
+						Sk->IsVisible() ? 1 : 0, Sk->bHiddenInGame ? 1 : 0, Sk->bOwnerNoSee ? 1 : 0,
+						Sk->bRenderInMainPass ? 1 : 0, Sk->IsRegistered() ? 1 : 0,
+						*Sk->GetComponentScale().ToCompactString(),
+						Sk->GetSkeletalMeshAsset() ? *Sk->GetSkeletalMeshAsset()->GetName() : TEXT("NULL"),
+						*Sk->GetBoneLocation(TEXT("pelvis")).ToCompactString(),
+						*Sk->GetBoneLocation(TEXT("head")).ToCompactString(),
+						*Sk->GetBoneLocation(TEXT("foot_l")).ToCompactString(),
+						*Sk->Bounds.Origin.ToCompactString(), *Sk->Bounds.BoxExtent.ToCompactString(),
+						PCChar->IsUsingRealSkeletalRig() ? 1 : 0);
+					const float HeightCm = Sk->GetBoneLocation(TEXT("head")).Z - Sk->GetBoneLocation(TEXT("foot_l")).Z;
+					if (bWantPlayer && HeightCm < 100.0f)
+					{
+						UE_LOG(LogHG, Error, TEXT("[P1 HEIGHT FAIL] %s player head-foot height=%.1f cm (<100 cm)!"), *PendingScreenshotFilename, HeightCm);
+						bPhase1FrameCheckFailed = true;
+					}
+				}
+			}
+		}
+		if ((bWantPlayer && !bPlayerOk) || (bWantAuto && !bAutoOk))
+		{
+			UE_LOG(LogHG, Error, TEXT("[P1 FRAME FAIL] %s missing required actor! WantPlayer=%d(Got=%d) WantAuto=%d(Got=%d)"),
+				*PendingScreenshotFilename, bWantPlayer ? 1 : 0, bPlayerOk ? 1 : 0, bWantAuto ? 1 : 0, bAutoOk ? 1 : 0);
+			bPhase1FrameCheckFailed = true;
+		}
 	}
 
 	TriggerVisualTestScreenshot();
@@ -329,7 +484,8 @@ void AHGPlayerController::OnVisualScreenshotCaptured(int32 Width, int32 Height, 
 	IFileManager::Get().MakeDirectory(*FPaths::GetPath(OutPath), true);
 	FFileHelper::SaveArrayToFile(PngBytes, *OutPath);
 
-	if (bRunVoxelVisualTest && VoxelTestStepIndex < 7)
+	const int32 MaxStep = FParse::Param(FCommandLine::Get(), TEXT("Phase1Real3DTest")) ? 5 : 7;
+	if (bRunVoxelVisualTest && VoxelTestStepIndex < MaxStep)
 	{
 		VoxelTestStepIndex++;
 		FTimerHandle NextTimer;
@@ -349,6 +505,12 @@ void AHGPlayerController::OnVisualScreenshotCaptured(int32 Width, int32 Height, 
 
 void AHGPlayerController::FinishVisualTest()
 {
+	if (bPhase1FrameCheckFailed)
+	{
+		UE_LOG(LogHG, Error, TEXT("[P1 FRAME CHECK] FAILED — exiting with status 1."));
+		FPlatformMisc::RequestExitWithStatus(false, 1);
+		return;
+	}
 	FPlatformMisc::RequestExit(false);
 }
 
@@ -1310,6 +1472,14 @@ void AHGPlayerController::PlayerTick(float DeltaTime)
 	{
 		TickStep1DriveTest(DeltaTime);
 	}
+	if (bRunJhandaDriveTest)
+	{
+		TickJhandaDriveTest(DeltaTime);
+	}
+	if (bRunP1Video)
+	{
+		TickP1VideoCapture(DeltaTime);
+	}
 }
 
 void AHGPlayerController::StartStep1DriveTest()
@@ -1629,4 +1799,373 @@ void AHGPlayerController::FinishStep1DriveTest()
 	if (Step1ActiveVeh) { Step1ActiveVeh->Destroy(); Step1ActiveVeh = nullptr; }
 	if (Step1PadActor) { Step1PadActor->Destroy(); Step1PadActor = nullptr; }
 	FPlatformMisc::RequestExit(false);
+}
+
+bool AHGPlayerController::VerifyFrameHasActor(AActor* Actor, const TCHAR* Label, FString& OutDiag) const
+{
+	if (!Actor) { OutDiag = TEXT("NULL"); return false; }
+	if (Actor->IsHidden()) { OutDiag = TEXT("HIDDEN"); return false; }
+	FVector Origin, Extents;
+	Actor->GetActorBounds(true, Origin, Extents);
+	FVector2D ScreenPos;
+	const bool bProj = ProjectWorldLocationToScreen(Origin, ScreenPos, true);
+	int32 VPX = 1280, VPY = 720;
+	GetViewportSize(VPX, VPY);
+	const bool bInScreen = bProj && ScreenPos.X >= 0 && ScreenPos.X <= VPX && ScreenPos.Y >= 0 && ScreenPos.Y <= VPY;
+	FVector CamLoc; FRotator CamRot;
+	GetPlayerViewPoint(CamLoc, CamRot);
+	const float DistM = FVector::Dist(CamLoc, Origin) * 0.01f;
+	const float DotFwd = FVector::DotProduct(CamRot.Vector(), (Origin - CamLoc).GetSafeNormal());
+	OutDiag = FString::Printf(TEXT("%s dist=%.1fm dot=%.2f scr=(%.0f,%.0f/%dx%d) proj=%d"),
+		Label, DistM, DotFwd, ScreenPos.X, ScreenPos.Y, VPX, VPY, bProj ? 1 : 0);
+	return bInScreen && DotFwd > 0.25f && DistM < 80.0f;
+}
+
+void AHGPlayerController::StartJhandaDriveTest()
+{
+	UWorld* World = GetWorld();
+	if (!World) return;
+
+	// Pick the longest clear real road edge near Jhanda Chowk (within 350 m) so the 150 m test runs on a real street!
+	const FVector Chowk(-33561.0f, 14398.0f, 0.0f);
+	FVector RoadStart = Chowk + FVector(-1400.0f, -1200.0f, 6.0f);
+	FVector RoadDir(1.0f, 0.0f, 0.0f);
+	float BestLen = 0.0f;
+	if (const UHGCityDataSubsystem* City = World->GetSubsystem<UHGCityDataSubsystem>())
+	{
+		const auto& Nodes = City->GetRoadNodes();
+		const auto& Edges = City->GetRoadEdges();
+		for (const auto& E : Edges)
+		{
+			if (!Nodes.IsValidIndex(E.FromNodeIdx) || !Nodes.IsValidIndex(E.ToNodeIdx)) continue;
+			const FVector A = Nodes[E.FromNodeIdx].Location;
+			const FVector B = Nodes[E.ToNodeIdx].Location;
+			if (FVector::Dist2D(A, Chowk) > 35000.0f) continue;
+			const float Len = FVector::Dist2D(A, B);
+			if (Len > BestLen)
+			{
+				BestLen = Len;
+				RoadStart = FVector(A.X, A.Y, A.Z + 6.0f);
+				RoadDir = (B - A).GetSafeNormal2D();
+			}
+		}
+	}
+	JhandaFwdDir = RoadDir;
+	JhandaStartYaw = RoadDir.Rotation().Yaw;
+	JhandaStartLoc = RoadStart;
+
+	if (AHGCityLoader* Loader = Cast<AHGCityLoader>(UGameplayStatics::GetActorOfClass(World, AHGCityLoader::StaticClass())))
+	{
+		Loader->ForceStreamAroundLocation(RoadStart);
+	}
+	if (UHGEnvironmentSubsystem* Env = World->GetSubsystem<UHGEnvironmentSubsystem>())
+	{
+		Env->SetTimePaused(true);
+		Env->SetWeather(EHGWeatherType::Clear);
+		Env->SetTimeOfDay(12.5f);
+	}
+
+	// Spawn player auto on the real road + one live traffic auto alongside (parallel lane)
+	const FVector RightDir(-RoadDir.Y, RoadDir.X, 0.0f);
+	JhandaAuto = AHGVehicleBase::SpawnConfiguredVehicle(World, FTransform(FRotator(0.0f, JhandaStartYaw, 0.0f), RoadStart), EHGVehicleKind::AutoRickshaw);
+	JhandaTrafficAuto = AHGVehicleBase::SpawnConfiguredVehicle(World, FTransform(FRotator(0.0f, JhandaStartYaw, 0.0f), RoadStart + RightDir * 320.0f + RoadDir * 600.0f), EHGVehicleKind::AutoRickshaw);
+	if (!JhandaAuto)
+	{
+		UE_LOG(LogHG, Error, TEXT("[JHANDA DRIVE] FAILED to spawn player AutoRickshaw!"));
+		FPlatformMisc::RequestExitWithStatus(false, 1);
+		return;
+	}
+	JhandaAuto->bIsTrafficAI = false;
+	JhandaAuto->ResetPhysicsUprightZeroVelocity(RoadStart, JhandaStartYaw);
+	if (JhandaTrafficAuto)
+	{
+		JhandaTrafficAuto->bIsTrafficAI = false;
+		JhandaTrafficAuto->SetDriveInputs(0.35f, 0.0f, 0.0f, false);
+	}
+
+	if (CachedPlayerChar.IsValid())
+	{
+		JhandaAuto->TryEnterVehicle(CachedPlayerChar.Get());
+		JhandaAuto->SetFirstPersonView(false);
+		JhandaAuto->SnapChaseCameraBehind(this);
+	}
+
+	bRunJhandaDriveTest = true;
+	JhandaPhase = 0;
+	JhandaTimer = 0.0f;
+	JhandaMaxSpeedKmh = JhandaMaxPitchDeg = JhandaMaxRollDeg = 0.0f;
+	JhandaMinUpZ = 1.0f;
+	JhandaDistM = JhandaLeftYaw = JhandaRightYaw = JhandaBrakeSpeed = JhandaRevDispM = JhandaRevSpeed = 0.0f;
+	JhandaWheelContacts = JhandaTrafficWheelContacts = 0;
+	JhandaTrafficMaxPitch = JhandaTrafficMaxRoll = 0.0f;
+	JhandaLogLines.Reset();
+	IFileManager::Get().MakeDirectory(TEXT("F:/Projects/HazaribaghGaliz/Docs/screenshots"), true);
+	UE_LOG(LogHG, Display, TEXT("[JHANDA DRIVE] Start on real road edge len=%.1fm pos=%s yaw=%.1f"), BestLen * 0.01f, *RoadStart.ToCompactString(), JhandaStartYaw);
+	OnVehicleHandbrakeReleased();
+}
+
+void AHGPlayerController::TickJhandaDriveTest(float DeltaTime)
+{
+	if (!JhandaAuto || Step1ShotPending) return;
+	const float Dt = FMath::Min(DeltaTime, 0.05f);
+	JhandaTimer += Dt;
+
+	const FRotator R = JhandaAuto->GetActorRotation();
+	const float Spd = JhandaAuto->GetSpeedKmh();
+	JhandaMaxSpeedKmh = FMath::Max(JhandaMaxSpeedKmh, Spd);
+	JhandaMaxPitchDeg = FMath::Max(JhandaMaxPitchDeg, FMath::Abs(R.Pitch));
+	JhandaMaxRollDeg  = FMath::Max(JhandaMaxRollDeg,  FMath::Abs(R.Roll));
+	JhandaMinUpZ      = FMath::Min(JhandaMinUpZ,      JhandaAuto->GetActorUpVector().Z);
+	if (UChaosWheeledVehicleMovementComponent* MC = Cast<UChaosWheeledVehicleMovementComponent>(JhandaAuto->GetVehicleMovementComponent()))
+	{
+		for (int32 i = 0; i < MC->GetNumWheels(); ++i)
+		{
+			if (MC->GetWheelState(i).bInContact) JhandaWheelContacts++;
+		}
+	}
+	if (JhandaTrafficAuto)
+	{
+		const FRotator TR = JhandaTrafficAuto->GetActorRotation();
+		JhandaTrafficMaxPitch = FMath::Max(JhandaTrafficMaxPitch, FMath::Abs(TR.Pitch));
+		JhandaTrafficMaxRoll  = FMath::Max(JhandaTrafficMaxRoll,  FMath::Abs(TR.Roll));
+		if (UChaosWheeledVehicleMovementComponent* TMC = Cast<UChaosWheeledVehicleMovementComponent>(JhandaTrafficAuto->GetVehicleMovementComponent()))
+		{
+			for (int32 i = 0; i < TMC->GetNumWheels(); ++i)
+			{
+				if (TMC->GetWheelState(i).bInContact) JhandaTrafficWheelContacts++;
+			}
+		}
+		JhandaTrafficAuto->SetDriveInputs(0.28f, 0.0f, 0.0f, false);
+	}
+	SetControlRotation(FRotator(-12.0f, R.Yaw, 0.0f));
+
+	auto Shot = [this](const TCHAR* Name)
+	{
+		if (GEngine && GEngine->GameViewport)
+		{
+			Step1ShotPending = true;
+			Step1PendingShotPath = FString::Printf(TEXT("F:/Projects/HazaribaghGaliz/Docs/screenshots/%s"), Name);
+			GEngine->GameViewport->OnScreenshotCaptured().RemoveAll(this);
+			GEngine->GameViewport->OnScreenshotCaptured().AddUObject(this, &AHGPlayerController::OnStep1ScreenshotCaptured);
+			FScreenshotRequest::RequestScreenshot(TEXT("jhanda_drive_shot"), true, false);
+		}
+	};
+
+	switch (JhandaPhase)
+	{
+	case 0: // Settle + capture BEFORE shot
+		OnVehicleHandbrakePressed();
+		if (JhandaTimer >= 0.8f)
+		{
+			Shot(TEXT("jhanda_drive_before.png"));
+			OnVehicleHandbrakeReleased();
+			JhandaStartLoc = JhandaAuto->GetActorLocation();
+			JhandaPhase = 1; JhandaTimer = 0.0f;
+		}
+		break;
+	case 1: // Drive straight toward 150 m (max 14s)
+		OnVehicleThrottle(FInputActionValue(1.0f));
+		OnVehicleSteer(FInputActionValue(0.0f));
+		JhandaDistM = FVector::Dist2D(JhandaStartLoc, JhandaAuto->GetActorLocation()) * 0.01f;
+		if (JhandaDistM >= 150.0f || JhandaTimer >= 14.0f)
+		{
+			JhandaPhase = 2; JhandaTimer = 0.0f; JhandaStartYaw = R.Yaw;
+			Shot(TEXT("jhanda_drive_mid.png"));
+		}
+		break;
+	case 2: // Turn left
+		OnVehicleThrottle(FInputActionValue(0.6f));
+		OnVehicleSteer(FInputActionValue(-0.9f));
+		if (JhandaTimer >= 2.0f)
+		{
+			JhandaLeftYaw = FMath::FindDeltaAngleDegrees(JhandaStartYaw, R.Yaw);
+			JhandaPhase = 3; JhandaTimer = 0.0f; JhandaStartYaw = R.Yaw;
+		}
+		break;
+	case 3: // Turn right
+		OnVehicleThrottle(FInputActionValue(0.6f));
+		OnVehicleSteer(FInputActionValue(0.9f));
+		if (JhandaTimer >= 2.0f)
+		{
+			JhandaRightYaw = FMath::FindDeltaAngleDegrees(JhandaStartYaw, R.Yaw);
+			JhandaPhase = 4; JhandaTimer = 0.0f;
+		}
+		break;
+	case 4: // Brake to stop
+		OnVehicleThrottle(FInputActionValue(-1.0f));
+		OnVehicleSteer(FInputActionValue(0.0f));
+		if (JhandaAuto->GetSignedForwardSpeedKmh() <= 2.5f || JhandaTimer >= 4.5f)
+		{
+			JhandaBrakeSpeed = JhandaAuto->GetSignedForwardSpeedKmh();
+			JhandaStartLoc = JhandaAuto->GetActorLocation();
+			JhandaFwdDir = JhandaAuto->GetActorForwardVector();
+			JhandaPhase = 5; JhandaTimer = 0.0f;
+		}
+		break;
+	case 5: // Reverse
+		OnVehicleThrottle(FInputActionValue(-1.0f));
+		OnVehicleSteer(FInputActionValue(0.0f));
+		if (JhandaTimer >= 2.5f)
+		{
+			JhandaRevDispM = FVector::DotProduct(JhandaAuto->GetActorLocation() - JhandaStartLoc, JhandaFwdDir) * 0.01f;
+			JhandaRevSpeed = JhandaAuto->GetSignedForwardSpeedKmh();
+			OnVehicleThrottle(FInputActionValue(0.0f));
+			OnVehicleHandbrakePressed();
+			JhandaPhase = 6; JhandaTimer = 0.0f;
+		}
+		break;
+	case 6: // Exit auto & capture AFTER shot
+		JhandaAuto->ExitVehicle();
+		Shot(TEXT("jhanda_drive_after.png"));
+		JhandaPhase = 7; JhandaTimer = 0.0f;
+		break;
+	case 7:
+		if (JhandaTimer >= 0.8f)
+		{
+			FinishJhandaDriveTest();
+		}
+		break;
+	}
+}
+
+void AHGPlayerController::FinishJhandaDriveTest()
+{
+	bRunJhandaDriveTest = false;
+	const bool bPass = (JhandaDistM >= 50.0f) && (JhandaMaxSpeedKmh <= 65.0f) && (JhandaMinUpZ >= 0.85f) && (JhandaWheelContacts > 20) && (JhandaRevDispM < -1.0f);
+	const FString Report = FString::Printf(
+		TEXT("{\n  \"pass\": %s,\n  \"dist_m\": %.2f,\n  \"max_speed_kmh\": %.1f,\n  \"max_pitch_deg\": %.2f,\n  \"max_roll_deg\": %.2f,\n  \"min_up_z\": %.3f,\n  \"left_yaw_deg\": %.1f,\n  \"right_yaw_deg\": %.1f,\n  \"brake_kmh\": %.1f,\n  \"rev_disp_m\": %.2f,\n  \"rev_kmh\": %.1f,\n  \"wheel_contact_samples\": %d,\n  \"traffic_auto_spawned\": %s,\n  \"traffic_max_pitch_deg\": %.2f,\n  \"traffic_max_roll_deg\": %.2f,\n  \"traffic_wheel_contact_samples\": %d\n}\n"),
+		bPass ? TEXT("true") : TEXT("false"),
+		JhandaDistM, JhandaMaxSpeedKmh, JhandaMaxPitchDeg, JhandaMaxRollDeg, JhandaMinUpZ,
+		JhandaLeftYaw, JhandaRightYaw, JhandaBrakeSpeed, JhandaRevDispM, JhandaRevSpeed, JhandaWheelContacts,
+		JhandaTrafficAuto ? TEXT("true") : TEXT("false"), JhandaTrafficMaxPitch, JhandaTrafficMaxRoll, JhandaTrafficWheelContacts);
+	FFileHelper::SaveStringToFile(Report, TEXT("F:/Projects/HazaribaghGaliz/Docs/jhanda_drive_report.json"));
+	UE_LOG(LogHG, Display, TEXT("[JHANDA DRIVE DONE]\n%s"), *Report);
+	FPlatformMisc::RequestExitWithStatus(false, bPass ? 0 : 1);
+}
+
+void AHGPlayerController::StartP1VideoCapture()
+{
+	UWorld* World = GetWorld();
+	if (!World) return;
+	// Pick the longest clear straight real road edge near Jhanda Chowk so the hero walks down the road,
+	// enters the parked auto, and drives smoothly along the street (never jammed into the clock tower!)
+	const FVector Chowk(-33561.0f, 14398.0f, 0.0f);
+	FVector RoadStart = Chowk + FVector(-1400.0f, -1200.0f, 6.0f);
+	FVector RoadDir(1.0f, 0.0f, 0.0f);
+	float BestLen = 0.0f;
+	if (const UHGCityDataSubsystem* City = World->GetSubsystem<UHGCityDataSubsystem>())
+	{
+		const auto& Nodes = City->GetRoadNodes();
+		const auto& Edges = City->GetRoadEdges();
+		for (const auto& E : Edges)
+		{
+			if (!Nodes.IsValidIndex(E.FromNodeIdx) || !Nodes.IsValidIndex(E.ToNodeIdx)) continue;
+			const FVector A = Nodes[E.FromNodeIdx].Location;
+			const FVector B = Nodes[E.ToNodeIdx].Location;
+			if (FVector::Dist2D(A, Chowk) > 35000.0f) continue;
+			const float Len = FVector::Dist2D(A, B);
+			if (Len > BestLen)
+			{
+				BestLen = Len;
+				RoadStart = FVector(A.X, A.Y, A.Z + 6.0f);
+				RoadDir = (B - A).GetSafeNormal2D();
+			}
+		}
+	}
+	const float RoadYaw = RoadDir.Rotation().Yaw;
+	JhandaFwdDir = RoadDir;
+	const FVector StartWalkLoc = RoadStart - RoadDir * 200.0f + FVector(0.0f, 0.0f, 94.0f);
+	const FVector AutoLoc = RoadStart + RoadDir * 600.0f;
+
+	if (UHGEnvironmentSubsystem* Env = World->GetSubsystem<UHGEnvironmentSubsystem>())
+	{
+		Env->SetTimePaused(true);
+		Env->SetWeather(EHGWeatherType::Clear);
+		Env->SetTimeOfDay(12.5f);
+	}
+	if (AHGCityLoader* Loader = Cast<AHGCityLoader>(UGameplayStatics::GetActorOfClass(World, AHGCityLoader::StaticClass())))
+	{
+		Loader->ForceStreamAroundLocation(RoadStart);
+	}
+	P1VideoAuto = AHGVehicleBase::SpawnConfiguredVehicle(World, FTransform(FRotator(0.0f, RoadYaw, 0.0f), AutoLoc), EHGVehicleKind::AutoRickshaw);
+	if (P1VideoAuto)
+	{
+		P1VideoAuto->bIsTrafficAI = false;
+		P1VideoAuto->ResetPhysicsUprightZeroVelocity(AutoLoc, RoadYaw);
+	}
+	if (CachedPlayerChar.IsValid())
+	{
+		CachedPlayerChar->SetFirstPersonView(false);
+		CachedPlayerChar->SetActorLocationAndRotation(StartWalkLoc, FRotator(0.0f, RoadYaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	SetControlRotation(FRotator(-10.0f, RoadYaw, 0.0f));
+	IFileManager::Get().MakeDirectory(TEXT("F:/Projects/HazaribaghGaliz/Temp/p1_video_frames"), true);
+	bRunP1Video = true;
+	P1VideoFrameIdx = 0;
+	P1VideoElapsed = 0.0f;
+	P1VideoNextFrameAt = 0.0f;
+	P1VideoShotPending = false;
+	P1VideoEnteredAuto = false;
+	UE_LOG(LogHG, Display, TEXT("[P1 VIDEO] Recording 20s @ 10fps (%d frames) on real road len=%.1fm yaw=%.1f"), P1VideoMaxFrames, BestLen * 0.01f, RoadYaw);
+}
+
+void AHGPlayerController::TickP1VideoCapture(float DeltaTime)
+{
+	if (!bRunP1Video || P1VideoShotPending) return;
+	const float Dt = FMath::Min(DeltaTime, 0.05f);
+	P1VideoElapsed += Dt;
+
+	// Script: 0..6s hero walking down street toward parked auto; 6..7s enter auto; 7..20s drive down street!
+	if (!P1VideoEnteredAuto && P1VideoElapsed < 6.0f && CachedPlayerChar.IsValid())
+	{
+		CachedPlayerChar->AddMovementInput(JhandaFwdDir, 0.85f);
+		SetControlRotation(FRotator(-10.0f, JhandaFwdDir.Rotation().Yaw, 0.0f));
+	}
+	else if (!P1VideoEnteredAuto && P1VideoAuto && CachedPlayerChar.IsValid())
+	{
+		P1VideoAuto->TryEnterVehicle(CachedPlayerChar.Get());
+		P1VideoAuto->SetFirstPersonView(false);
+		P1VideoAuto->SnapChaseCameraBehind(this);
+		P1VideoEnteredAuto = true;
+		OnVehicleHandbrakeReleased();
+	}
+	else if (P1VideoEnteredAuto && P1VideoAuto)
+	{
+		OnVehicleThrottle(FInputActionValue(0.85f));
+		const float Steer = (P1VideoElapsed > 14.0f && P1VideoElapsed < 15.5f) ? 0.18f : 0.0f;
+		OnVehicleSteer(FInputActionValue(Steer));
+		SetControlRotation(FRotator(-12.0f, P1VideoAuto->GetActorRotation().Yaw, 0.0f));
+	}
+
+	if (P1VideoElapsed >= P1VideoNextFrameAt && P1VideoFrameIdx < P1VideoMaxFrames)
+	{
+		P1VideoNextFrameAt += 0.10f; // 10 fps -> 200 frames = 20.0s
+		if (GEngine && GEngine->GameViewport)
+		{
+			P1VideoShotPending = true;
+			GEngine->GameViewport->OnScreenshotCaptured().RemoveAll(this);
+			GEngine->GameViewport->OnScreenshotCaptured().AddUObject(this, &AHGPlayerController::OnVideoFrameCaptured);
+			FScreenshotRequest::RequestScreenshot(TEXT("p1_vid_frame"), false, false);
+		}
+	}
+}
+
+void AHGPlayerController::OnVideoFrameCaptured(int32 Width, int32 Height, const TArray<FColor>& Bitmap)
+{
+	if (GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->OnScreenshotCaptured().RemoveAll(this);
+	}
+	TArray64<uint8> PngBytes;
+	FImageUtils::PNGCompressImageArray(Width, Height, Bitmap, PngBytes);
+	const FString FramePath = FString::Printf(TEXT("F:/Projects/HazaribaghGaliz/Temp/p1_video_frames/frame_%04d.png"), P1VideoFrameIdx);
+	FFileHelper::SaveArrayToFile(PngBytes, *FramePath);
+	P1VideoFrameIdx++;
+	P1VideoShotPending = false;
+	if (P1VideoFrameIdx >= P1VideoMaxFrames)
+	{
+		bRunP1Video = false;
+		UE_LOG(LogHG, Display, TEXT("[P1 VIDEO] Finished capturing %d frames."), P1VideoFrameIdx);
+		FPlatformMisc::RequestExit(false);
+	}
 }
