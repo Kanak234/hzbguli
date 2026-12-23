@@ -3,6 +3,7 @@
 #include "HGPartnerAIController.h"
 #include "HGPlayerCharacter.h"
 #include "HGPedestrianNPC.h"
+#include "HGStorySubsystem.h"
 #include "HGVehicleBase.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -103,24 +104,51 @@ void AHGPartnerAIController::Tick(float DeltaTime)
 		SelfHero->AddMovementInput(Dir, FMath::Clamp(Dist2D / 400.0f, 0.35f, 1.0f));
 	}
 
-	// Light non-lethal assist against nearby hostile Syndicate/Cartel NPCs
+	// Light non-lethal assist against nearby hostile Syndicate/Cartel NPCs (strict LOS check, prefer Story stage enemies!)
 	FireCooldown = FMath::Max(0.0f, FireCooldown - DeltaTime);
-	if (FireCooldown <= 0.0f)
+	if (FireCooldown <= 0.0f && GetWorld())
 	{
-		TArray<AActor*> NPCs;
-		UGameplayStatics::GetAllActorsOfClass(GetWorld(), AHGPedestrianNPC::StaticClass(), NPCs);
-		for (AActor* A : NPCs)
+		TArray<AHGPedestrianNPC*> Candidates;
+		if (UHGStorySubsystem* Story = GetWorld()->GetSubsystem<UHGStorySubsystem>())
 		{
-			AHGPedestrianNPC* Ped = Cast<AHGPedestrianNPC>(A);
+			for (const TWeakObjectPtr<AHGPedestrianNPC>& E : Story->GetStageEnemies())
+			{
+				if (E.IsValid()) Candidates.Add(E.Get());
+			}
+		}
+		if (Candidates.Num() == 0)
+		{
+			TArray<AActor*> NPCs;
+			UGameplayStatics::GetAllActorsOfClass(GetWorld(), AHGPedestrianNPC::StaticClass(), NPCs);
+			for (AActor* A : NPCs)
+			{
+				if (AHGPedestrianNPC* P = Cast<AHGPedestrianNPC>(A)) Candidates.Add(P);
+			}
+		}
+
+		const FVector EyePos = SelfHero->GetActorLocation() + FVector(0.0f, 0.0f, 55.0f);
+		for (AHGPedestrianNPC* Ped : Candidates)
+		{
 			if (!Ped || Ped->IsStunned()) continue;
 			const EHGFaction Fac = Ped->GetFaction();
 			if (Fac != EHGFaction::Syndicate && Fac != EHGFaction::Cartel) continue;
-			if (FVector::DistSquared2D(SelfHero->GetActorLocation(), Ped->GetActorLocation()) < 1600.0f * 1600.0f)
+			if (FVector::DistSquared2D(SelfHero->GetActorLocation(), Ped->GetActorLocation()) >= 1600.0f * 1600.0f) continue;
+
+			// Strict visibility line-of-sight trace before firing stun!
+			FHitResult Hit;
+			FCollisionQueryParams QP(SCENE_QUERY_STAT(HGPartnerLOS), false);
+			QP.AddIgnoredActor(SelfHero);
+			QP.AddIgnoredActor(Leader);
+			QP.AddIgnoredActor(Ped);
+			const FVector TargetEye = Ped->GetActorLocation() + FVector(0.0f, 0.0f, 45.0f);
+			if (GetWorld()->LineTraceSingleByChannel(Hit, EyePos, TargetEye, ECC_Visibility, QP))
 			{
-				Ped->ApplyStunDamage(24.0f, SelfHero);
-				FireCooldown = 1.6f;
-				break;
+				continue; // Blocked by wall/prop — do NOT stun through walls!
 			}
+
+			Ped->ApplyStunDamage(24.0f, SelfHero);
+			FireCooldown = 1.6f;
+			break;
 		}
 	}
 }

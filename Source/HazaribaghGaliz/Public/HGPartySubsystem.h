@@ -81,4 +81,12 @@ private:
 	// Per-hero wanted stars saved when heroes operate apart (>= 60 m)
 	int32 StoredRishiWanted = 0;
 	int32 StoredKishuWanted = 0;
+
+	// v2.0 FINAL_FIX: Retry state if ApplyPartyStateFrom runs before both hero pawns exist or TrySwitchHero fails
+	bool bPendingLoadParty = false;
+	EHGHeroId PendingLoadActiveId = EHGHeroId::Rishi;
+	FHGHeroSaveData PendingLoadRishi;
+	FHGHeroSaveData PendingLoadKishu;
+	TWeakObjectPtr<AHGPlayerController> PendingLoadPC;
+	int32 PendingLoadRetriesLeft = 0;
 };

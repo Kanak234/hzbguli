@@ -38,7 +38,7 @@ public:
 	 * @param PlayerLoc   Current player location to calculate arrival from off-screen
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|Story|Rescue")
-	void TriggerScriptedRescue(const FString& MissionId, bool bBoth, const FVector& PlayerLoc);
+	bool TriggerScriptedRescue(const FString& MissionId, bool bBoth, const FVector& PlayerLoc);
 
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Story|Rescue")
 	bool IsRescueActive() const { return bRescueActive; }

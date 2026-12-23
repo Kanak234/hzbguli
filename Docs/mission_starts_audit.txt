@@ -1,0 +1,37 @@
+=== 36-MISSION OPEN-SPOT START AUDIT (fails=0) ===
+PASS M01 (Hazaribagh Bus Stand): spot=(-13782,62467,98) yaw=122 dist=53.1m
+PASS M02 (Jhanda Chowk): spot=(-35974,16832,284) yaw=157 dist=34.3m
+PASS M03 (Boddom Bazar Garage): spot=(-72574,35484,98) yaw=-28 dist=28.1m
+PASS M04 (Jhanda Chowk): spot=(-35974,16832,284) yaw=-44 dist=34.3m
+PASS M05 (Boddom Bazar Garage): spot=(-72574,35484,98) yaw=-39 dist=28.1m
+PASS M06 (Bara Bazar Galiyaan): spot=(-58770,9240,98) yaw=-64 dist=37.9m
+PASS M07 (Boddom Bazar Garage): spot=(-72574,35484,98) yaw=15 dist=28.1m
+PASS M08 (Jheel FM Studio): spot=(2403,-38441,98) yaw=27 dist=32.8m
+PASS M09 (Jhanda Chowk): spot=(-35974,16832,284) yaw=-6 dist=34.3m
+PASS M10 (Canary Hill): spot=(214475,-8084,98) yaw=-134 dist=9.6m
+PASS M11 (Jhanda Chowk): spot=(-35974,16832,284) yaw=-36 dist=34.3m
+PASS M12 (Boddom Bazar Garage): spot=(-72574,35484,98) yaw=15 dist=28.1m
+PASS M13 (Hazaribagh Jheel): spot=(37194,-58578,98) yaw=114 dist=32.3m
+PASS M14 (Boddom Bazar Garage): spot=(-72574,35484,98) yaw=29 dist=28.1m
+PASS M15 (Jhanda Chowk): spot=(-35974,16832,284) yaw=-36 dist=34.3m
+PASS M16 (Korrah Industrial Yard): spot=(102895,-120528,98) yaw=135 dist=110.6m
+PASS M17 (Jheel FM Studio): spot=(2403,-38441,98) yaw=50 dist=32.8m
+PASS M18 (Boddom Bazar Garage): spot=(-72574,35484,98) yaw=-40 dist=28.1m
+PASS M19 (Hazaribagh Jheel): spot=(37194,-58578,98) yaw=66 dist=32.3m
+PASS M20 (Matwari Crossing): spot=(101043,86797,98) yaw=177 dist=59.9m
+PASS M21 (Jheel FM Studio): spot=(2403,-38441,98) yaw=27 dist=32.8m
+PASS M22 (Canary Hill): spot=(214475,-8084,98) yaw=74 dist=9.6m
+PASS M23 (Hazaribagh Jheel): spot=(37194,-58578,98) yaw=134 dist=32.3m
+PASS M24 (Canary Hill): spot=(214475,-8084,98) yaw=-172 dist=9.6m
+PASS M25 (Boddom Bazar Garage): spot=(-72574,35484,98) yaw=-39 dist=28.1m
+PASS M26 (Korrah Industrial Yard): spot=(102895,-120528,98) yaw=135 dist=110.6m
+PASS M27 (Jhanda Chowk): spot=(-35974,16832,284) yaw=-6 dist=34.3m
+PASS M28 (Canary Hill): spot=(214475,-8084,98) yaw=-165 dist=9.6m
+PASS M29 (Jhanda Chowk): spot=(-35974,16832,284) yaw=-36 dist=34.3m
+PASS M30 (Sindur Highway Chowk): spot=(199265,-400317,98) yaw=179 dist=40.4m
+PASS M31 (Chharwa Dam): spot=(-393290,-386106,98) yaw=-144 dist=14.8m
+PASS M32 (Hazaribagh Town Station): spot=(-97706,254366,98) yaw=137 dist=3.7m
+PASS M33 (Sindur Highway Chowk): spot=(199265,-400317,98) yaw=-57 dist=40.4m
+PASS M34 (Matwari Crossing): spot=(101043,86797,98) yaw=-10 dist=59.9m
+PASS M35 (Churchu Forest): spot=(1528718,958682,98) yaw=112 dist=15.3m
+PASS M36 (Jhanda Chowk): spot=(-35974,16832,284) yaw=-61 dist=34.3m

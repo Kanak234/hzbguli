@@ -616,17 +616,26 @@ void AHGPlayerCharacter::ApplyPlayerDamage(float Amount)
 		{
 			Wanted->ClearWantedLevel();
 		}
+		bool bHandledByMissionCheckpoint = false;
 		if (UHGStorySubsystem* Story = W ? W->GetSubsystem<UHGStorySubsystem>() : nullptr)
 		{
+			bHandledByMissionCheckpoint = Story->IsMissionActive();
 			Story->NotifyPlayerKnockedOut();
 		}
-		if (UHGCityDataSubsystem* City = W ? W->GetSubsystem<UHGCityDataSubsystem>() : nullptr)
+		if (!bHandledByMissionCheckpoint)
 		{
-			bool bFound = false;
-			FVector SafeLoc = City->GetLandmarkLocation(TEXT("Jhanda Chowk"), bFound);
-			if (bFound)
+			if (UHGCityDataSubsystem* City = W ? W->GetSubsystem<UHGCityDataSubsystem>() : nullptr)
 			{
-				SetActorLocation(SafeLoc + FVector(0, 0, 120), false, nullptr, ETeleportType::TeleportPhysics);
+				bool bFound = false;
+				FVector SafeLoc = City->GetLandmarkLocation(TEXT("Jhanda Chowk"), bFound);
+				if (bFound)
+				{
+					FVector OpenLoc = SafeLoc;
+					float OpenYaw = GetActorRotation().Yaw;
+					UHGStorySubsystem::FindOpenSpotNear(W, SafeLoc, SafeLoc + FVector(1000.0f, 0.0f, 0.0f), this, OpenLoc, OpenYaw, true);
+					SetActorLocationAndRotation(OpenLoc, FRotator(0.0f, OpenYaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+					if (AController* C = GetController()) C->SetControlRotation(FRotator(-6.0f, OpenYaw, 0.0f));
+				}
 			}
 		}
 	}

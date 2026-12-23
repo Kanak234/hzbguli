@@ -40,7 +40,6 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|Story")
 	void StopActiveMission();
-	void ForceCompleteActiveMission() { CompleteCurrentMission(); }
 
 	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|Story")
 	void RetryCurrentCheckpoint();
@@ -83,7 +82,12 @@ public:
 	bool HasGuidanceTarget(FVector& OutLoc) const; // marker OR active objective -> GPS target
 	FString GetStageProgressText() const;
 	void GetActiveEnemyLocations(TArray<FVector>& OutLocs) const;
+	const TArray<TWeakObjectPtr<AHGPedestrianNPC>>& GetStageEnemies() const { return StageEnemies; }
 	FString GetCurrentTalkTargetId() const;
+
+	// v2.0 FINAL_FIX: Open-spot search (ground hit, zero capsule overlap, >=6m clear behind camera, road/plaza bias)
+	static bool FindOpenSpotNear(UWorld* World, const FVector& Anchor, const FVector& FaceTarget, AActor* IgnoreActor, FVector& OutLoc, float& OutYawDeg, bool bPreferRoadSide = true);
+	void AuditAllMissionStarts(TArray<FString>& OutReportLines, int32& OutFailCount) const;
 
 	// Jugaad-Phone (incoming call overlay)
 	bool IsPhoneCallActive() const;
@@ -167,8 +171,9 @@ private:
 	float BanterTimer = 0.0f;
 	bool bBanterPlaying = false;
 
-	// v2.0: Rescue tracking (each rescue happens once per mission attempt)
+	// v2.0: Rescue tracking (each rescue happens once per mission attempt; cleared on RetryCurrentCheckpoint)
 	TSet<FString> CompletedRescueMissions;
+	float CombatElapsedSec = 0.0f;
 	// v2.0: Rahul Siyar line tracking
 	TSet<FString> PlayedRahulSiyarMissions;
 	// v2.0: Hero switch prompt tracking

@@ -28,9 +28,10 @@ void UHGRescueSubsystem::Tick(float DeltaTime)
 	}
 }
 
-void UHGRescueSubsystem::TriggerScriptedRescue(const FString& MissionId, bool bBoth, const FVector& PlayerLoc)
+bool UHGRescueSubsystem::TriggerScriptedRescue(const FString& MissionId, bool bBoth, const FVector& PlayerLoc)
 {
-	if (bRescueActive) return; // Only one rescue at a time
+	if (bRescueActive) return false; // Only one rescue at a time
+	if (!GetWorld()) return false;
 
 	UE_LOG(LogHG, Log, TEXT("[RESCUE] Triggering scripted rescue for %s (both=%d)"), *MissionId, bBoth ? 1 : 0);
 
@@ -43,6 +44,7 @@ void UHGRescueSubsystem::TriggerScriptedRescue(const FString& MissionId, bool bB
 	PhaseTimer = 0.0f;
 
 	SpawnRescuers(bBoth, PlayerLoc);
+	return true;
 }
 
 void UHGRescueSubsystem::SpawnRescuers(bool bBoth, const FVector& PlayerLoc)

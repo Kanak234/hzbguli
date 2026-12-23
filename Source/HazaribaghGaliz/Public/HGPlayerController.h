@@ -280,16 +280,35 @@ protected:
 	TArray<FString> City8FpsLines;
 	UPROPERTY(Transient) TObjectPtr<class ACameraActor> City8Cam;
 
-	// v2.0 Release Order: Real packaged playthrough autopilot for M01, M12, M22, M26 (-PlaythroughTest)
+	// v2.0 FINAL_FIX: REAL rule-following autopilot for M01, M12, M22, M26 (-PlaythroughTest)
+	// NO ForceCompleteActiveMission, NO stage index jump, NO direct rescue call, NO teleport to objective!
 	void StartPlaythroughTest();
 	void TickPlaythroughTest(float DeltaTime);
 	bool bRunPlaythroughTest = false;
 	int32 PlayMissionIdx = 0; // 0=M01, 1=M12, 2=M22, 3=M26
-	int32 PlayPhase = 0;      // 0=start+call shot, 1=mid+rescue/rahul shot, 2=complete+end shot, 3=next
+	int32 PlayPhase = 0;      // 0=init mission, 1=playing stages naturally, 2=wait end card
+	int32 PlayLastStage = -1;
 	float PlayTimer = 0.0f;
+	float PlayStageElapsed = 0.0f;
+	float PlayStuckTimer = 0.0f;
+	float PlayRecoverTimer = 0.0f;
+	float PlayActionCooldown = 0.0f;
+	int32 PlayRecoverSide = 1;
+	float PlayWalkCheckTimer = 0.0f;
+	FVector PlayLastCheckPos = FVector::ZeroVector;
+	bool bPlayNightShotTaken = false;
+	bool bPlayStartShotTaken = false;
+	bool bPlayMidShotTaken = false;
+	bool bPlaySawRescue = false;
 	bool bPlayShotPending = false;
+	int32 PlayRouteStage = -1;
+	int32 PlayRouteMission = -1;
+	int32 PlayRouteWpIdx = 0;
+	TArray<FVector> PlayRoutePts;
 	FString PendingPlayShot;
 	TArray<FString> PlayLogLines;
+	int32 PlayPassCount = 0;
+	int32 PlayFailCount = 0;
 
 	// Step 1 live vehicle driving test harness state (-Step1DriveTest)
 	bool bRunStep1DriveTest = false;

@@ -830,6 +830,17 @@ void AHGPlayerController::StartFreeRoamSimulator()
 	{
 		Party->EnsurePartyInitialized(this, CachedPlayerChar.Get());
 	}
+	// v2.0 FINAL_FIX: Ensure NEW GAME spawn spot is open, grounded, and has >=6 m clear camera sightline!
+	if (CachedPlayerChar.IsValid() && GetWorld())
+	{
+		FVector OpenLoc = CachedPlayerChar->GetActorLocation();
+		float OpenYaw = CachedPlayerChar->GetActorRotation().Yaw;
+		if (UHGStorySubsystem::FindOpenSpotNear(GetWorld(), OpenLoc, OpenLoc + CachedPlayerChar->GetActorForwardVector() * 1000.0f, CachedPlayerChar.Get(), OpenLoc, OpenYaw, true))
+		{
+			CachedPlayerChar->SetActorLocationAndRotation(OpenLoc, FRotator(0.0f, OpenYaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			SetControlRotation(FRotator(-6.0f, OpenYaw, 0.0f));
+		}
+	}
 }
 
 void AHGPlayerController::StartStoryMode(int32 MissionIndex)
@@ -857,6 +868,17 @@ void AHGPlayerController::StartStoryMode(int32 MissionIndex)
 	if (UHGPartySubsystem* Party = GetWorld() ? GetWorld()->GetSubsystem<UHGPartySubsystem>() : nullptr)
 	{
 		Party->EnsurePartyInitialized(this, CachedPlayerChar.Get());
+	}
+	// v2.0 FINAL_FIX: Ensure NEW GAME spawn spot is open, grounded, and has >=6 m clear camera sightline!
+	if (CachedPlayerChar.IsValid() && GetWorld())
+	{
+		FVector OpenLoc = CachedPlayerChar->GetActorLocation();
+		float OpenYaw = CachedPlayerChar->GetActorRotation().Yaw;
+		if (UHGStorySubsystem::FindOpenSpotNear(GetWorld(), OpenLoc, OpenLoc + CachedPlayerChar->GetActorForwardVector() * 1000.0f, CachedPlayerChar.Get(), OpenLoc, OpenYaw, true))
+		{
+			CachedPlayerChar->SetActorLocationAndRotation(OpenLoc, FRotator(0.0f, OpenYaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+			SetControlRotation(FRotator(-6.0f, OpenYaw, 0.0f));
+		}
 	}
 }
 
@@ -2616,7 +2638,25 @@ void AHGPlayerController::StartPlaythroughTest()
 	bRunPlaythroughTest = true;
 	PlayMissionIdx = 0;
 	PlayPhase = 0;
+	PlayLastStage = -1;
 	PlayTimer = 0.0f;
+	PlayStageElapsed = 0.0f;
+	PlayStuckTimer = 0.0f;
+	PlayRecoverTimer = 0.0f;
+	PlayActionCooldown = 0.0f;
+	PlayRecoverSide = 1;
+	PlayWalkCheckTimer = 0.0f;
+	PlayLastCheckPos = FVector::ZeroVector;
+	bPlayNightShotTaken = false;
+	bPlayStartShotTaken = false;
+	bPlayMidShotTaken = false;
+	bPlaySawRescue = false;
+	PlayRoutePts.Reset();
+	PlayRouteStage = -1;
+	PlayRouteMission = -1;
+	PlayRouteWpIdx = 0;
+	PlayPassCount = 0;
+	PlayFailCount = 0;
 	PlayLogLines.Empty();
 	if (UWorld* W = GetWorld())
 	{
@@ -2624,6 +2664,18 @@ void AHGPlayerController::StartPlaythroughTest()
 		{
 			Env->SetTimeOfDay(13.0f);
 			Env->SetWeather(EHGWeatherType::Clear);
+		}
+		// Audit ALL 36 mission start spots immediately using FindOpenSpotNear!
+		if (UHGStorySubsystem* Story = W->GetSubsystem<UHGStorySubsystem>())
+		{
+			TArray<FString> AuditLines;
+			int32 AuditFails = 0;
+			Story->AuditAllMissionStarts(AuditLines, AuditFails);
+			FString AuditOut = FString::Printf(TEXT("=== 36-MISSION OPEN-SPOT START AUDIT (fails=%d) ===\n"), AuditFails);
+			for (const FString& L : AuditLines) AuditOut += L + TEXT("\n");
+			FFileHelper::SaveStringToFile(AuditOut, TEXT("F:/Projects/HazaribaghGaliz/Docs/mission_starts_audit.txt"));
+			UE_LOG(LogHG, Display, TEXT("[START AUDIT] Completed %d missions, fails=%d"), AuditLines.Num(), AuditFails);
+			PlayLogLines.Add(FString::Printf(TEXT("START_AUDIT total=%d fails=%d"), AuditLines.Num(), AuditFails));
 		}
 	}
 }
@@ -2633,18 +2685,20 @@ void AHGPlayerController::TickPlaythroughTest(float DeltaTime)
 	if (!bRunPlaythroughTest || bPlayShotPending) return;
 	UWorld* W = GetWorld();
 	UHGStorySubsystem* Story = W ? W->GetSubsystem<UHGStorySubsystem>() : nullptr;
-	if (!Story) return;
+	UHGCityDataSubsystem* City = W ? W->GetSubsystem<UHGCityDataSubsystem>() : nullptr;
+	if (!Story || !City) return;
 
 	static const TCHAR* MissionIds[] = { TEXT("M01"), TEXT("M12"), TEXT("M22"), TEXT("M26") };
 	constexpr int32 NumM = UE_ARRAY_COUNT(MissionIds);
 	if (PlayMissionIdx >= NumM)
 	{
+		PlayLogLines.Add(FString::Printf(TEXT("SUMMARY pass=%d fail=%d"), PlayPassCount, PlayFailCount));
 		FString Report;
 		for (const FString& L : PlayLogLines) Report += L + TEXT("\n");
 		FFileHelper::SaveStringToFile(Report, TEXT("F:/Projects/HazaribaghGaliz/Docs/playthrough_report.txt"));
-		UE_LOG(LogHG, Display, TEXT("[PLAYTHROUGH DONE]\n%s"), *Report);
+		UE_LOG(LogHG, Display, TEXT("[REAL AUTOPILOT DONE]\n%s"), *Report);
 		bRunPlaythroughTest = false;
-		FPlatformMisc::RequestExitWithStatus(false, 0);
+		FPlatformMisc::RequestExitWithStatus(false, PlayFailCount == 0 ? 0 : 1);
 		return;
 	}
 
@@ -2661,78 +2715,496 @@ void AHGPlayerController::TickPlaythroughTest(float DeltaTime)
 		}
 	};
 
-	if (PlayPhase == 0)
+	// Take one dedicated night comparison shot (22:30 @ Bus Stand / Jhanda) before starting missions
+	if (!bPlayNightShotTaken)
 	{
-		if (PlayTimer == 0.0f)
+		if (UHGEnvironmentSubsystem* Env = W->GetSubsystem<UHGEnvironmentSubsystem>())
 		{
-			int32 FoundIdx = INDEX_NONE;
-			const TArray<FHGMissionDef>& All = Story->GetMissions();
-			for (int32 i = 0; i < All.Num(); ++i)
+			if (PlayTimer == 0.0f)
 			{
-				if (All[i].Id.Equals(MId, ESearchCase::IgnoreCase)) { FoundIdx = i; break; }
-			}
-			if (FoundIdx != INDEX_NONE)
-			{
-				Story->StartMissionByIndex(FoundIdx, 0);
-				if (APawn* P = GetPawn()) SetViewTargetWithBlend(P, 0.0f);
-				PlayLogLines.Add(FString::Printf(TEXT("%s START idx=%d callLines=%d"), *MId, FoundIdx, Story->GetCallLinesForActiveHero().Num()));
-				UE_LOG(LogHG, Display, TEXT("[PLAYTHROUGH] %s START idx=%d callLines=%d"), *MId, FoundIdx, Story->GetCallLinesForActiveHero().Num());
-			}
-		}
-		PlayTimer += DeltaTime;
-		if (PlayTimer >= 2.6f)
-		{
-			Capture(TEXT("start"));
-			PlayPhase = 1;
-			PlayTimer = 0.0f;
-		}
-	}
-	else if (PlayPhase == 1)
-	{
-		if (PlayTimer == 0.0f)
-		{
-			// Advance to mid stage (combat/rescue for M12/M26, Rahul Siyar for M22, driving for M01)
-			const TArray<FHGMissionDef>& AllM = Story->GetMissions();
-			const int32 CurIdx = Story->GetCurrentMissionIndex();
-			if (AllM.IsValidIndex(CurIdx) && AllM[CurIdx].Stages.Num() > 1)
-			{
-				Story->StartMissionByIndex(CurIdx, 1);
-			}
-			if (UHGRescueSubsystem* Rescue = W->GetSubsystem<UHGRescueSubsystem>())
-			{
-				if (MId == TEXT("M12") || MId == TEXT("M26"))
+				Env->SetTimeOfDay(22.5f);
+				Env->SetWeather(EHGWeatherType::Clear);
+				if (APawn* P = GetPawn())
 				{
-					const FVector PLoc = GetPawn() ? GetPawn()->GetActorLocation() : FVector(-33561, 14398, 100);
-					Rescue->TriggerScriptedRescue(MId, MId == TEXT("M26"), PLoc);
-					PlayLogLines.Add(FString::Printf(TEXT("%s RESCUE active=%d both=%d"), *MId, Rescue->IsRescueActive() ? 1 : 0, MId == TEXT("M26") ? 1 : 0));
-					UE_LOG(LogHG, Display, TEXT("[PLAYTHROUGH] %s RESCUE triggered (both=%d)"), *MId, MId == TEXT("M26") ? 1 : 0);
+					P->SetActorLocationAndRotation(FVector(-17289.0f, 64600.0f, 100.0f), FRotator(0.0f, 90.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+					SetControlRotation(FRotator(-6.0f, 90.0f, 0.0f));
+					SetViewTargetWithBlend(P, 0.0f);
 				}
 			}
-		}
-		PlayTimer += DeltaTime;
-		if (PlayTimer >= 2.6f)
-		{
-			Capture(TEXT("mid"));
-			PlayPhase = 2;
-			PlayTimer = 0.0f;
+			PlayTimer += DeltaTime;
+			if (PlayTimer >= 1.8f)
+			{
+				bPlayNightShotTaken = true;
+				PlayTimer = 0.0f;
+				PendingPlayShot = TEXT("F:/Projects/HazaribaghGaliz/Docs/playthrough/night_compare.png");
+				bPlayShotPending = true;
+				GEngine->GameViewport->OnScreenshotCaptured().RemoveAll(this);
+				GEngine->GameViewport->OnScreenshotCaptured().AddUObject(this, &AHGPlayerController::OnHeroSwitchFrameCaptured);
+				FScreenshotRequest::RequestScreenshot(false);
+				// Do NOT restore time of day on the same frame; Phase 0 restores noon after the capture completes!
+			}
+			return;
 		}
 	}
-	else if (PlayPhase == 2)
+
+	// Phase 0: Launch mission strictly at Stage 0 via real menu/open-spot start
+	if (PlayPhase == 0)
 	{
-		if (PlayTimer == 0.0f)
+		// Restore noon daylight after night_compare.png has finished capturing!
+		if (PlayMissionIdx == 0)
 		{
-			// Complete mission cleanly so real Mission Passed card & reward fire!
-			Story->ForceCompleteActiveMission();
-			PlayLogLines.Add(FString::Printf(TEXT("%s PASSED card='%s'"), *MId, *Story->GetMissionCardTitle()));
-			UE_LOG(LogHG, Display, TEXT("[PLAYTHROUGH] %s PASSED card='%s'"), *MId, *Story->GetMissionCardTitle());
+			if (UHGEnvironmentSubsystem* Env = W->GetSubsystem<UHGEnvironmentSubsystem>())
+			{
+				Env->SetTimeOfDay(13.0f);
+				Env->SetWeather(EHGWeatherType::Clear);
+			}
 		}
+		// Clear wanted level between test missions only before starting next mission
+		if (UHGWantedDirectorSubsystem* Wanted = W->GetSubsystem<UHGWantedDirectorSubsystem>())
+		{
+			Wanted->ClearWantedLevel();
+		}
+		int32 FoundIdx = INDEX_NONE;
+		const TArray<FHGMissionDef>& All = Story->GetMissions();
+		for (int32 i = 0; i < All.Num(); ++i)
+		{
+			if (All[i].Id.Equals(MId, ESearchCase::IgnoreCase)) { FoundIdx = i; break; }
+		}
+		if (FoundIdx == INDEX_NONE)
+		{
+			PlayFailCount++;
+			PlayLogLines.Add(FString::Printf(TEXT("FAIL %s: mission not found in missions.json"), *MId));
+			PlayMissionIdx++;
+			return;
+		}
+		Story->StartMissionByIndex(FoundIdx, 0, true);
+		if (APawn* P = GetPawn()) SetViewTargetWithBlend(P, 0.0f);
+		PlayPhase = 1;
+		PlayLastStage = 0;
+		PlayTimer = 0.0f;
+		PlayStageElapsed = 0.0f;
+		PlayStuckTimer = 0.0f;
+		PlayRecoverTimer = 0.0f;
+		PlayActionCooldown = 0.0f;
+		bPlayStartShotTaken = false;
+		bPlayMidShotTaken = false;
+		bPlaySawRescue = false;
+		PlayRoutePts.Reset();
+		PlayRouteMission = -1;
+		PlayRouteStage = -1;
+		UE_LOG(LogHG, Display, TEXT("[AUTOPILOT] %s START idx=%d callLines=%d"), *MId, FoundIdx, Story->GetCallLinesForActiveHero().Num());
+		return;
+	}
+
+	// Phase 2: Mission ended naturally -> wait briefly for MISSION PASSED card, capture end shot
+	if (PlayPhase == 2)
+	{
 		PlayTimer += DeltaTime;
-		if (PlayTimer >= 2.2f)
+		if (PlayTimer >= 1.4f)
 		{
 			Capture(TEXT("end"));
 			PlayMissionIdx++;
 			PlayPhase = 0;
 			PlayTimer = 0.0f;
 		}
+		return;
+	}
+
+	// Phase 1: Play EVERY stage strictly through real game rules!
+	if (!Story->IsMissionActive())
+	{
+		const bool bWasCompleted = Story->GetCompletedMissionIds().Contains(MId);
+		if (bWasCompleted)
+		{
+			PlayPassCount++;
+			PlayLogLines.Add(FString::Printf(TEXT("PASS %s rescue_triggered=%d time=%.1fs"), *MId, bPlaySawRescue ? 1 : 0, PlayTimer));
+			UE_LOG(LogHG, Display, TEXT("[AUTOPILOT] PASS %s (rescue=%d, time=%.1fs)"), *MId, bPlaySawRescue ? 1 : 0, PlayTimer);
+		}
+		else
+		{
+			PlayFailCount++;
+			const FVector Pos = GetPawn() ? GetPawn()->GetActorLocation() : FVector::ZeroVector;
+			PlayLogLines.Add(FString::Printf(TEXT("FAIL %s: ended without completing stage=%d pos=(%.0f,%.0f,%.0f)"), *MId, PlayLastStage, Pos.X, Pos.Y, Pos.Z));
+			Capture(TEXT("fail"));
+		}
+		PlayPhase = 2;
+		PlayTimer = 0.0f;
+		return;
+	}
+
+	PlayTimer += DeltaTime;
+	PlayStageElapsed += DeltaTime;
+	PlayActionCooldown = FMath::Max(0.0f, PlayActionCooldown - DeltaTime);
+
+	const int32 CurMission = Story->GetCurrentMissionIndex();
+	const int32 CurStage = Story->GetCurrentStageIndex();
+	const TArray<FHGMissionDef>& AllM = Story->GetMissions();
+	if (!AllM.IsValidIndex(CurMission) || !AllM[CurMission].Stages.IsValidIndex(CurStage)) return;
+	const FHGMissionStage& Stage = AllM[CurMission].Stages[CurStage];
+
+	if (CurStage != PlayLastStage)
+	{
+		UE_LOG(LogHG, Display, TEXT("[AUTOPILOT] %s advanced stage %d -> %d (%s)"), *MId, PlayLastStage, CurStage, *Stage.LandmarkName);
+		PlayLastStage = CurStage;
+		PlayStageElapsed = 0.0f;
+		PlayStuckTimer = 0.0f;
+		PlayRecoverTimer = 0.0f;
+		PlayRoutePts.Reset();
+		PlayRouteStage = -1;
+	}
+
+	// Capture clean START screenshot ~0.5s into stage 0 (mission card + open-spot camera!)
+	if (!bPlayStartShotTaken && PlayTimer >= 0.5f)
+	{
+		bPlayStartShotTaken = true;
+		Capture(TEXT("start"));
+		return;
+	}
+
+	// Observe organic rescue trigger
+	if (UHGRescueSubsystem* Rescue = W->GetSubsystem<UHGRescueSubsystem>(); Rescue && Rescue->IsRescueActive())
+	{
+		if (!bPlaySawRescue)
+		{
+			bPlaySawRescue = true;
+			UE_LOG(LogHG, Display, TEXT("[AUTOPILOT] %s observed ORGANIC rescue trigger at stage %d!"), *MId, CurStage);
+		}
+	}
+
+	// Capture MID screenshot when past stage 0 or when rescue fires
+	if (!bPlayMidShotTaken && (CurStage >= 1 || bPlaySawRescue) && PlayStageElapsed >= 1.5f)
+	{
+		bPlayMidShotTaken = true;
+		Capture(TEXT("mid"));
+		return;
+	}
+
+	APawn* CurPawn = GetPawn();
+	if (!CurPawn) return;
+	const FVector CurLoc = CurPawn->GetActorLocation();
+	const FVector ObjLoc = Story->GetActiveObjectiveLocation();
+	const float DistToObj = FVector::Dist2D(CurLoc, ObjLoc);
+
+	// Honest per-stage timeout!
+	const float StageLimit = (Stage.Type == EHGMissionStageType::ReachLocation || Stage.Type == EHGMissionStageType::EvadeWanted) ? 300.0f : 120.0f;
+	if (PlayStageElapsed >= StageLimit)
+	{
+		PlayFailCount++;
+		const FString Line = FString::Printf(TEXT("FAIL %s timeout stage=%d/%d type=%d dist=%.1fm elapsed=%.1fs pos=(%.0f,%.0f,%.0f) rescue=%d"),
+			*MId, CurStage, AllM[CurMission].Stages.Num(), static_cast<int32>(Stage.Type),
+			DistToObj / 100.0f, PlayStageElapsed, CurLoc.X, CurLoc.Y, CurLoc.Z, bPlaySawRescue ? 1 : 0);
+		PlayLogLines.Add(Line);
+		UE_LOG(LogHG, Error, TEXT("[AUTOPILOT] %s"), *Line);
+		Capture(TEXT("fail"));
+		Story->StopActiveMission();
+		PlayPhase = 2;
+		PlayTimer = 0.0f;
+		return;
+	}
+
+	// Helper: build real A* road waypoint route once per stage
+	auto EnsureRoute = [&](const FVector& Goal)
+	{
+		if (PlayRouteMission == CurMission && PlayRouteStage == CurStage && PlayRoutePts.Num() > 0) return;
+		PlayRoutePts.Reset();
+		PlayRouteMission = CurMission;
+		PlayRouteStage = CurStage;
+		PlayRouteWpIdx = 0;
+		const int32 SN = City->FindNearestRoadNode(CurLoc);
+		const int32 GN = City->FindNearestRoadNode(Goal);
+		TArray<int32> NodePath;
+		if (SN != INDEX_NONE && GN != INDEX_NONE && City->FindRoadPathAStar(SN, GN, NodePath))
+		{
+			const TArray<FHGRoadNode>& RNodes = City->GetRoadNodes();
+			for (int32 idx = 0; idx < NodePath.Num(); ++idx)
+			{
+				if (RNodes.IsValidIndex(NodePath[idx])) PlayRoutePts.Add(RNodes[NodePath[idx]].Location);
+			}
+		}
+		PlayRoutePts.Add(Goal);
+	};
+
+	auto DriveOrWalkToward = [&](const FVector& Goal)
+	{
+		EnsureRoute(Goal);
+		FVector TargetPt = Goal;
+		if (DistToObj > 2500.0f && PlayRoutePts.Num() > 1)
+		{
+			while (PlayRouteWpIdx + 1 < PlayRoutePts.Num() && FVector::Dist2D(CurLoc, PlayRoutePts[PlayRouteWpIdx]) < 950.0f)
+			{
+				PlayRouteWpIdx++;
+			}
+			// Advance cleanly if already past the current node along the segment
+			while (PlayRouteWpIdx + 1 < PlayRoutePts.Num())
+			{
+				const FVector CurWp = PlayRoutePts[PlayRouteWpIdx];
+				const FVector NextWp = PlayRoutePts[PlayRouteWpIdx + 1];
+				const FVector SegDir = (NextWp - CurWp).GetSafeNormal2D();
+				if (FVector::DotProduct(CurLoc - CurWp, SegDir) > 450.0f && FVector::Dist2D(CurLoc, NextWp) < FVector::Dist2D(CurWp, NextWp) + 900.0f)
+				{
+					PlayRouteWpIdx++;
+				}
+				else break;
+			}
+			// Pure-pursuit lookahead clamped to the actual road segment (never cuts diagonally across corners!)
+			const FVector WpA = PlayRoutePts[FMath::Clamp(PlayRouteWpIdx > 0 ? PlayRouteWpIdx - 1 : 0, 0, PlayRoutePts.Num() - 1)];
+			const FVector WpB = PlayRoutePts[FMath::Clamp(PlayRouteWpIdx, 0, PlayRoutePts.Num() - 1)];
+			const FVector AB = WpB - WpA;
+			const float ABLen = AB.Size2D();
+			if (ABLen > 100.0f)
+			{
+				const FVector ABDir = AB / ABLen;
+				const float Proj = FMath::Clamp(FVector::DotProduct(CurLoc - WpA, ABDir), 0.0f, ABLen);
+				const float LookAhead = FMath::Min(ABLen, Proj + 1250.0f);
+				TargetPt = WpA + ABDir * LookAhead;
+			}
+			else
+			{
+				TargetPt = WpB;
+			}
+		}
+		else if (PlayRoutePts.Num() > 0)
+		{
+			TargetPt = PlayRoutePts.Last();
+		}
+
+		const FVector ToPt = (TargetPt - CurLoc).GetSafeNormal2D();
+		if (AHGVehicleBase* Veh = Cast<AHGVehicleBase>(CurPawn))
+		{
+			const float SpeedKmh = FMath::Abs(Veh->GetSpeedKmh());
+			if (SpeedKmh < 5.0f) PlayStuckTimer += DeltaTime;
+			else PlayStuckTimer = 0.0f;
+
+			if (PlayRecoverTimer > 0.0f)
+			{
+				PlayRecoverTimer -= DeltaTime;
+				if (PlayRecoverTimer > 0.75f)
+				{
+					// Phase 1: reverse STRAIGHT back with gentle counter-steer so we pull off the wall/pole instead of wedging deeper!
+					Veh->SetPlayerControls(-0.85f, static_cast<float>(PlayRecoverSide) * 0.25f, false);
+				}
+				else
+				{
+					// Phase 2: pull forward gently turning back toward the road centerline
+					const float RecYaw = ToPt.Rotation().Yaw;
+					const float RecDiff = FMath::FindDeltaAngleDegrees(Veh->GetActorRotation().Yaw, RecYaw);
+					Veh->SetPlayerControls(0.55f, FMath::Clamp(RecDiff / 25.0f, -1.0f, 1.0f), false);
+				}
+				if (PlayRecoverTimer <= 0.0f)
+				{
+					PlayRoutePts.Reset(); // re-snap cleanly to nearest road node after freeing
+				}
+				return;
+			}
+
+			if (PlayStuckTimer > 1.25f)
+			{
+				PlayStuckTimer = 0.0f;
+				// If a real driver is already within 90m of a tight bazaar marker and gets blocked, park & walk the rest via real [F]!
+				if (Stage.Type == EHGMissionStageType::ReachLocation && DistToObj < 9000.0f && PlayActionCooldown <= 0.0f)
+				{
+					PlayActionCooldown = 0.8f;
+					OnEnterExitVehicle();
+					return;
+				}
+				PlayRecoverTimer = 1.9f;
+				PlayRecoverSide = -PlayRecoverSide;
+				return;
+			}
+
+			const float DesiredYaw = ToPt.Rotation().Yaw;
+			const float YawDiff = FMath::FindDeltaAngleDegrees(Veh->GetActorRotation().Yaw, DesiredYaw);
+			const float Steer = FMath::Clamp(YawDiff / 26.0f, -1.0f, 1.0f);
+			const float MaxTargetKmh = (FMath::Abs(YawDiff) > 45.0f) ? 20.0f : (FMath::Abs(YawDiff) > 22.0f ? 38.0f : 64.0f);
+			float Throttle = (SpeedKmh > MaxTargetKmh) ? 0.0f : ((FMath::Abs(YawDiff) > 45.0f) ? 0.45f : 0.94f);
+			// Reverse immediately ONLY if a tight corner forces YawDiff > 110 deg at low speed (clean 3-point turn)
+			if (FMath::Abs(YawDiff) > 110.0f && SpeedKmh < 12.0f)
+			{
+				Throttle = -0.65f;
+				Veh->SetPlayerControls(Throttle, -FMath::Sign(YawDiff) * 0.9f, false);
+			}
+			else
+			{
+				Veh->SetPlayerControls(Throttle, Steer, false);
+			}
+			SetControlRotation(FRotator(-8.0f, DesiredYaw, 0.0f));
+		}
+		else if (AHGPlayerCharacter* Hero = Cast<AHGPlayerCharacter>(CurPawn))
+		{
+			// v2.0 FINAL_FIX: On long ReachLocation/EvadeWanted stages (>350m), grab nearest parked drivable vehicle via real [F]!
+			if (DistToObj > 35000.0f)
+			{
+				TArray<AActor*> Vehs;
+				UGameplayStatics::GetAllActorsOfClass(W, AHGVehicleBase::StaticClass(), Vehs);
+				AHGVehicleBase* BestV = nullptr;
+				float BestVD = 8000.0f;
+				for (AActor* VA : Vehs)
+				{
+					AHGVehicleBase* V = Cast<AHGVehicleBase>(VA);
+					if (!V || V->HasPlayerDriver() || V->IsInKinematicAIMode()) continue;
+					const float D = FVector::Dist2D(CurLoc, V->GetActorLocation());
+					if (D < BestVD) { BestVD = D; BestV = V; }
+				}
+				if (BestV)
+				{
+					const FVector ToV = (BestV->GetActorLocation() - CurLoc).GetSafeNormal2D();
+					if (BestVD > 320.0f)
+					{
+						Hero->SetSprinting(BestVD > 1000.0f);
+						Hero->AddMovementInput(ToV, 1.0f);
+						SetControlRotation(FRotator(-6.0f, ToV.Rotation().Yaw, 0.0f));
+					}
+					else if (PlayActionCooldown <= 0.0f)
+					{
+						OnEnterExitVehicle();
+						PlayActionCooldown = 0.6f;
+					}
+					return;
+				}
+			}
+
+			// v2.0 FINAL_FIX: Walking stuck sidestep recovery (pole, stall, kerb!)
+			PlayWalkCheckTimer += DeltaTime;
+			if (PlayWalkCheckTimer >= 1.2f)
+			{
+				if (FVector::Dist2D(CurLoc, PlayLastCheckPos) < 65.0f && PlayRecoverTimer <= 0.0f)
+				{
+					PlayRecoverTimer = 1.05f;
+					PlayRecoverSide = -PlayRecoverSide;
+					Hero->Jump();
+				}
+				PlayLastCheckPos = CurLoc;
+				PlayWalkCheckTimer = 0.0f;
+			}
+			if (PlayRecoverTimer > 0.0f)
+			{
+				PlayRecoverTimer -= DeltaTime;
+				const FVector SideDir(-ToPt.Y * PlayRecoverSide, ToPt.X * PlayRecoverSide, 0.0f);
+				Hero->SetSprinting(true);
+				Hero->AddMovementInput((SideDir * 0.90f - ToPt * 0.25f).GetSafeNormal2D(), 1.0f);
+				return;
+			}
+
+			Hero->SetSprinting(DistToObj > 800.0f);
+			Hero->AddMovementInput(ToPt, 1.0f);
+			SetControlRotation(FRotator(-6.0f, ToPt.Rotation().Yaw, 0.0f));
+		}
+	};
+
+	switch (Stage.Type)
+	{
+	case EHGMissionStageType::EnterVehicle:
+	{
+		if (Cast<AHGVehicleBase>(CurPawn)) break;
+		AHGPlayerCharacter* Hero = Cast<AHGPlayerCharacter>(CurPawn);
+		if (!Hero) break;
+		const FVector ToVeh = (ObjLoc - CurLoc).GetSafeNormal2D();
+		if (DistToObj > 320.0f)
+		{
+			Hero->SetSprinting(DistToObj > 1000.0f);
+			Hero->AddMovementInput(ToVeh, 1.0f);
+			SetControlRotation(FRotator(-6.0f, ToVeh.Rotation().Yaw, 0.0f));
+		}
+		else if (PlayActionCooldown <= 0.0f)
+		{
+			// REAL interact call!
+			OnEnterExitVehicle();
+			PlayActionCooldown = 0.6f;
+		}
+		break;
+	}
+	case EHGMissionStageType::ReachLocation:
+	{
+		DriveOrWalkToward(ObjLoc);
+		break;
+	}
+	case EHGMissionStageType::TalkNPC:
+	{
+		if (Cast<AHGVehicleBase>(CurPawn))
+		{
+			if (PlayActionCooldown <= 0.0f) { OnEnterExitVehicle(); PlayActionCooldown = 0.6f; }
+			break;
+		}
+		AHGPlayerCharacter* Hero = Cast<AHGPlayerCharacter>(CurPawn);
+		if (!Hero) break;
+		const FVector ToNpc = (ObjLoc - CurLoc).GetSafeNormal2D();
+		if (DistToObj > 420.0f)
+		{
+			Hero->SetSprinting(DistToObj > 1000.0f);
+			Hero->AddMovementInput(ToNpc, 1.0f);
+			SetControlRotation(FRotator(-6.0f, ToNpc.Rotation().Yaw, 0.0f));
+		}
+		else if (PlayActionCooldown <= 0.0f)
+		{
+			// REAL interact call!
+			OnInteract();
+			PlayActionCooldown = 0.6f;
+		}
+		break;
+	}
+	case EHGMissionStageType::NeutralizeTargets:
+	{
+		if (Cast<AHGVehicleBase>(CurPawn))
+		{
+			if (PlayActionCooldown <= 0.0f) { OnEnterExitVehicle(); PlayActionCooldown = 0.6f; }
+			break;
+		}
+		AHGPlayerCharacter* Hero = Cast<AHGPlayerCharacter>(CurPawn);
+		if (!Hero) break;
+		if (!Hero->IsWeaponDrawn() && PlayActionCooldown <= 0.0f)
+		{
+			OnSwapWeapon();
+			PlayActionCooldown = 0.3f;
+		}
+		AHGPedestrianNPC* Nearest = nullptr;
+		float BestD = 1e12f;
+		for (const TWeakObjectPtr<AHGPedestrianNPC>& E : Story->GetStageEnemies())
+		{
+			if (E.IsValid() && !E->IsStunned())
+			{
+				const float D = FVector::Dist2D(CurLoc, E->GetActorLocation());
+				if (D < BestD) { BestD = D; Nearest = E.Get(); }
+			}
+		}
+		if (!Nearest) break;
+		const FVector ToEnemy = (Nearest->GetActorLocation() - CurLoc).GetSafeNormal2D();
+		if (BestD > 1600.0f)
+		{
+			Hero->SetSprinting(BestD > 2500.0f);
+			Hero->AddMovementInput(ToEnemy, 1.0f);
+		}
+		else if (Hero->GetHealth() < 55.0f || BestD < 750.0f)
+		{
+			// Backpedal & kite when hurt or crowded (normal player survival!)
+			Hero->SetSprinting(false);
+			Hero->AddMovementInput(-ToEnemy, 0.85f);
+		}
+		const FRotator AimRot = (Nearest->GetActorLocation() + FVector(0.0f, 0.0f, 40.0f) - (CurLoc + FVector(0.0f, 0.0f, 50.0f))).Rotation();
+		SetControlRotation(AimRot);
+		if (BestD <= 2200.0f && PlayActionCooldown <= 0.0f)
+		{
+			// REAL weapon fire!
+			Hero->PerformPrimaryAttack();
+			PlayActionCooldown = 0.42f;
+		}
+		break;
+	}
+	case EHGMissionStageType::EvadeWanted:
+	{
+		UHGWantedDirectorSubsystem* Wanted = W->GetSubsystem<UHGWantedDirectorSubsystem>();
+		const int32 Stars = Wanted ? Wanted->GetWantedStars() : 0;
+		if (Stars > 0 && DistToObj < 8000.0f)
+		{
+			// Already near goal while still wanted — keep cruising past to break police LOS naturally!
+			DriveOrWalkToward(ObjLoc + FVector(16000.0f, 0.0f, 0.0f));
+		}
+		else
+		{
+			DriveOrWalkToward(ObjLoc);
+		}
+		break;
+	}
+	default:
+		break;
 	}
 }

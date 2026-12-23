@@ -19,6 +19,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "DrawDebugHelpers.h"
+#include "HGCityLoader.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -219,7 +220,7 @@ void UHGStorySubsystem::StartMissionByIndex(int32 MissionIndex, int32 StageIndex
 		}
 	}
 
-	// Teleport player to mission starting landmark when starting from stage 0 via the MENU only.
+	// Teleport player to an open, camera-clear spot beside the mission starting landmark when launched from the MENU.
 	// (v1.1: walking into the mission marker starts the mission in place — no teleport surprise.)
 	if (StageIndex == 0 && bTeleportToStart)
 	{
@@ -229,6 +230,18 @@ void UHGStorySubsystem::StartMissionByIndex(int32 MissionIndex, int32 StageIndex
 			const FVector StartLoc = City->GetLandmarkLocation(M.StartLandmark, bFound);
 			if (bFound)
 			{
+				// Face along the route toward the first stage objective (or road direction)
+				FVector FaceTarget = StartLoc + FVector(1000.0f, 0.0f, 0.0f);
+				if (M.Stages.Num() > 0 && !M.Stages[0].LandmarkName.IsEmpty())
+				{
+					bool bFoundSt = false;
+					const FVector StLoc = City->GetLandmarkLocation(M.Stages[0].LandmarkName, bFoundSt);
+					if (bFoundSt && FVector::Dist2D(StLoc, StartLoc) > 200.0f) FaceTarget = StLoc;
+				}
+				if (AHGCityLoader* Loader = Cast<AHGCityLoader>(UGameplayStatics::GetActorOfClass(GetWorld(), AHGCityLoader::StaticClass())))
+				{
+					Loader->ForceStreamAroundLocation(StartLoc);
+				}
 				if (APawn* Pawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0))
 				{
 					// Exit vehicle first if driving
@@ -238,11 +251,30 @@ void UHGStorySubsystem::StartMissionByIndex(int32 MissionIndex, int32 StageIndex
 					}
 					if (APawn* FootPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0))
 					{
-						FootPawn->SetActorLocation(StartLoc + FVector(0, -450, 120), false, nullptr, ETeleportType::TeleportPhysics);
+						FVector SafeLoc = StartLoc;
+						float SafeYaw = 0.0f;
+						const bool bOk = FindOpenSpotNear(GetWorld(), StartLoc, FaceTarget, FootPawn, SafeLoc, SafeYaw, true);
+						if (!bOk)
+						{
+							UE_LOG(LogHG, Warning, TEXT("[START SPOT] Failed open-spot check for %s (%s); using fallback %s"), *M.Id, *M.StartLandmark, *SafeLoc.ToCompactString());
+						}
+						FootPawn->SetActorLocationAndRotation(SafeLoc, FRotator(0.0f, SafeYaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+						if (AController* C = FootPawn->GetController())
+						{
+							C->SetControlRotation(FRotator(-6.0f, SafeYaw, 0.0f));
+						}
 					}
 				}
 			}
 		}
+	}
+
+	// Clear per-mission rescue/Rahul flags strictly on fresh mission start (NOT checkpoint retry!)
+	CombatElapsedSec = 0.0f;
+	if (StageIndex == 0 && bTeleportToStart)
+	{
+		CompletedRescueMissions.Remove(M.Id);
+		PlayedRahulSiyarMissions.Remove(M.Id);
 	}
 
 	// v1.1: big persistent mission card (7 s) instead of a 5 s toast that other toasts overwrote.
@@ -263,6 +295,54 @@ void UHGStorySubsystem::StartMissionByIndex(int32 MissionIndex, int32 StageIndex
 	bBanterPlaying = false;
 
 	SetupCurrentStage();
+
+	// v2.0 FINAL_FIX: Park a real drivable vehicle beside the player whenever Stage 0 is a long drive (>400m) with no EnterVehicle stage (e.g. M12, M26!)
+	if (StageIndex == 0 && bTeleportToStart && M.Stages.Num() > 0 && M.Stages[0].Type == EHGMissionStageType::ReachLocation)
+	{
+		if (UHGCityDataSubsystem* City = GetWorld()->GetSubsystem<UHGCityDataSubsystem>())
+		{
+			bool bFoundGoal = false;
+			const FVector GoalLoc = City->GetLandmarkLocation(M.Stages[0].LandmarkName, bFoundGoal);
+			APawn* FootP = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
+			if (FootP && bFoundGoal && FVector::Dist2D(FootP->GetActorLocation(), GoalLoc) > 40000.0f)
+			{
+				const FVector HeroPos = FootP->GetActorLocation();
+				const int32 RN = City->FindNearestRoadNode(HeroPos);
+				const TArray<FHGRoadNode>& RNodes = City->GetRoadNodes();
+				FVector VehLoc = HeroPos + FootP->GetActorForwardVector() * 550.0f;
+				float VehYaw = FootP->GetActorRotation().Yaw;
+				if (RNodes.IsValidIndex(RN))
+				{
+					VehLoc = RNodes[RN].Location;
+					if (RNodes[RN].OutgoingEdgeIndices.Num() > 0)
+					{
+						const int32 NextN = City->GetRoadEdges()[RNodes[RN].OutgoingEdgeIndices[0]].ToNodeIdx;
+						if (RNodes.IsValidIndex(NextN))
+						{
+							const FVector Dir = (RNodes[NextN].Location - VehLoc).GetSafeNormal2D();
+							VehYaw = Dir.Rotation().Yaw;
+							VehLoc += Dir * 450.0f;
+						}
+					}
+				}
+				FHitResult G;
+				if (GetWorld()->LineTraceSingleByChannel(G, FVector(VehLoc.X, VehLoc.Y, 600.0f), FVector(VehLoc.X, VehLoc.Y, -300.0f), ECC_WorldStatic))
+				{
+					VehLoc.Z = FMath::Min(G.ImpactPoint.Z, 12.0f) + 4.0f;
+				}
+				else VehLoc.Z = 4.0f;
+				FActorSpawnParameters SP;
+				SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+				const EHGVehicleKind Kind = (M.Id == TEXT("M12") || M.Id == TEXT("M26")) ? EHGVehicleKind::SUV : EHGVehicleKind::AutoRickshaw;
+				if (AHGVehicleBase* ParkedRide = AHGVehicleBase::SpawnConfiguredVehicle(GetWorld(), FTransform(FRotator(0.0f, VehYaw, 0.0f), VehLoc), Kind, SP.SpawnCollisionHandlingOverride))
+				{
+					ParkedRide->ResetPhysicsUprightZeroVelocity(VehLoc, VehYaw);
+					StageVehicle = ParkedRide;
+					UE_LOG(LogHG, Log, TEXT("[STORY] Spawned drivable starter ride (%d) for %s at %s"), static_cast<int32>(Kind), *M.Id, *VehLoc.ToCompactString());
+				}
+			}
+		}
+	}
 }
 
 void UHGStorySubsystem::StopActiveMission()
@@ -275,7 +355,18 @@ void UHGStorySubsystem::StopActiveMission()
 void UHGStorySubsystem::RetryCurrentCheckpoint()
 {
 	if (!Missions.IsValidIndex(CurrentMissionIdx)) return;
-	StartMissionByIndex(CurrentMissionIdx, CurrentStageIdx);
+	// v2.0 FINAL_FIX: Allow scripted rescue to trigger again on checkpoint retry!
+	CompletedRescueMissions.Remove(Missions[CurrentMissionIdx].Id);
+	CombatElapsedSec = 0.0f;
+	// Restore player near active objective (NOT 2.4 km away at Jhanda Chowk!)
+	StartMissionByIndex(CurrentMissionIdx, CurrentStageIdx, false);
+	if (APawn* P = UGameplayStatics::GetPlayerPawn(GetWorld(), 0))
+	{
+		FVector SafeLoc = ActiveObjectiveLocation;
+		float SafeYaw = 0.0f;
+		FindOpenSpotNear(GetWorld(), ActiveObjectiveLocation, ActiveObjectiveLocation + FVector(1000.0f, 0.0f, 0.0f), P, SafeLoc, SafeYaw, true);
+		P->SetActorLocationAndRotation(SafeLoc, FRotator(0.0f, SafeYaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	}
 }
 
 void UHGStorySubsystem::SetupCurrentStage()
@@ -352,10 +443,11 @@ void UHGStorySubsystem::SetupCurrentStage()
 		for (int32 i = 0; i < Count; ++i)
 		{
 			const float Ang = (TWO_PI * i) / Count;
-			const FVector Offset(FMath::Cos(Ang) * 550.0f, FMath::Sin(Ang) * 550.0f, 110.0f);
-			FVector SpawnLoc = ActiveObjectiveLocation + Offset;
-			SpawnLoc.Z = City->GetTerrainZAt(SpawnLoc.X, SpawnLoc.Y) + 110.0f;
-			if (AHGPedestrianNPC* Enemy = GetWorld()->SpawnActor<AHGPedestrianNPC>(AHGPedestrianNPC::StaticClass(), SpawnLoc, FRotator::ZeroRotator, Params))
+			const FVector RawLoc = ActiveObjectiveLocation + FVector(FMath::Cos(Ang) * 1400.0f, FMath::Sin(Ang) * 1400.0f, 0.0f);
+			FVector SpawnLoc = RawLoc;
+			float SpawnYaw = 0.0f;
+			FindOpenSpotNear(GetWorld(), RawLoc, ActiveObjectiveLocation, nullptr, SpawnLoc, SpawnYaw, false);
+			if (AHGPedestrianNPC* Enemy = GetWorld()->SpawnActor<AHGPedestrianNPC>(AHGPedestrianNPC::StaticClass(), SpawnLoc, FRotator(0.0f, SpawnYaw, 0.0f), Params))
 			{
 				Enemy->InitializeNPC(Fac, FString::Printf(TEXT("enemy_%d"), i),
 					Fac == EHGFaction::Cartel ? TEXT("Jheel Cartel Hover-Runner") : TEXT("Koyla Combine Cyber-Enforcer"),
@@ -478,6 +570,25 @@ void UHGStorySubsystem::Tick(float DeltaTime)
 		{
 			MaybeShowBanter();
 		}
+	}
+
+	// v2.0 FINAL_FIX: Track real combat engagement time only while hero is within 60 m of living stage enemies!
+	bool bNearLivingEnemy = false;
+	for (const TWeakObjectPtr<AHGPedestrianNPC>& E : StageEnemies)
+	{
+		if (E.IsValid() && !E->IsStunned() && FVector::Dist2D(PlayerPawn->GetActorLocation(), E->GetActorLocation()) <= 6000.0f)
+		{
+			bNearLivingEnemy = true;
+			break;
+		}
+	}
+	if (bNearLivingEnemy)
+	{
+		CombatElapsedSec += DeltaTime;
+	}
+	else
+	{
+		CombatElapsedSec = 0.0f;
 	}
 
 	// v2.0: Check for scripted rescues
@@ -1081,65 +1192,56 @@ void UHGStorySubsystem::MaybePromptHeroSwitch()
 
 void UHGStorySubsystem::MaybeTriggerRescue()
 {
-	if (!RescueSubsystem) return;
-	if (!Missions.IsValidIndex(CurrentMissionIdx)) return;
+	if (!RescueSubsystem || !Missions.IsValidIndex(CurrentMissionIdx)) return;
 
 	const FHGMissionDef& M = Missions[CurrentMissionIdx];
 	const FString MissionId = M.Id;
 
-	// Only trigger once per mission attempt
+	// Only trigger once per mission attempt (cleared on RetryCurrentCheckpoint / StartMissionByIndex stage 0)
 	if (CompletedRescueMissions.Contains(MissionId)) return;
 
 	// M12: Roshan alone (Chapter 3 ambush)
 	// M26: Roshan + Sachin together (Chapter 5 showdown)
-	if (MissionId.Equals(TEXT("M12"), ESearchCase::IgnoreCase) ||
-	    MissionId.Equals(TEXT("M26"), ESearchCase::IgnoreCase))
+	if (!MissionId.Equals(TEXT("M12"), ESearchCase::IgnoreCase) &&
+	    !MissionId.Equals(TEXT("M26"), ESearchCase::IgnoreCase))
 	{
-		// Check if player is in trouble (low health or surrounded)
-		AHGPlayerCharacter* PlayerChar = nullptr;
-		if (UHGPartySubsystem* Party = GetWorld()->GetSubsystem<UHGPartySubsystem>())
-		{
-			PlayerChar = Party->GetActiveHero();
-		}
-		if (!PlayerChar) return;
+		return;
+	}
 
-		bool bTriggerRescue = false;
-		// Trigger if health is low (< 30%) or if 3+ enemies are very close
-		if (PlayerChar->GetHealth() < 30.0f)
-		{
-			bTriggerRescue = true;
-		}
-		else
-		{
-			// Count nearby enemies
-			int32 NearbyEnemies = 0;
-			for (const TWeakObjectPtr<AHGPedestrianNPC>& E : StageEnemies)
-			{
-				if (E.IsValid() && !E->IsStunned())
-				{
-					if (FVector::Dist2D(PlayerChar->GetActorLocation(), E->GetActorLocation()) < 2000.0f)
-					{
-						NearbyEnemies++;
-					}
-				}
-			}
-			if (NearbyEnemies >= 2)
-			{
-				bTriggerRescue = true;
-			}
-		}
-		// Guarantee rescue fires during combat stage in M12/M26 once enemies are present
-		if (!bTriggerRescue && StageEnemies.Num() >= 1)
-		{
-			bTriggerRescue = true;
-		}
+	AHGPlayerCharacter* PlayerChar = nullptr;
+	if (UHGPartySubsystem* Party = GetWorld()->GetSubsystem<UHGPartySubsystem>())
+	{
+		PlayerChar = Party->GetActiveHero();
+	}
+	if (!PlayerChar) return;
+	const FVector HeroLoc = PlayerChar->GetActorLocation();
 
-		if (bTriggerRescue)
+	// v2.0 FINAL_FIX: Hero MUST be within 60 m of living stage enemies!
+	int32 LivingWithin60m = 0;
+	int32 LivingWithin20m = 0;
+	for (const TWeakObjectPtr<AHGPedestrianNPC>& E : StageEnemies)
+	{
+		if (E.IsValid() && !E->IsStunned())
 		{
-			CompletedRescueMissions.Add(MissionId);
-			bool bBoth = MissionId.Equals(TEXT("M26"), ESearchCase::IgnoreCase);
-			RescueSubsystem->TriggerScriptedRescue(MissionId, bBoth, PlayerChar->GetActorLocation());
+			const float D = FVector::Dist2D(HeroLoc, E->GetActorLocation());
+			if (D <= 6000.0f) LivingWithin60m++;
+			if (D <= 2000.0f) LivingWithin20m++;
 		}
+	}
+	if (LivingWithin60m == 0) return;
+
+	const bool bLowHealth = (PlayerChar->GetHealth() < PlayerChar->GetMaxHealth() * 0.30f);
+	const bool bSurrounded = (LivingWithin20m >= 2);
+	const bool bLongFight = (CombatElapsedSec >= 20.0f);
+	if (!bLowHealth && !bSurrounded && !bLongFight) return;
+
+	const bool bBoth = MissionId.Equals(TEXT("M26"), ESearchCase::IgnoreCase);
+	// Only mark completed once TriggerScriptedRescue actually starts!
+	if (RescueSubsystem->TriggerScriptedRescue(MissionId, bBoth, HeroLoc))
+	{
+		CompletedRescueMissions.Add(MissionId);
+		UE_LOG(LogHG, Log, TEXT("[RESCUE] Started organically for %s (both=%d, within20m=%d, combatSec=%.1f, hp=%.0f)"),
+			*MissionId, bBoth ? 1 : 0, LivingWithin20m, CombatElapsedSec, PlayerChar->GetHealth());
 	}
 }
 
@@ -1187,5 +1289,127 @@ void UHGStorySubsystem::MaybeShowRahulSiyarLine()
 	if (AHGPlayerController* PC = Cast<AHGPlayerController>(UGameplayStatics::GetPlayerController(GetWorld(), 0)))
 	{
 		PC->ShowToastBanner(FString::Printf(TEXT("%s: \"%s\""), *Speaker, *Line));
+	}
+}
+
+bool UHGStorySubsystem::FindOpenSpotNear(UWorld* World, const FVector& Anchor, const FVector& FaceTarget, AActor* IgnoreActor, FVector& OutLoc, float& OutYawDeg, bool bPreferRoadSide)
+{
+	OutLoc = Anchor + FVector(0.0f, 0.0f, 98.0f);
+	const FVector ToTarget = (FaceTarget - Anchor).GetSafeNormal2D();
+	OutYawDeg = ToTarget.IsNearlyZero() ? 0.0f : ToTarget.Rotation().Yaw;
+	if (!World) return false;
+
+	// Build prioritized center candidates: road node side first (plaza/street), then anchor itself
+	TArray<FVector> Centers;
+	if (bPreferRoadSide)
+	{
+		if (UHGCityDataSubsystem* City = World->GetSubsystem<UHGCityDataSubsystem>())
+		{
+			const int32 RN = City->FindNearestRoadNode(Anchor);
+			const TArray<FHGRoadNode>& RNodes = City->GetRoadNodes();
+			if (RNodes.IsValidIndex(RN))
+			{
+				Centers.Add(RNodes[RN].Location);
+			}
+		}
+	}
+	Centers.Add(Anchor);
+
+	FCollisionQueryParams QP(SCENE_QUERY_STAT(HGFindOpenSpot), false);
+	if (IgnoreActor) QP.AddIgnoredActor(IgnoreActor);
+	const FCollisionShape Capsule = FCollisionShape::MakeCapsule(42.0f, 92.0f);
+
+	static const float Radii[] = { 0.0f, 600.0f, 1200.0f, 1800.0f, 2400.0f, 3200.0f };
+	constexpr int32 NumAngles = 16;
+
+	for (const FVector& Base : Centers)
+	{
+		for (float R : Radii)
+		{
+			const int32 Steps = (R == 0.0f) ? 1 : NumAngles;
+			for (int32 ai = 0; ai < Steps; ++ai)
+			{
+				const float Ang = (TWO_PI * ai) / static_cast<float>(Steps);
+				const FVector TestXY = Base + FVector(FMath::Cos(Ang) * R, FMath::Sin(Ang) * R, 0.0f);
+
+				// 1. Ground hit check
+				FHitResult Ground;
+				if (!World->LineTraceSingleByChannel(Ground, FVector(TestXY.X, TestXY.Y, 600.0f), FVector(TestXY.X, TestXY.Y, -600.0f), ECC_WorldStatic, QP))
+				{
+					continue;
+				}
+				if (Ground.ImpactNormal.Z < 0.72f || Ground.ImpactPoint.Z > 350.0f || Ground.ImpactPoint.Z < -80.0f)
+				{
+					continue;
+				}
+
+				const FVector CandLoc(TestXY.X, TestXY.Y, Ground.ImpactPoint.Z + 98.0f);
+
+				// 2. Zero capsule overlap (not inside any building, tower, or canopy column!)
+				if (World->OverlapBlockingTestByChannel(CandLoc, FQuat::Identity, ECC_WorldStatic, Capsule, QP))
+				{
+					continue;
+				}
+
+				// 3. Require at least 6 m clear behind the hero along the route-facing camera ray!
+				const FVector Dir = (FaceTarget - CandLoc).GetSafeNormal2D();
+				const float Yaw = Dir.IsNearlyZero() ? OutYawDeg : Dir.Rotation().Yaw;
+				const FVector CamStart = CandLoc + FVector(0.0f, 0.0f, 65.0f);
+				const FVector CamBack = CamStart - FRotator(0.0f, Yaw, 0.0f).Vector() * 600.0f;
+				FHitResult CamHit;
+				if (World->LineTraceSingleByChannel(CamHit, CamStart, CamBack, ECC_WorldStatic, QP))
+				{
+					continue;
+				}
+
+				OutLoc = CandLoc;
+				OutYawDeg = Yaw;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void UHGStorySubsystem::AuditAllMissionStarts(TArray<FString>& OutReportLines, int32& OutFailCount) const
+{
+	OutReportLines.Reset();
+	OutFailCount = 0;
+	UWorld* W = GetWorld();
+	UHGCityDataSubsystem* City = W ? W->GetSubsystem<UHGCityDataSubsystem>() : nullptr;
+	AHGCityLoader* Loader = W ? Cast<AHGCityLoader>(UGameplayStatics::GetActorOfClass(W, AHGCityLoader::StaticClass())) : nullptr;
+	if (!W || !City) return;
+
+	for (const FHGMissionDef& M : Missions)
+	{
+		bool bFound = false;
+		const FVector Anchor = City->GetLandmarkLocation(M.StartLandmark, bFound);
+		if (!bFound)
+		{
+			OutFailCount++;
+			OutReportLines.Add(FString::Printf(TEXT("FAIL %s: missing landmark '%s'"), *M.Id, *M.StartLandmark));
+			continue;
+		}
+		if (Loader) Loader->ForceStreamAroundLocation(Anchor);
+		FVector FaceTarget = Anchor + FVector(1000.0f, 0.0f, 0.0f);
+		if (M.Stages.Num() > 0 && !M.Stages[0].LandmarkName.IsEmpty())
+		{
+			bool bF2 = false;
+			const FVector S0 = City->GetLandmarkLocation(M.Stages[0].LandmarkName, bF2);
+			if (bF2 && FVector::Dist2D(S0, Anchor) > 200.0f) FaceTarget = S0;
+		}
+		FVector OutLoc;
+		float OutYaw = 0.0f;
+		const bool bOk = FindOpenSpotNear(W, Anchor, FaceTarget, nullptr, OutLoc, OutYaw, true);
+		if (!bOk)
+		{
+			OutFailCount++;
+			OutReportLines.Add(FString::Printf(TEXT("FAIL %s (%s): no 6m-camera-clear spot found!"), *M.Id, *M.StartLandmark));
+		}
+		else
+		{
+			OutReportLines.Add(FString::Printf(TEXT("PASS %s (%s): spot=(%.0f,%.0f,%.0f) yaw=%.0f dist=%.1fm"),
+				*M.Id, *M.StartLandmark, OutLoc.X, OutLoc.Y, OutLoc.Z, OutYaw, FVector::Dist2D(OutLoc, Anchor) / 100.0f));
+		}
 	}
 }

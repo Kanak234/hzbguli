@@ -1257,7 +1257,7 @@ void AHGCityLoader::UpdateNightStreetlampLights(const FVector& FocusLoc)
 		if (k < Closest.Num())
 		{
 			PL->SetWorldLocation(Closest[k].Value);
-			PL->SetIntensity(1450.0f * NightFactor);
+			PL->SetIntensity(650.0f * NightFactor);
 		}
 		else
 		{
@@ -2522,31 +2522,52 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 				}
 			}
 
-			// Slim curved streetlamps & electric poles flanking main roads — pulled back >= 6.5m from junctions!
-			if (Seg.HalfWidthM >= 2.2f && SegLen >= 12.0f)
+			// Slim curved streetlamps & electric poles flanking main roads — clear of ALL lanes, junctions & GPS routes!
+			auto ClearOfAllRoadsM = [&](const FVector2D& PtM, float MinPadM) -> bool
 			{
-				constexpr float LampStepM = 20.0f;
-				const float FirstLamp = FMath::CeilToFloat((Seg.CumDistStartM + 6.5f) / LampStepM) * LampStepM;
-				for (float Cum = FirstLamp; Cum <= Seg.CumDistStartM + SegLen - 6.5f; Cum += LampStepM)
+				for (const FHGSectorSegment2D& OS : *Roads)
+				{
+					const FVector2D AB = OS.B - OS.A;
+					const float L2 = AB.SizeSquared();
+					if (L2 < 0.01f) continue;
+					const float T = FMath::Clamp(FVector2D::DotProduct(PtM - OS.A, AB) / L2, 0.0f, 1.0f);
+					if (FVector2D::Distance(PtM, OS.A + AB * T) < OS.HalfWidthM + MinPadM) return false;
+				}
+				return true;
+			};
+			if (Seg.HalfWidthM >= 2.2f && SegLen >= 16.0f)
+			{
+				constexpr float LampStepM = 24.0f;
+				const float FirstLamp = FMath::CeilToFloat((Seg.CumDistStartM + 8.0f) / LampStepM) * LampStepM;
+				for (float Cum = FirstLamp; Cum <= Seg.CumDistStartM + SegLen - 8.0f; Cum += LampStepM)
 				{
 					const FVector2D RP = Seg.A + Dir * (Cum - Seg.CumDistStartM);
 					const int32 Idx = FMath::RoundToInt(Cum / LampStepM);
 					const float Side = ((Idx % 2) == 0) ? 1.0f : -1.0f;
-					const FVector2D LP = RP + Perp * Side * (Seg.HalfWidthM + 1.35f);
-					const float LampYaw = YawDeg + (Side > 0 ? -90.0f : 90.0f);
-					LampXfs.Emplace(FRotator(0.0f, LampYaw, 0.0f), FVector(LP.X * 100.0f, LP.Y * 100.0f, 10.0f), FVector::OneVector);
-					Slot.StreetlampBulbs.Emplace((LP.X - Perp.X * Side * 1.4f) * 100.0f, (LP.Y - Perp.Y * Side * 1.4f) * 100.0f, 610.0f);
+					const FVector2D LP = RP + Perp * Side * (Seg.HalfWidthM + 3.0f);
+					if (ClearOfAllRoadsM(LP, 2.2f))
+					{
+						const float LampYaw = YawDeg + (Side > 0 ? -90.0f : 90.0f);
+						LampXfs.Emplace(FRotator(0.0f, LampYaw, 0.0f), FVector(LP.X * 100.0f, LP.Y * 100.0f, 10.0f), FVector::OneVector);
+						Slot.StreetlampBulbs.Emplace((LP.X - Perp.X * Side * 1.4f) * 100.0f, (LP.Y - Perp.Y * Side * 1.4f) * 100.0f, 610.0f);
+					}
 
 					if ((Idx % 3) == 1)
 					{
-						const FVector2D PP = RP - Perp * Side * (Seg.HalfWidthM + 1.9f);
-						PoleXfs.Emplace(FRotator(0.0f, YawDeg, 0.0f), FVector(PP.X * 100.0f, PP.Y * 100.0f, 10.0f), FVector::OneVector);
+						const FVector2D PP = RP - Perp * Side * (Seg.HalfWidthM + 3.4f);
+						if (ClearOfAllRoadsM(PP, 2.2f))
+						{
+							PoleXfs.Emplace(FRotator(0.0f, YawDeg, 0.0f), FVector(PP.X * 100.0f, PP.Y * 100.0f, 10.0f), FVector::OneVector);
+						}
 					}
 					else if ((Idx % 4) == 2 && Seg.HalfWidthM >= 4.0f)
 					{
-						const FVector2D TP = RP + Perp * Side * (Seg.HalfWidthM + 2.6f);
-						if ((Idx % 8) == 2) PalmXfs.Emplace(FRotator(0.0f, Idx * 47.0f, 0.0f), FVector(TP.X * 100.0f, TP.Y * 100.0f, 10.0f), FVector(0.95f));
-						else NeemXfs.Emplace(FRotator(0.0f, Idx * 63.0f, 0.0f), FVector(TP.X * 100.0f, TP.Y * 100.0f, 10.0f), FVector(0.80f));
+						const FVector2D TP = RP + Perp * Side * (Seg.HalfWidthM + 3.8f);
+						if (ClearOfAllRoadsM(TP, 2.4f))
+						{
+							if ((Idx % 8) == 2) PalmXfs.Emplace(FRotator(0.0f, Idx * 47.0f, 0.0f), FVector(TP.X * 100.0f, TP.Y * 100.0f, 10.0f), FVector(0.95f));
+							else NeemXfs.Emplace(FRotator(0.0f, Idx * 63.0f, 0.0f), FVector(TP.X * 100.0f, TP.Y * 100.0f, 10.0f), FVector(0.80f));
+						}
 					}
 				}
 			}
@@ -2700,16 +2721,19 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 						InfRoofXfs.Emplace(FRotator(0.0f, FrontYaw, 0.0f), Pos + FVector(0.0f, 0.0f, Floors * 300.0f), FVector(SX, SY, 1.0f));
 						if ((Seed % 2u) == 0u) InfTankXfs.Emplace(FRotator(0.0f, FrontYaw, 0.0f), Pos + FVector(0.0f, 0.0f, Floors * 300.0f), FVector::OneVector);
 
-						// Roadside tree / chai stall accent in front pocket
-						const FVector2D FrontPtM = Seg.A + Dir * d + Perp * Side * (Seg.HalfWidthM + 2.5f);
-						if ((Seed % 5u) == 1u && !bIsOuterVillage && R3D_ChaiStall)
+						// Roadside tree / chai stall accent — strictly clear of ALL lanes, junctions & shopfronts!
+						const FVector2D FrontPtM = Seg.A + Dir * d + Perp * Side * (Seg.HalfWidthM + 4.2f);
+						if (!PointNearAnyRoad(FrontPtM, 2.8f) && PointClearOfWaterAndLandmarks(FrontPtM))
 						{
-							InfStallXfs.Emplace(FRotator(0.0f, FrontYaw, 0.0f), FVector(FrontPtM.X * 100.0f, FrontPtM.Y * 100.0f, 0.0f), FVector::OneVector);
-						}
-						else if ((Seed % 3u) == 0u)
-						{
-							if ((Seed & 1u) == 0u) InfTreeNeemXfs.Emplace(FRotator(0.0f, Seed % 360u, 0.0f), FVector(FrontPtM.X * 100.0f, FrontPtM.Y * 100.0f, 0.0f), FVector(0.82f));
-							else InfTreePalmXfs.Emplace(FRotator(0.0f, Seed % 360u, 0.0f), FVector(FrontPtM.X * 100.0f, FrontPtM.Y * 100.0f, 0.0f), FVector(0.92f));
+							if ((Seed % 5u) == 1u && !bIsOuterVillage && R3D_ChaiStall)
+							{
+								InfStallXfs.Emplace(FRotator(0.0f, FrontYaw, 0.0f), FVector(FrontPtM.X * 100.0f, FrontPtM.Y * 100.0f, 0.0f), FVector::OneVector);
+							}
+							else if ((Seed % 3u) == 0u)
+							{
+								if ((Seed & 1u) == 0u) InfTreeNeemXfs.Emplace(FRotator(0.0f, Seed % 360u, 0.0f), FVector(FrontPtM.X * 100.0f, FrontPtM.Y * 100.0f, 0.0f), FVector(0.82f));
+								else InfTreePalmXfs.Emplace(FRotator(0.0f, Seed % 360u, 0.0f), FVector(FrontPtM.X * 100.0f, FrontPtM.Y * 100.0f, 0.0f), FVector(0.92f));
+							}
 						}
 					}
 				}

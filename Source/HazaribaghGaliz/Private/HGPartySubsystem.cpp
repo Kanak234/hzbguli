@@ -6,6 +6,7 @@
 #include "HGPartnerAIController.h"
 #include "HGPlayerCharacter.h"
 #include "HGPlayerController.h"
+#include "HGStorySubsystem.h"
 #include "HGVehicleBase.h"
 #include "HGWantedDirectorSubsystem.h"
 #include "Camera/CameraActor.h"
@@ -21,6 +22,58 @@ void UHGPartySubsystem::OnWorldBeginPlay(UWorld& InWorld)
 void UHGPartySubsystem::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+
+	// v2.0 FINAL_FIX: Retry deferred save-load party restore until both hero pawns exist & TrySwitchHero succeeds
+	if (bPendingLoadParty)
+	{
+		AHGPlayerController* LPC = PendingLoadPC.Get();
+		if (RishiPawn.IsValid() && KishuPawn.IsValid() && LPC)
+		{
+			if (PendingLoadRishi.bValid)
+			{
+				RishiPawn->SetActorLocationAndRotation(FindSafeGroundNear(PendingLoadRishi.Location, RishiPawn.Get()), PendingLoadRishi.Rotation, false, nullptr, ETeleportType::TeleportPhysics);
+				RishiPawn->SetVitals(PendingLoadRishi.Health, PendingLoadRishi.Armor);
+				PendingLoadRishi.bValid = false;
+			}
+			if (PendingLoadKishu.bValid)
+			{
+				KishuPawn->SetActorLocationAndRotation(FindSafeGroundNear(PendingLoadKishu.Location, KishuPawn.Get()), PendingLoadKishu.Rotation, false, nullptr, ETeleportType::TeleportPhysics);
+				KishuPawn->SetVitals(PendingLoadKishu.Health, PendingLoadKishu.Armor);
+				PendingLoadKishu.bValid = false;
+			}
+			if (ActiveHeroId == PendingLoadActiveId)
+			{
+				bPendingLoadParty = false;
+				LPC->SetCachedHeroPawn(GetActiveHero());
+				LPC->SetViewTargetWithBlend(GetActiveHero(), 0.0f);
+			}
+			else
+			{
+				FString Reason;
+				if (TrySwitchHero(LPC, Reason, true))
+				{
+					bPendingLoadParty = false;
+					UE_LOG(LogHG, Log, TEXT("[PARTY] Deferred save-load hero switch succeeded -> %s"), *GetActiveHero()->GetHeroDisplayName());
+				}
+				else if (--PendingLoadRetriesLeft <= 0)
+				{
+					bPendingLoadParty = false;
+					UE_LOG(LogHG, Warning, TEXT("[PARTY] Save-load hero switch to %s FAILED after retries: %s (syncing HUD/camera to active hero %s)"),
+						(PendingLoadActiveId == EHGHeroId::Kishu) ? TEXT("Kishu") : TEXT("Rishi"),
+						*Reason, *GetActiveHero()->GetHeroDisplayName());
+					LPC->SetCachedHeroPawn(GetActiveHero());
+					LPC->SetViewTargetWithBlend(GetActiveHero(), 0.0f);
+				}
+			}
+		}
+		else if (--PendingLoadRetriesLeft <= 0)
+		{
+			bPendingLoadParty = false;
+			UE_LOG(LogHG, Warning, TEXT("[PARTY] Save-load aborted: hero pawns not ready (Rishi=%d Kishu=%d PC=%d)"),
+				RishiPawn.IsValid() ? 1 : 0, KishuPawn.IsValid() ? 1 : 0, LPC ? 1 : 0);
+		}
+	}
+
 	if (SwitchTransitionTimer > 0.0f)
 	{
 		SwitchTransitionTimer = FMath::Max(0.0f, SwitchTransitionTimer - DeltaTime);
@@ -101,15 +154,22 @@ void UHGPartySubsystem::SetScriptedSwitchBlocked(bool bBlocked, const FString& R
 FVector UHGPartySubsystem::FindSafeGroundNear(const FVector& Desired, AActor* IgnoreActor) const
 {
 	UWorld* World = GetWorld();
-	FVector Out = Desired;
-	if (!World) return Out;
+	if (!World) return Desired;
 
+	FVector SafeLoc = Desired;
+	float SafeYaw = IgnoreActor ? IgnoreActor->GetActorRotation().Yaw : 0.0f;
+	const FVector FaceTarget = Desired + (IgnoreActor ? IgnoreActor->GetActorForwardVector() * 1000.0f : FVector(1000.0f, 0.0f, 0.0f));
+	if (UHGStorySubsystem::FindOpenSpotNear(World, Desired, FaceTarget, IgnoreActor, SafeLoc, SafeYaw, false))
+	{
+		return SafeLoc;
+	}
+
+	FVector Out = Desired;
 	FHitResult Hit;
 	FCollisionQueryParams QP;
 	if (IgnoreActor) QP.AddIgnoredActor(IgnoreActor);
 	if (RishiPawn.IsValid()) QP.AddIgnoredActor(RishiPawn.Get());
 	if (KishuPawn.IsValid()) QP.AddIgnoredActor(KishuPawn.Get());
-
 	if (World->LineTraceSingleByChannel(Hit, Desired + FVector(0, 0, 500.0f), Desired - FVector(0, 0, 900.0f), ECC_WorldStatic, QP))
 	{
 		Out.Z = Hit.ImpactPoint.Z + 96.0f;
@@ -331,29 +391,71 @@ void UHGPartySubsystem::SavePartyStateTo(EHGHeroId& OutActiveId, FHGHeroSaveData
 
 void UHGPartySubsystem::ApplyPartyStateFrom(EHGHeroId InActiveId, const FHGHeroSaveData& InRishi, const FHGHeroSaveData& InKishu, AHGPlayerController* PC)
 {
-	if (RishiPawn.IsValid() && InRishi.bValid)
+	// Wait until BOTH hero pawns exist before switching!
+	if (!RishiPawn.IsValid() || !KishuPawn.IsValid())
+	{
+		if (PC && PC->GetPlayerCharacterRef())
+		{
+			EnsurePartyInitialized(PC, PC->GetPlayerCharacterRef());
+		}
+	}
+	if (!RishiPawn.IsValid() || !KishuPawn.IsValid())
+	{
+		bPendingLoadParty = true;
+		PendingLoadActiveId = InActiveId;
+		PendingLoadRishi = InRishi;
+		PendingLoadKishu = InKishu;
+		PendingLoadPC = PC;
+		PendingLoadRetriesLeft = 30;
+		UE_LOG(LogHG, Warning, TEXT("[PARTY] ApplyPartyStateFrom deferred: waiting for both hero pawns (Rishi=%d Kishu=%d)"),
+			RishiPawn.IsValid() ? 1 : 0, KishuPawn.IsValid() ? 1 : 0);
+		return;
+	}
+
+	if (InRishi.bValid)
 	{
 		RishiPawn->SetActorLocationAndRotation(FindSafeGroundNear(InRishi.Location, RishiPawn.Get()), InRishi.Rotation, false, nullptr, ETeleportType::TeleportPhysics);
 		RishiPawn->SetVitals(InRishi.Health, InRishi.Armor);
 	}
-	if (KishuPawn.IsValid())
+	if (InKishu.bValid)
 	{
-		if (InKishu.bValid)
-		{
-			KishuPawn->SetActorLocationAndRotation(FindSafeGroundNear(InKishu.Location, KishuPawn.Get()), InKishu.Rotation, false, nullptr, ETeleportType::TeleportPhysics);
-			KishuPawn->SetVitals(InKishu.Health, InKishu.Armor);
-		}
-		else if (RishiPawn.IsValid())
-		{
-			// Legacy v1 save migration: place Kishu safely beside Rishi!
-			const FVector SafeBeside = FindSafeGroundNear(RishiPawn->GetActorLocation() - RishiPawn->GetActorRightVector() * 210.0f, KishuPawn.Get());
-			KishuPawn->SetActorLocationAndRotation(SafeBeside, RishiPawn->GetActorRotation(), false, nullptr, ETeleportType::TeleportPhysics);
-			KishuPawn->SetVitals(100.0f, 50.0f);
-		}
+		KishuPawn->SetActorLocationAndRotation(FindSafeGroundNear(InKishu.Location, KishuPawn.Get()), InKishu.Rotation, false, nullptr, ETeleportType::TeleportPhysics);
+		KishuPawn->SetVitals(InKishu.Health, InKishu.Armor);
 	}
-	if (PC && ActiveHeroId != InActiveId)
+	else
 	{
-		FString Ignored;
-		TrySwitchHero(PC, Ignored, true);
+		// Legacy v1 save migration: place Kishu safely beside Rishi!
+		const FVector SafeBeside = FindSafeGroundNear(RishiPawn->GetActorLocation() - RishiPawn->GetActorRightVector() * 210.0f, KishuPawn.Get());
+		KishuPawn->SetActorLocationAndRotation(SafeBeside, RishiPawn->GetActorRotation(), false, nullptr, ETeleportType::TeleportPhysics);
+		KishuPawn->SetVitals(100.0f, 50.0f);
+	}
+
+	if (PC)
+	{
+		if (ActiveHeroId != InActiveId)
+		{
+			FString Reason;
+			if (!TrySwitchHero(PC, Reason, true))
+			{
+				bPendingLoadParty = true;
+				PendingLoadActiveId = InActiveId;
+				PendingLoadRishi = InRishi;
+				PendingLoadKishu = InKishu;
+				PendingLoadPC = PC;
+				PendingLoadRetriesLeft = 12;
+				UE_LOG(LogHG, Warning, TEXT("[PARTY] ApplyPartyStateFrom: TrySwitchHero failed (%s) — retrying for 12 ticks"), *Reason);
+			}
+		}
+		else
+		{
+			bPendingLoadParty = false;
+		}
+		// Keep HUD, camera, and active hero strictly in agreement!
+		if (AHGPlayerCharacter* Act = GetActiveHero())
+		{
+			PC->SetCachedHeroPawn(Act);
+			AActor* Target = Act->GetCurrentVehicle() ? static_cast<AActor*>(Act->GetCurrentVehicle()) : static_cast<AActor*>(Act);
+			PC->SetViewTargetWithBlend(Target, 0.0f);
+		}
 	}
 }
