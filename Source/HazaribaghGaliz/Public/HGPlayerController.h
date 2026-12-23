@@ -267,6 +267,19 @@ protected:
 	bool bSwitchVidPending = false;
 	FString PendingHeroShot;
 
+	// v2.0 Release Gate: 8-place city screenshot & 3-place FPS harness (-City8Test)
+	void StartCity8Test();
+	void TickCity8Test(float DeltaTime);
+	bool bRunCity8Test = false;
+	int32 City8Idx = 0;
+	float City8Timer = 0.0f;
+	int32 City8FpsFrames = 0;
+	float City8FpsAccum = 0.0f;
+	bool bCity8ShotPending = false;
+	FString PendingCity8Shot;
+	TArray<FString> City8FpsLines;
+	UPROPERTY(Transient) TObjectPtr<class ACameraActor> City8Cam;
+
 	// Step 1 live vehicle driving test harness state (-Step1DriveTest)
 	bool bRunStep1DriveTest = false;
 	int32 Step1VehIdx = 0;

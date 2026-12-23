@@ -238,85 +238,27 @@ void AHGPedestrianNPC::ApplyFactionOutfitColor()
 		TorsoMesh->SetRelativeScale3D(bIsFemale ? FVector(0.21f, 0.36f, 0.53f) : FVector(0.25f, 0.44f, 0.55f));
 	}
 
-	// v2.0 Real3D: Replace ALL bare mannequins with REAL clothed MPFB2 Indian NPCs!
-	// Female -> draped magenta saree with gold border, blouse, hair bun & bindi.
-	// Male   -> saffron long kurta, cream pyjama, brown shoes, hair & face.
-	bool bRealNpcLoaded = false;
+	// v2.0 HYBRID ART STYLE (Owner Decision 23 Dec): ALL people use original voxel characters.
+	// Never mix voxel people and 3D skeletal people.
 	if (USkeletalMeshComponent* Skel = GetMesh())
 	{
-		const TCHAR* MeshPath = bIsFemale
-			? TEXT("/Game/Real3D/Characters/SK_NPC_Saree/SK_NPC_Saree.SK_NPC_Saree")
-			: TEXT("/Game/Real3D/Characters/SK_NPC_Kurta/SK_NPC_Kurta.SK_NPC_Kurta");
-		if (USkeletalMesh* SM = LoadObject<USkeletalMesh>(nullptr, MeshPath))
-		{
-			Skel->SetSkeletalMesh(SM);
-			Skel->SetRelativeLocation(FVector(0.0f, 0.0f, -88.0f));
-			Skel->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
-			Skel->SetVisibility(true);
-			Skel->SetCastShadow(true);
-			Skel->SetAnimInstanceClass(nullptr);
-			// Assign every real PBR material explicitly by slot name so ZERO grey default clay ever shows!
-			static const TPair<const TCHAR*, const TCHAR*> SlotMats[] = {
-				{ TEXT("M_Char_Skin"),     TEXT("/Game/Real3D/Materials/M_Char_Skin.M_Char_Skin") },
-				{ TEXT("M_Char_Lips"),     TEXT("/Game/Real3D/Materials/M_Char_Lips.M_Char_Lips") },
-				{ TEXT("M_Char_EyeDark"),  TEXT("/Game/Real3D/Materials/M_Char_EyeDark.M_Char_EyeDark") },
-				{ TEXT("M_Char_EyeWhite"), TEXT("/Game/Real3D/Materials/M_Char_EyeWhite.M_Char_EyeWhite") },
-				{ TEXT("M_Char_Hair"),     TEXT("/Game/Real3D/Materials/M_Char_Hair.M_Char_Hair") },
-				{ TEXT("M_Char_Bindi"),    TEXT("/Game/Real3D/Materials/M_Char_Bindi.M_Char_Bindi") },
-				{ TEXT("M_Char_Sandal"),   TEXT("/Game/Real3D/Materials/M_Char_Sandal.M_Char_Sandal") },
-				{ TEXT("M_Char_SoleDark"), TEXT("/Game/Real3D/Materials/M_Char_SoleDark.M_Char_SoleDark") },
-				{ TEXT("M_Kurta_Saffron"), TEXT("/Game/Real3D/Materials/M_Char_Kurta.M_Char_Kurta") },
-				{ TEXT("M_Kurta_Pyjama"),  TEXT("/Game/Real3D/Materials/M_Char_Pyjama.M_Char_Pyjama") },
-				{ TEXT("M_Saree_Magenta"), TEXT("/Game/Real3D/Materials/M_Char_Saree.M_Char_Saree") },
-				{ TEXT("M_Saree_Gold"),    TEXT("/Game/Real3D/Materials/M_Char_SareeGold.M_Char_SareeGold") },
-				{ TEXT("M_Saree_Blouse"),  TEXT("/Game/Real3D/Materials/M_Char_Blouse.M_Char_Blouse") },
-			};
-			const TArray<FName> SlotNames = Skel->GetMaterialSlotNames();
-			for (int32 i = 0; i < SlotNames.Num(); ++i)
-			{
-				const FString SN = SlotNames[i].ToString();
-				for (const auto& KV : SlotMats)
-				{
-					if (SN.Contains(KV.Key))
-					{
-						if (UMaterialInterface* MI = LoadObject<UMaterialInterface>(nullptr, KV.Value))
-						{
-							Skel->SetMaterial(i, MI);
-						}
-						break;
-					}
-				}
-			}
-			const TCHAR* AnimBase = bIsFemale
-				? TEXT("/Game/Real3D/Characters/Anims/SK_NPC_Saree")
-				: TEXT("/Game/Real3D/Characters/Anims/SK_NPC_Kurta");
-			AnimIdle  = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MM_Idle.RTG_MM_Idle"), AnimBase));
-			AnimWalk  = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MF_Unarmed_Walk_Fwd.RTG_MF_Unarmed_Walk_Fwd"), AnimBase));
-			AnimJog   = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MF_Unarmed_Jog_Fwd.RTG_MF_Unarmed_Jog_Fwd"), AnimBase));
-			AnimDeath = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MM_Death_Front_01.RTG_MM_Death_Front_01"), AnimBase));
-			if (AnimIdle)
-			{
-				Skel->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-				Skel->PlayAnimation(AnimIdle, true);
-				CurrentPlayedAnim = AnimIdle;
-			}
-			bRealNpcLoaded = true;
-		}
+		Skel->SetVisibility(false, false);
+		Skel->SetHiddenInGame(true, false);
+		Skel->SetComponentTickEnabled(false);
+		Skel->SetAnimInstanceClass(nullptr);
 	}
-
-	if (bRealNpcLoaded)
+	CurrentPlayedAnim = nullptr;
+	AnimIdle = AnimWalk = AnimJog = AnimDeath = nullptr;
 	{
 		UStaticMeshComponent* CubeParts[] = {
 			TorsoMesh, HeadMesh, HairOrCapMesh, LeftArmMesh, RightArmMesh, LeftLegMesh, RightLegMesh,
 			FaceEyeWhiteL, FaceEyeWhiteR, FacePupilL, FacePupilR, FaceBrowL, FaceBrowR, FaceNoseMesh,
-			FaceMouthMesh, FaceMustacheMesh, FaceBindiMesh, HairBackBraidMesh, DupattaSashMesh,
-			LeftShoeMesh, RightShoeMesh
+			FaceMouthMesh, LeftShoeMesh, RightShoeMesh
 		};
 		for (UStaticMeshComponent* C : CubeParts)
 		{
-			if (C) C->SetVisibility(false, false);
+			if (C) C->SetVisibility(true, false);
 		}
-		return;
 	}
 
 	const bool bShowMustache = (!bIsFemale) && ((Faction == EHGFaction::Police) || (Hash % 3 != 0));

@@ -171,6 +171,12 @@ protected:
 	TObjectPtr<UStaticMeshComponent> LeftShoeMesh;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
 	TObjectPtr<UStaticMeshComponent> RightShoeMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> KishuPonytailMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> KishuBagMesh;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Voxel")
+	TObjectPtr<UStaticMeshComponent> KishuBagStrapMesh;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VFX")
 	TObjectPtr<class UPointLightComponent> MuzzleFlashLight;
 	float MuzzleFlashTimer = 0.0f;

@@ -96,6 +96,12 @@ void AHGPlayerController::BeginPlay()
 		FTimerHandle StartTimer;
 		GetWorldTimerManager().SetTimer(StartTimer, this, &AHGPlayerController::StartHeroSwitchTest, 4.5f, false);
 	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("City8Test")))
+	{
+		StartFreeRoamSimulator();
+		FTimerHandle StartTimer;
+		GetWorldTimerManager().SetTimer(StartTimer, this, &AHGPlayerController::StartCity8Test, 4.5f, false);
+	}
 	else if (FParse::Param(FCommandLine::Get(), TEXT("VoxelVisualTest")) || FParse::Param(FCommandLine::Get(), TEXT("Phase1Real3DTest")))
 	{
 		bRunVoxelVisualTest = true;
@@ -1504,6 +1510,10 @@ void AHGPlayerController::PlayerTick(float DeltaTime)
 	{
 		TickHeroSwitchTest(DeltaTime);
 	}
+	if (bRunCity8Test)
+	{
+		TickCity8Test(DeltaTime);
+	}
 }
 
 void AHGPlayerController::StartStep1DriveTest()
@@ -2325,20 +2335,17 @@ void AHGPlayerController::TickHeroSwitchTest(float DeltaTime)
 			{
 				R->SetActorTickEnabled(false);
 				K->SetActorTickEnabled(false);
-				if (UAnimSequence* WalkR = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma/RTG_MF_Unarmed_Walk_Fwd.RTG_MF_Unarmed_Walk_Fwd")))
+				// Mid-stride voxel walk pose for visual verification of both heroes
+				auto SetWalkPose = [](AHGPlayerCharacter* C, float Stride)
 				{
-					R->GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-					R->GetMesh()->PlayAnimation(WalkR, true);
-					R->GetMesh()->SetPosition(0.32f, false);
-					R->GetMesh()->SetPlayRate(0.0f);
-				}
-				if (UAnimSequence* WalkK = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Real3D/Characters/Anims/SK_Kishu/RTG_MF_Unarmed_Walk_Fwd.RTG_MF_Unarmed_Walk_Fwd")))
-				{
-					K->GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-					K->GetMesh()->PlayAnimation(WalkK, true);
-					K->GetMesh()->SetPosition(0.32f, false);
-					K->GetMesh()->SetPlayRate(0.0f);
-				}
+					if (!C) return;
+					if (USceneComponent* LL = Cast<USceneComponent>(C->GetDefaultSubobjectByName(TEXT("LeftLegPivot"))))  LL->SetRelativeRotation(FRotator(Stride, 0.f, 0.f));
+					if (USceneComponent* RL = Cast<USceneComponent>(C->GetDefaultSubobjectByName(TEXT("RightLegPivot")))) RL->SetRelativeRotation(FRotator(-Stride, 0.f, 0.f));
+					if (USceneComponent* LA = Cast<USceneComponent>(C->GetDefaultSubobjectByName(TEXT("LeftArmPivot"))))  LA->SetRelativeRotation(FRotator(-Stride * 0.85f, 0.f, 0.f));
+					if (USceneComponent* RA = Cast<USceneComponent>(C->GetDefaultSubobjectByName(TEXT("RightArmPivot")))) RA->SetRelativeRotation(FRotator(Stride * 0.85f, 0.f, 0.f));
+				};
+				SetWalkPose(R, 30.0f);
+				SetWalkPose(K, -28.0f);
 			}
 			const int32 AngleIdx = (HeroSwitchStep - 10) % 3; // 0=front, 1=side, 2=back
 			const FVector Mid = (R->GetActorLocation() + K->GetActorLocation()) * 0.5f + FVector(0.0f, 0.0f, 8.0f);
@@ -2495,6 +2502,101 @@ void AHGPlayerController::OnHeroSwitchFrameCaptured(int32 Width, int32 Height, c
 	}
 	TArray64<uint8> PngBytes;
 	FImageUtils::PNGCompressImageArray(Width, Height, Bitmap, PngBytes);
-	FFileHelper::SaveArrayToFile(PngBytes, *PendingHeroShot);
+	const FString OutPath = bCity8ShotPending ? PendingCity8Shot : PendingHeroShot;
+	FFileHelper::SaveArrayToFile(PngBytes, *OutPath);
 	bSwitchVidPending = false;
+	bCity8ShotPending = false;
+}
+
+void AHGPlayerController::StartCity8Test()
+{
+	IFileManager::Get().MakeDirectory(TEXT("F:/Projects/HazaribaghGaliz/Docs/city8"), true);
+	bRunCity8Test = true;
+	City8Idx = 0;
+	City8Timer = 0.0f;
+	City8FpsFrames = 0;
+	City8FpsAccum = 0.0f;
+	City8FpsLines.Empty();
+	if (UWorld* W = GetWorld())
+	{
+		if (UHGEnvironmentSubsystem* Env = W->GetSubsystem<UHGEnvironmentSubsystem>())
+		{
+			Env->SetTimeOfDay(13.0f);
+			Env->SetWeather(EHGWeatherType::Clear);
+		}
+		City8Cam = W->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), FVector(-34400.0f, 13400.0f, 340.0f), FRotator(-10.0f, 50.0f, 0.0f));
+	}
+}
+
+void AHGPlayerController::TickCity8Test(float DeltaTime)
+{
+	if (!bRunCity8Test || bCity8ShotPending) return;
+	struct FCitySpot { const TCHAR* Name; FVector PlayerLoc; FVector CamOffset; FRotator CamRot; bool bLogFps; };
+	static const FCitySpot Spots[] = {
+		{ TEXT("01_jhanda_chowk"), FVector(-34400, 14100, 100),  FVector(-850, -700, 260),  FRotator(-8, 40, 0),   true  },
+		{ TEXT("02_bus_stand"),    FVector(-17289, 65000, 100),  FVector(-1500, -1400, 420), FRotator(-12, 43, 0), false },
+		{ TEXT("03_jheel"),        FVector(35200, -54500, 100),  FVector(-1600, -1000, 460), FRotator(-12, 22, 0), true  },
+		{ TEXT("04_canary_hill"),  FVector(211000, -8200, 100),  FVector(-2200, -1200, 620), FRotator(-10, 18, 0), false },
+		{ TEXT("05_bara_bazar"),   FVector(-57970, 4200, 100),   FVector(-1200, -1000, 320), FRotator(-10, 40, 0), false },
+		{ TEXT("06_matwari"),      FVector(101701, 79500, 100),  FVector(-1200, -1000, 340), FRotator(-10, 40, 0), false },
+		{ TEXT("07_village"),      FVector(-155000, -145000, 100), FVector(-1400, -1000, 380), FRotator(-11, 35, 0), false },
+		{ TEXT("08_highway"),      FVector(195266, -400915, 100), FVector(-1800, -1100, 440), FRotator(-10, 28, 0), true  },
+	};
+	constexpr int32 NumSpots = UE_ARRAY_COUNT(Spots);
+	if (City8Idx >= NumSpots)
+	{
+		FString Out = TEXT("{\n  \"fps\": [\n");
+		for (int32 i = 0; i < City8FpsLines.Num(); ++i)
+		{
+			Out += TEXT("    ") + City8FpsLines[i] + (i + 1 < City8FpsLines.Num() ? TEXT(",\n") : TEXT("\n"));
+		}
+		Out += TEXT("  ]\n}\n");
+		FFileHelper::SaveStringToFile(Out, TEXT("F:/Projects/HazaribaghGaliz/Docs/city8_fps.json"));
+		UE_LOG(LogHG, Display, TEXT("[CITY8 TEST DONE]\n%s"), *Out);
+		bRunCity8Test = false;
+		FPlatformMisc::RequestExitWithStatus(false, 0);
+		return;
+	}
+
+	const FCitySpot& S = Spots[City8Idx];
+	if (City8Timer == 0.0f)
+	{
+		if (APawn* P = GetPawn())
+		{
+			P->SetActorLocation(S.PlayerLoc, false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		if (City8Cam)
+		{
+			City8Cam->SetActorLocation(S.PlayerLoc + S.CamOffset);
+			City8Cam->SetActorRotation(S.CamRot);
+			SetViewTargetWithBlend(City8Cam, 0.0f);
+		}
+		City8FpsFrames = 0;
+		City8FpsAccum = 0.0f;
+	}
+	City8Timer += DeltaTime;
+	if (City8Timer > 1.0f)
+	{
+		City8FpsFrames++;
+		City8FpsAccum += DeltaTime;
+	}
+	if (City8Timer >= 3.2f)
+	{
+		if (S.bLogFps && City8FpsAccum > 0.0f)
+		{
+			const float Fps = City8FpsFrames / City8FpsAccum;
+			City8FpsLines.Add(FString::Printf(TEXT("{\"place\":\"%s\",\"fps\":%.1f,\"frames\":%d}"), S.Name, Fps, City8FpsFrames));
+			UE_LOG(LogHG, Display, TEXT("[CITY8 FPS] %s = %.1f fps (%d frames)"), S.Name, Fps, City8FpsFrames);
+		}
+		if (GEngine && GEngine->GameViewport)
+		{
+			PendingCity8Shot = FString::Printf(TEXT("F:/Projects/HazaribaghGaliz/Docs/city8/%s.png"), S.Name);
+			bCity8ShotPending = true;
+			GEngine->GameViewport->OnScreenshotCaptured().RemoveAll(this);
+			GEngine->GameViewport->OnScreenshotCaptured().AddUObject(this, &AHGPlayerController::OnHeroSwitchFrameCaptured);
+			FScreenshotRequest::RequestScreenshot(false);
+		}
+		City8Idx++;
+		City8Timer = 0.0f;
+	}
 }

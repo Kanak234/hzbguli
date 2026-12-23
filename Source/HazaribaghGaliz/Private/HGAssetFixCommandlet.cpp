@@ -46,29 +46,26 @@ namespace
 		return bOk;
 	}
 
-	bool FixAutoRickshawPhysicsAsset()
+	bool FixVehiclePhysicsAsset(const TCHAR* MeshPath, const TCHAR* PaPkgPath, const TCHAR* PaObjPath, const TCHAR* PaName, const FVector& BoxSize, float CenterZ)
 	{
-		const TCHAR* MeshPath = TEXT("/Game/Vehicles/SK_AutoRickshaw_V2/SK_AutoRickshaw/SkeletalMeshes/SK_AutoRickshaw.SK_AutoRickshaw");
-		const TCHAR* PaPath   = TEXT("/Game/Vehicles/SK_AutoRickshaw_V2/SK_AutoRickshaw/SkeletalMeshes/SK_AutoRickshaw_PhysicsAsset.SK_AutoRickshaw_PhysicsAsset");
-
-		USkeletalMesh* AutoMesh = LoadObject<USkeletalMesh>(nullptr, MeshPath);
-		if (!AutoMesh)
+		USkeletalMesh* VehMesh = LoadObject<USkeletalMesh>(nullptr, MeshPath);
+		if (!VehMesh)
 		{
 			UE_LOG(LogHG, Error, TEXT("[HGAssetFix] FAILED to load %s"), MeshPath);
 			return false;
 		}
 
-		UPhysicsAsset* PA = LoadObject<UPhysicsAsset>(nullptr, PaPath);
+		UPhysicsAsset* PA = LoadObject<UPhysicsAsset>(nullptr, PaObjPath);
 		if (!PA)
 		{
-			UPackage* Pkg = CreatePackage(TEXT("/Game/Vehicles/SK_AutoRickshaw_V2/SK_AutoRickshaw/SkeletalMeshes/SK_AutoRickshaw_PhysicsAsset"));
-			PA = NewObject<UPhysicsAsset>(Pkg, TEXT("SK_AutoRickshaw_PhysicsAsset"), RF_Public | RF_Standalone);
+			UPackage* Pkg = CreatePackage(PaPkgPath);
+			PA = NewObject<UPhysicsAsset>(Pkg, PaName, RF_Public | RF_Standalone);
 		}
 
-		// Rebuild strictly as a single Root-anchored box clearing Z=0 by 42 cm (above 28 cm wheel radius)
+		// Single clean Root-anchored box clearing wheel radius safely -> zero self-collision, rock-solid Chaos driving!
 		PA->SkeletalBodySetups.Empty();
 		PA->ConstraintSetup.Empty();
-		PA->SetPreviewMesh(AutoMesh);
+		PA->SetPreviewMesh(VehMesh);
 
 		USkeletalBodySetup* BS = NewObject<USkeletalBodySetup>(PA, NAME_None, RF_Transactional);
 		BS->BoneName = TEXT("Root");
@@ -76,11 +73,11 @@ namespace
 		BS->CollisionReponse = EBodyCollisionResponse::BodyCollision_Enabled;
 
 		FKBoxElem Box;
-		Box.Center = FVector(0.0f, 0.0f, 102.0f);
+		Box.Center = FVector(0.0f, 0.0f, CenterZ);
 		Box.Rotation = FRotator::ZeroRotator;
-		Box.X = 224.0f;
-		Box.Y = 132.0f;
-		Box.Z = 120.0f; // MinZ = 42 cm -> safely clears road & wheels
+		Box.X = BoxSize.X;
+		Box.Y = BoxSize.Y;
+		Box.Z = BoxSize.Z;
 		BS->AggGeom.BoxElems.Add(Box);
 		BS->InvalidatePhysicsData();
 		BS->CreatePhysicsMeshes();
@@ -90,22 +87,35 @@ namespace
 		PA->UpdateBoundsBodiesArray();
 		PA->Modify();
 
-		AutoMesh->SetPhysicsAsset(PA);
-		AutoMesh->Modify();
+		VehMesh->SetPhysicsAsset(PA);
+		VehMesh->Modify();
 
 		const bool bSavedPA = SaveAssetPackage(PA);
-		const bool bSavedMesh = SaveAssetPackage(AutoMesh);
-		UE_LOG(LogHG, Display, TEXT("[HGAssetFix] AutoRickshaw PA saved=%d Mesh saved=%d (Root box 224x132x120 @ Z=102, MinZ=42)"), bSavedPA ? 1 : 0, bSavedMesh ? 1 : 0);
+		const bool bSavedMesh = SaveAssetPackage(VehMesh);
+		UE_LOG(LogHG, Display, TEXT("[HGAssetFix] %s PA saved=%d Mesh saved=%d (Root box %.0fx%.0fx%.0f @ Z=%.0f, MinZ=%.0f)"),
+			PaName, bSavedPA ? 1 : 0, bSavedMesh ? 1 : 0, BoxSize.X, BoxSize.Y, BoxSize.Z, CenterZ, CenterZ - BoxSize.Z * 0.5f);
 		return bSavedPA && bSavedMesh;
 	}
 
-	bool FixCharacterMaterials(const TCHAR* MeshPath)
+	bool FixCharacterMaterials(const TCHAR* MeshPath, bool bBindToManny = false)
 	{
 		USkeletalMesh* Skel = LoadObject<USkeletalMesh>(nullptr, MeshPath);
 		if (!Skel)
 		{
 			UE_LOG(LogHG, Error, TEXT("[HGAssetFix] FAILED to load character %s"), MeshPath);
 			return false;
+		}
+		if (bBindToManny)
+		{
+			if (USkeleton* Manny = LoadObject<USkeleton>(nullptr, TEXT("/Game/ThirdParty/Mannequins/Meshes/SK_Mannequin.SK_Mannequin")))
+			{
+				if (Skel->GetSkeleton() != Manny)
+				{
+					Skel->SetSkeleton(Manny);
+					Skel->Modify();
+					UE_LOG(LogHG, Display, TEXT("[HGAssetFix] Bound %s directly onto SK_Mannequin!"), *Skel->GetName());
+				}
+			}
 		}
 
 		static const TPair<const TCHAR*, const TCHAR*> SlotMats[] = {
@@ -117,12 +127,12 @@ namespace
 			{ TEXT("M_Char_Bindi"),    TEXT("/Game/Real3D/Materials/M_Char_Bindi.M_Char_Bindi") },
 			{ TEXT("M_Char_Sandal"),   TEXT("/Game/Real3D/Materials/M_Char_Sandal.M_Char_Sandal") },
 			{ TEXT("M_Char_SoleDark"), TEXT("/Game/Real3D/Materials/M_Char_SoleDark.M_Char_SoleDark") },
-			{ TEXT("M_Rana_Jacket"),   TEXT("/Game/Real3D/Materials/M_Char_RanaJacket.M_Char_RanaJacket") },
 			{ TEXT("M_Rana_JacketTrim"), TEXT("/Game/Real3D/Materials/M_Char_RanaJacketTrim.M_Char_RanaJacketTrim") },
+			{ TEXT("M_Rana_Jacket"),   TEXT("/Game/Real3D/Materials/M_Char_RanaJacket.M_Char_RanaJacket") },
 			{ TEXT("M_Rana_Tee"),      TEXT("/Game/Real3D/Materials/M_Char_RanaTee.M_Char_RanaTee") },
 			{ TEXT("M_Rana_Jeans"),    TEXT("/Game/Real3D/Materials/M_Char_RanaJeans.M_Char_RanaJeans") },
-			{ TEXT("M_Kishu_Jacket"),  TEXT("/Game/Real3D/Materials/M_Char_KishuJacket.M_Char_KishuJacket") },
 			{ TEXT("M_Kishu_JacketTrim"), TEXT("/Game/Real3D/Materials/M_Char_KishuJacketTrim.M_Char_KishuJacketTrim") },
+			{ TEXT("M_Kishu_Jacket"),  TEXT("/Game/Real3D/Materials/M_Char_KishuJacket.M_Char_KishuJacket") },
 			{ TEXT("M_Kishu_Tee"),     TEXT("/Game/Real3D/Materials/M_Char_KishuTee.M_Char_KishuTee") },
 			{ TEXT("M_Kishu_Cargo"),   TEXT("/Game/Real3D/Materials/M_Char_KishuCargo.M_Char_KishuCargo") },
 			{ TEXT("M_Kishu_Wrist"),   TEXT("/Game/Real3D/Materials/M_Char_KishuWrist.M_Char_KishuWrist") },
@@ -170,9 +180,9 @@ namespace
 		Skel->Modify();
 		const bool bOk = SaveAssetPackage(Skel);
 
-		// Keep exact pure-cm MPFB bone lengths: Skeleton translation mode on all limbs, Animation ONLY on root/pelvis!
+		// Never modify Epic's shared SK_Mannequin skeleton! Only set modes on legacy custom MPFB skeletons.
 		bool bSkelOk = true;
-		if (USkeleton* Skn = Skel->GetSkeleton())
+		if (USkeleton* Skn = Skel->GetSkeleton(); Skn && Skn->GetName() != TEXT("SK_Mannequin"))
 		{
 			const FReferenceSkeleton& RefSkel = Skn->GetReferenceSkeleton();
 			for (int32 Bi = 0; Bi < RefSkel.GetNum(); ++Bi)
@@ -421,11 +431,35 @@ int32 UHGAssetFixCommandlet::Main(const FString& Params)
 #if WITH_EDITOR
 	UE_LOG(LogHG, Display, TEXT("=== HGAssetFixCommandlet START ==="));
 	bool bAllOk = true;
-	bAllOk &= FixAutoRickshawPhysicsAsset();
-	bAllOk &= FixCharacterMaterials(TEXT("/Game/Real3D/Characters/SK_Rana_Verma/SK_Rana_Verma.SK_Rana_Verma"));
-	bAllOk &= FixCharacterMaterials(TEXT("/Game/Real3D/Characters/SK_Kishu/SK_Kishu.SK_Kishu"));
-	bAllOk &= FixCharacterMaterials(TEXT("/Game/Real3D/Characters/SK_NPC_Kurta/SK_NPC_Kurta.SK_NPC_Kurta"));
-	bAllOk &= FixCharacterMaterials(TEXT("/Game/Real3D/Characters/SK_NPC_Saree/SK_NPC_Saree.SK_NPC_Saree"));
+	bAllOk &= FixVehiclePhysicsAsset(
+		TEXT("/Game/Vehicles/SK_AutoRickshaw_V2/SK_AutoRickshaw/SkeletalMeshes/SK_AutoRickshaw.SK_AutoRickshaw"),
+		TEXT("/Game/Vehicles/SK_AutoRickshaw_V2/SK_AutoRickshaw/SkeletalMeshes/SK_AutoRickshaw_PhysicsAsset"),
+		TEXT("/Game/Vehicles/SK_AutoRickshaw_V2/SK_AutoRickshaw/SkeletalMeshes/SK_AutoRickshaw_PhysicsAsset.SK_AutoRickshaw_PhysicsAsset"),
+		TEXT("SK_AutoRickshaw_PhysicsAsset"), FVector(224.0f, 132.0f, 120.0f), 102.0f);
+	bAllOk &= FixVehiclePhysicsAsset(
+		TEXT("/Game/Vehicles/SK_Bike/SK_Bike/SkeletalMeshes/SK_Bike.SK_Bike"),
+		TEXT("/Game/Vehicles/SK_Bike/SK_Bike/SkeletalMeshes/SK_Bike_PhysicsAsset"),
+		TEXT("/Game/Vehicles/SK_Bike/SK_Bike/SkeletalMeshes/SK_Bike_PhysicsAsset.SK_Bike_PhysicsAsset"),
+		TEXT("SK_Bike_PhysicsAsset"), FVector(168.0f, 44.0f, 72.0f), 78.0f);
+	bAllOk &= FixVehiclePhysicsAsset(
+		TEXT("/Game/Vehicles/SK_DamodarSUV/SK_DamodarSUV/SkeletalMeshes/SK_DamodarSUV.SK_DamodarSUV"),
+		TEXT("/Game/Vehicles/SK_DamodarSUV/SK_DamodarSUV/SkeletalMeshes/SK_DamodarSUV_PhysicsAsset"),
+		TEXT("/Game/Vehicles/SK_DamodarSUV/SK_DamodarSUV/SkeletalMeshes/SK_DamodarSUV_PhysicsAsset.SK_DamodarSUV_PhysicsAsset"),
+		TEXT("SK_DamodarSUV_PhysicsAsset"), FVector(390.0f, 178.0f, 120.0f), 112.0f);
+	bAllOk &= FixVehiclePhysicsAsset(
+		TEXT("/Game/Vehicles/SK_PoliceCruiser/SK_PoliceCruiser/SkeletalMeshes/SK_PoliceCruiser.SK_PoliceCruiser"),
+		TEXT("/Game/Vehicles/SK_PoliceCruiser/SK_PoliceCruiser/SkeletalMeshes/SK_PoliceCruiser_PhysicsAsset"),
+		TEXT("/Game/Vehicles/SK_PoliceCruiser/SK_PoliceCruiser/SkeletalMeshes/SK_PoliceCruiser_PhysicsAsset.SK_PoliceCruiser_PhysicsAsset"),
+		TEXT("SK_PoliceCruiser_PhysicsAsset"), FVector(390.0f, 178.0f, 120.0f), 112.0f);
+	bAllOk &= FixVehiclePhysicsAsset(
+		TEXT("/Game/Vehicles/SK_JheelBus/SK_JheelBus/SkeletalMeshes/SK_JheelBus.SK_JheelBus"),
+		TEXT("/Game/Vehicles/SK_JheelBus/SK_JheelBus/SkeletalMeshes/SK_JheelBus_PhysicsAsset"),
+		TEXT("/Game/Vehicles/SK_JheelBus/SK_JheelBus/SkeletalMeshes/SK_JheelBus_PhysicsAsset.SK_JheelBus_PhysicsAsset"),
+		TEXT("SK_JheelBus_PhysicsAsset"), FVector(790.0f, 224.0f, 210.0f), 172.0f);
+	bAllOk &= FixCharacterMaterials(TEXT("/Game/Real3D/Characters/SK_Rana_Verma/SK_Rana_Verma.SK_Rana_Verma"), true);
+	bAllOk &= FixCharacterMaterials(TEXT("/Game/Real3D/Characters/SK_Kishu/SK_Kishu.SK_Kishu"), false);
+	bAllOk &= FixCharacterMaterials(TEXT("/Game/Real3D/Characters/SK_NPC_Kurta/SK_NPC_Kurta.SK_NPC_Kurta"), false);
+	bAllOk &= FixCharacterMaterials(TEXT("/Game/Real3D/Characters/SK_NPC_Saree/SK_NPC_Saree.SK_NPC_Saree"), false);
 	if (Params.Contains(TEXT("RebuildProceduralAnims")))
 	{
 		bAllOk &= FixCharacterAnimBoneLengths(TEXT("/Game/Real3D/Characters/SK_Rana_Verma/SK_Rana_Verma.SK_Rana_Verma"), TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma"));

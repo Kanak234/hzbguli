@@ -126,6 +126,13 @@ void AHGPlayerCharacter::BuildCharacterMeshRig()
 	FaceMouthMesh = MakeBlock(TEXT("PlayerMouth"),     RootComponent, FVector(15.4f,  0.0f, 41.8f), FVector(0.02f, 0.088f, 0.020f));
 	LeftShoeMesh  = MakeBlock(TEXT("PlayerLeftShoe"),  LeftLegPivot,  FVector(3.0f,   0.0f, -59.0f), FVector(0.28f, 0.21f, 0.10f));
 	RightShoeMesh = MakeBlock(TEXT("PlayerRightShoe"), RightLegPivot, FVector(3.0f,   0.0f, -59.0f), FVector(0.28f, 0.21f, 0.10f));
+	KishuPonytailMesh = MakeBlock(TEXT("KishuPonytail"), RootComponent, FVector(-17.0f, 0.0f, 52.0f), FVector(0.10f, 0.10f, 0.26f));
+	KishuBagMesh      = MakeBlock(TEXT("KishuBag"),      RootComponent, FVector(-16.0f, 10.0f, -6.0f), FVector(0.14f, 0.22f, 0.24f));
+	KishuBagStrapMesh = MakeBlock(TEXT("KishuBagStrap"), RootComponent, FVector(0.0f, 0.0f, 8.0f), FVector(0.29f, 0.06f, 0.50f));
+	KishuBagStrapMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, 28.0f));
+	KishuPonytailMesh->SetVisibility(false);
+	KishuBagMesh->SetVisibility(false);
+	KishuBagStrapMesh->SetVisibility(false);
 
 	EmpBeamMesh = MakeBlock(TEXT("EmpBeamMesh"), RootComponent, FVector::ZeroVector, FVector(0.01f));
 	EmpBeamMesh->SetUsingAbsoluteLocation(true);
@@ -176,80 +183,33 @@ void AHGPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// v2.0 Real3D: Load REAL clothed MPFB2 Rishi skeletal mesh (brown skin, face, hair, cobalt jacket, dark jeans, sneakers)!
-	// ZERO bare mannequins!
-	bool bRealRigLoaded = false;
+	// v2.0 HYBRID ART STYLE (Owner Decision 23 Dec): ALL people use original voxel characters.
+	// Never mix voxel people and 3D skeletal people.
 	if (USkeletalMeshComponent* Skel = GetMesh())
 	{
-		if (USkeletalMesh* HeroMesh = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Real3D/Characters/SK_Rana_Verma/SK_Rana_Verma.SK_Rana_Verma")))
-		{
-			Skel->SetSkeletalMesh(HeroMesh);
-			Skel->SetRelativeLocation(FVector(0.0f, 0.0f, -92.0f));
-			Skel->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
-			Skel->SetVisibility(true);
-			Skel->SetCastShadow(true);
-			Skel->SetAnimInstanceClass(nullptr);
-			// Materials (all 13/13 & 17/17 slots including JacketTrim, Bag, Strap, Buckle, HairTie)
-			// are permanently mapped & saved directly onto SK_Rana_Verma / SK_Kishu by HGAssetFixCommandlet!
-			// Attach weapon prop & muzzle flash light to the real skeletal hand bone (hand_r) when available!
-			if (Skel->DoesSocketExist(TEXT("hand_r")) || Skel->GetBoneIndex(TEXT("hand_r")) != INDEX_NONE)
-			{
-				if (StunnerPropMesh)
-				{
-					StunnerPropMesh->AttachToComponent(Skel, FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("hand_r"));
-					StunnerPropMesh->SetRelativeLocation(FVector(10.0f, 0.0f, 2.0f));
-					StunnerPropMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, 0.0f));
-					StunnerPropMesh->SetRelativeScale3D(FVector(0.40f, 0.08f, 0.10f));
-				}
-				if (MuzzleFlashLight)
-				{
-					MuzzleFlashLight->AttachToComponent(Skel, FAttachmentTransformRules::SnapToTargetNotIncludingScale, TEXT("hand_r"));
-					MuzzleFlashLight->SetRelativeLocation(FVector(36.0f, 0.0f, 4.0f));
-				}
-			}
-			// Load retargeted MPFB animations & immediately start Idle so Rishi NEVER sits in A-pose!
-			AnimIdle  = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma/RTG_MM_Idle.RTG_MM_Idle"));
-			AnimWalk  = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma/RTG_MF_Unarmed_Walk_Fwd.RTG_MF_Unarmed_Walk_Fwd"));
-			AnimJog   = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma/RTG_MF_Unarmed_Jog_Fwd.RTG_MF_Unarmed_Jog_Fwd"));
-			AnimJump  = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma/RTG_MM_Jump.RTG_MM_Jump"));
-			AnimFall  = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma/RTG_MM_Fall_Loop.RTG_MM_Fall_Loop"));
-			AnimDeath = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma/RTG_MM_Death_Front_01.RTG_MM_Death_Front_01"));
-			if (AnimIdle)
-			{
-				Skel->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-				Skel->PlayAnimation(AnimIdle, true);
-				CurrentPlayedAnim = AnimIdle;
-			}
-			// Diagnostic log proving exact runtime material slot names & assigned materials!
-			for (int32 i = 0; i < Skel->GetNumMaterials(); ++i)
-			{
-				UMaterialInterface* RM = Skel->GetMaterial(i);
-				const FName SN = Skel->GetMaterialSlotNames().IsValidIndex(i) ? Skel->GetMaterialSlotNames()[i] : NAME_None;
-				UE_LOG(LogHG, Log, TEXT("[RANA MAT] slot[%d]='%s' -> '%s'"),
-					i, *SN.ToString(),
-					RM ? *RM->GetName() : TEXT("NULL"));
-			}
-			bRealRigLoaded = true;
-		}
+		Skel->SetVisibility(false, false);
+		Skel->SetHiddenInGame(true, false);
+		Skel->SetComponentTickEnabled(false);
+		Skel->SetAnimInstanceClass(nullptr);
+	}
+	CurrentPlayedAnim = nullptr;
+	AnimIdle = AnimWalk = AnimJog = AnimJump = AnimFall = AnimDeath = nullptr;
+
+	// Ensure weapon prop & muzzle flash live on the voxel right-arm pivot
+	if (StunnerPropMesh && RightArmPivot)
+	{
+		StunnerPropMesh->AttachToComponent(RightArmPivot, FAttachmentTransformRules::KeepRelativeTransform);
+		StunnerPropMesh->SetRelativeLocation(FVector(22.0f, 0.0f, -42.0f));
+		StunnerPropMesh->SetRelativeRotation(FRotator::ZeroRotator);
+		StunnerPropMesh->SetRelativeScale3D(FVector(0.46f, 0.10f, 0.12f));
+	}
+	if (MuzzleFlashLight && RightArmPivot)
+	{
+		MuzzleFlashLight->AttachToComponent(RightArmPivot, FAttachmentTransformRules::KeepRelativeTransform);
+		MuzzleFlashLight->SetRelativeLocation(FVector(52.0f, 0.0f, -40.0f));
 	}
 
-	if (bRealRigLoaded)
-	{
-		// Hide ALL legacy cube body parts so zero voxels ever show on the player!
-		UStaticMeshComponent* CubeParts[] = {
-			JacketTorsoMesh, HeadMesh, HairCapMesh, LeftArmMesh, RightArmMesh, LeftLegMesh, RightLegMesh,
-			FaceEyeWhiteL, FaceEyeWhiteR, FacePupilL, FacePupilR, FaceBrowL, FaceBrowR, FaceNoseMesh,
-			FaceMouthMesh, LeftShoeMesh, RightShoeMesh
-		};
-		for (UStaticMeshComponent* C : CubeParts)
-		{
-			if (C) C->SetVisibility(false, false);
-		}
-	}
-	else
-	{
-		UE_LOG(LogHG, Error, TEXT("AHGPlayerCharacter: Failed to load Real3D skeletal mesh SK_Rana_Verma / SK_Kishu!"));
-	}
+	LoadHeroSkeletalAppearance(HeroId);
 
 	// EMP beam: unlit neon cyan
 	if (UMaterialInterface* Neon = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Real3D/Materials/MI_Neon_Cyan.MI_Neon_Cyan")))
@@ -282,52 +242,53 @@ void AHGPlayerCharacter::Tick(float DeltaTime)
 		if (MuzzleFlashTimer <= 0.0f && EmpBeamMesh) EmpBeamMesh->SetVisibility(false);
 	}
 
-	// Drive real retargeted skeletal animations cleanly from speed & airborne state (NEVER A-pose!)
+	// v2.0 HYBRID: Code-driven voxel character animation (idle breathe, walk, run, aim, sit, jump)
 	const float Speed2D = GetVelocity().Size2D();
-	if (USkeletalMeshComponent* Skel = GetMesh(); Skel && CurrentPlayedAnim)
+	const bool bSitting = CurrentVehicle.IsValid();
+	float TargetLegL = 0.0f, TargetLegR = 0.0f, TargetArmL = 0.0f, TargetArmR = 0.0f;
+	if (bSitting)
 	{
-		UAnimSequence* WantAnim = AnimIdle;
-		bool bLoop = true;
-		if (GetCharacterMovement() && GetCharacterMovement()->IsFalling())
-		{
-			WantAnim = (GetVelocity().Z > 60.0f && AnimJump) ? AnimJump : (AnimFall ? AnimFall : AnimIdle);
-			bLoop = (WantAnim == AnimFall);
-		}
-		else if (Speed2D > 290.0f && AnimJog) WantAnim = AnimJog;
-		else if (Speed2D > 20.0f && AnimWalk) WantAnim = AnimWalk;
-
-		if (WantAnim && WantAnim != CurrentPlayedAnim)
-		{
-			Skel->PlayAnimation(WantAnim, bLoop);
-			CurrentPlayedAnim = WantAnim;
-		}
-		// Match playback speed proportionally to real ground velocity to prevent foot sliding!
-		if (WantAnim == AnimWalk) Skel->SetPlayRate(FMath::Clamp(Speed2D / 165.0f, 0.55f, 1.85f));
-		else if (WantAnim == AnimJog) Skel->SetPlayRate(FMath::Clamp(Speed2D / 420.0f, 0.65f, 1.65f));
-		else Skel->SetPlayRate(1.0f);
+		TargetLegL = 78.0f;
+		TargetLegR = 78.0f;
+		TargetArmL = 52.0f;
+		TargetArmR = 52.0f;
+		WalkAnimPhase = 0.0f;
+	}
+	else if (GetCharacterMovement() && GetCharacterMovement()->IsFalling())
+	{
+		TargetLegL = 18.0f;
+		TargetLegR = -18.0f;
+		TargetArmL = 32.0f;
+		TargetArmR = -22.0f;
+	}
+	else if (Speed2D > 12.0f)
+	{
+		WalkAnimPhase += DeltaTime * FMath::Clamp(Speed2D * 0.028f, 4.0f, 13.0f);
+		const float Amp = FMath::Clamp(Speed2D / 420.0f, 0.30f, 1.05f) * 38.0f;
+		const float Swing = FMath::Sin(WalkAnimPhase) * Amp;
+		TargetLegL = Swing;
+		TargetLegR = -Swing;
+		TargetArmL = -Swing * 0.85f;
+		TargetArmR = bUseBijliStunner ? (82.0f + Swing * 0.08f) : (Swing * 0.85f);
 	}
 	else
 	{
-		// Fallback cube pivot swing only if skeletal mesh is missing
-		float TargetSwing = 0.0f;
-		if (Speed2D > 12.0f)
-		{
-			WalkAnimPhase += DeltaTime * FMath::Clamp(Speed2D * 0.028f, 4.0f, 12.5f);
-			const float Amp = FMath::Clamp(Speed2D / 420.0f, 0.30f, 1.0f) * 38.0f;
-			TargetSwing = FMath::Sin(WalkAnimPhase) * Amp;
-		}
-		else WalkAnimPhase = 0.0f;
-		const auto SetPivotPitch = [DeltaTime](USceneComponent* Pivot, float TargetPitch)
-		{
-			if (!Pivot) return;
-			const float NewPitch = FMath::FInterpTo(Pivot->GetRelativeRotation().Pitch, TargetPitch, DeltaTime, 14.0f);
-			Pivot->SetRelativeRotation(FRotator(NewPitch, 0.0f, 0.0f));
-		};
-		SetPivotPitch(LeftLegPivot,  TargetSwing);
-		SetPivotPitch(RightLegPivot, -TargetSwing);
-		SetPivotPitch(LeftArmPivot,  -TargetSwing * 0.85f);
-		SetPivotPitch(RightArmPivot, bUseBijliStunner ? (12.0f + TargetSwing * 0.35f) : (TargetSwing * 0.85f));
+		// Subtle idle breathing sway so heroes never look frozen
+		const float Breathe = FMath::Sin(GetWorld()->GetTimeSeconds() * 2.2f);
+		TargetArmL = Breathe * 2.5f - 2.0f;
+		TargetArmR = bUseBijliStunner ? 82.0f : (-Breathe * 2.5f + 2.0f);
+		WalkAnimPhase = 0.0f;
 	}
+	const auto SetPivotPitch = [DeltaTime](USceneComponent* Pivot, float TargetPitch)
+	{
+		if (!Pivot) return;
+		const float NewPitch = FMath::FInterpTo(Pivot->GetRelativeRotation().Pitch, TargetPitch, DeltaTime, 14.0f);
+		Pivot->SetRelativeRotation(FRotator(NewPitch, 0.0f, 0.0f));
+	};
+	SetPivotPitch(LeftLegPivot,  TargetLegL);
+	SetPivotPitch(RightLegPivot, TargetLegR);
+	SetPivotPitch(LeftArmPivot,  TargetArmL);
+	SetPivotPitch(RightArmPivot, TargetArmR);
 }
 
 void AHGPlayerCharacter::MoveInput(const FVector2D& Axis)
@@ -381,25 +342,20 @@ void AHGPlayerCharacter::SetFirstPersonView(bool bFirstPerson)
 	bUseControllerRotationYaw = bFirstPerson;
 	GetCharacterMovement()->bOrientRotationToMovement = !bFirstPerson;
 
-	// Real skeletal rig: NEVER unhide legacy cube HeadParts! Hide own mesh in FPP via SetOwnerNoSee.
-	if (USkeletalMeshComponent* Skel = GetMesh(); Skel && Skel->GetSkeletalMeshAsset())
+	// v2.0 HYBRID: Show voxel head parts in TPP, hide them in FPP
+	UStaticMeshComponent* HeadParts[] = { HeadMesh, HairCapMesh, KishuPonytailMesh,
+		FaceEyeWhiteL, FaceEyeWhiteR, FacePupilL, FacePupilR,
+		FaceBrowL, FaceBrowR, FaceNoseMesh, FaceMouthMesh };
+	for (UStaticMeshComponent* Part : HeadParts)
 	{
-		Skel->SetOwnerNoSee(bFirstPerson);
-		Skel->SetVisibility(true);
-		UStaticMeshComponent* HeadParts[] = { HeadMesh, HairCapMesh, FaceEyeWhiteL, FaceEyeWhiteR, FacePupilL, FacePupilR,
-			FaceBrowL, FaceBrowR, FaceNoseMesh, FaceMouthMesh };
-		for (UStaticMeshComponent* Part : HeadParts)
+		if (!Part) continue;
+		if (Part == KishuPonytailMesh)
 		{
-			if (Part) Part->SetVisibility(false);
+			Part->SetVisibility(!bFirstPerson && (HeroId == EHGHeroId::Kishu));
 		}
-	}
-	else
-	{
-		UStaticMeshComponent* HeadParts[] = { HeadMesh, HairCapMesh, FaceEyeWhiteL, FaceEyeWhiteR, FacePupilL, FacePupilR,
-			FaceBrowL, FaceBrowR, FaceNoseMesh, FaceMouthMesh };
-		for (UStaticMeshComponent* Part : HeadParts)
+		else
 		{
-			if (Part) Part->SetVisibility(!bFirstPerson);
+			Part->SetVisibility(!bFirstPerson);
 		}
 	}
 }
@@ -707,47 +663,52 @@ void AHGPlayerCharacter::ApplyHeroProfile(EHGHeroId InHeroId)
 
 void AHGPlayerCharacter::LoadHeroSkeletalAppearance(EHGHeroId InHeroId)
 {
-	USkeletalMeshComponent* Skel = GetMesh();
-	if (!Skel) return;
-	const bool bIsKishu = (InHeroId == EHGHeroId::Kishu);
-	const TCHAR* MeshPath = bIsKishu
-		? TEXT("/Game/Real3D/Characters/SK_Kishu/SK_Kishu.SK_Kishu")
-		: TEXT("/Game/Real3D/Characters/SK_Rana_Verma/SK_Rana_Verma.SK_Rana_Verma");
-	const TCHAR* AnimBase = bIsKishu
-		? TEXT("/Game/Real3D/Characters/Anims/SK_Kishu")
-		: TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma");
-
-	if (USkeletalMesh* SM = LoadObject<USkeletalMesh>(nullptr, MeshPath))
+	// v2.0 HYBRID ART STYLE: Both heroes use crisp, distinct voxel characters (never mix voxel & 3D people!).
+	if (USkeletalMeshComponent* Skel = GetMesh())
 	{
-		Skel->SetSkeletalMesh(SM);
-		Skel->SetRelativeLocation(FVector(0.0f, 0.0f, bIsKishu ? -88.0f : -92.0f));
-		Skel->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
-		Skel->SetVisibility(true);
-		Skel->SetCastShadow(true);
-
-		// Materials (all 13/13 & 17/17 slots including JacketTrim, Bag, Strap, Buckle, HairTie)
-		// are permanently saved directly on SK_Rana_Verma / SK_Kishu by HGAssetFixCommandlet!
-		Skel->EmptyOverrideMaterials();
-
-		AnimIdle  = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MM_Idle.RTG_MM_Idle"), AnimBase));
-		AnimWalk  = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MF_Unarmed_Walk_Fwd.RTG_MF_Unarmed_Walk_Fwd"), AnimBase));
-		AnimJog   = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MF_Unarmed_Jog_Fwd.RTG_MF_Unarmed_Jog_Fwd"), AnimBase));
-		AnimJump  = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MM_Jump.RTG_MM_Jump"), AnimBase));
-		AnimFall  = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MM_Fall_Loop.RTG_MM_Fall_Loop"), AnimBase));
-		AnimDeath = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MM_Death_Front_01.RTG_MM_Death_Front_01"), AnimBase));
-		if (AnimIdle)
-		{
-			Skel->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-			Skel->PlayAnimation(AnimIdle, true);
-			CurrentPlayedAnim = AnimIdle;
-		}
-		UStaticMeshComponent* CubeParts[] = {
-			JacketTorsoMesh, HeadMesh, HairCapMesh, LeftArmMesh, RightArmMesh, LeftLegMesh, RightLegMesh,
-			FaceEyeWhiteL, FaceEyeWhiteR, FacePupilL, FacePupilR, FaceBrowL, FaceBrowR, FaceNoseMesh,
-			FaceMouthMesh, LeftShoeMesh, RightShoeMesh
-		};
-		for (UStaticMeshComponent* C : CubeParts) { if (C) C->SetVisibility(false, false); }
+		Skel->SetVisibility(false, false);
+		Skel->SetHiddenInGame(true, false);
 	}
+	const bool bIsKishu = (InHeroId == EHGHeroId::Kishu);
+	const FLinearColor JacketCol = bIsKishu ? FLinearColor(0.06f, 0.56f, 0.58f) : FLinearColor(0.08f, 0.30f, 0.78f);
+	const FLinearColor PantsCol  = bIsKishu ? FLinearColor(0.18f, 0.21f, 0.16f) : FLinearColor(0.07f, 0.10f, 0.17f);
+	const FLinearColor SkinCol   = FLinearColor(0.56f, 0.38f, 0.26f);
+	const FLinearColor HairCol   = FLinearColor(0.05f, 0.04f, 0.04f);
+	const FLinearColor BagCol    = FLinearColor(0.36f, 0.20f, 0.10f);
+	const FLinearColor StrapCol  = FLinearColor(0.20f, 0.11f, 0.06f);
+	const FLinearColor ShoeCol   = FLinearColor(0.14f, 0.15f, 0.18f);
+
+	UStaticMeshComponent* CubeParts[] = {
+		JacketTorsoMesh, HeadMesh, HairCapMesh, LeftArmMesh, RightArmMesh, LeftLegMesh, RightLegMesh,
+		FaceEyeWhiteL, FaceEyeWhiteR, FacePupilL, FacePupilR, FaceBrowL, FaceBrowR, FaceNoseMesh,
+		FaceMouthMesh, LeftShoeMesh, RightShoeMesh
+	};
+	for (UStaticMeshComponent* C : CubeParts) { if (C) C->SetVisibility(true, false); }
+	if (JacketTorsoMesh) JacketTorsoMesh->SetRelativeScale3D(bIsKishu ? FVector(0.23f, 0.39f, 0.53f) : FVector(0.26f, 0.44f, 0.56f));
+	if (KishuPonytailMesh) KishuPonytailMesh->SetVisibility(bIsKishu && !bFirstPersonView);
+	if (KishuBagMesh)      KishuBagMesh->SetVisibility(bIsKishu);
+	if (KishuBagStrapMesh) KishuBagStrapMesh->SetVisibility(bIsKishu);
+
+	TintVoxelLimb(JacketTorsoMesh,   JacketCol);
+	TintVoxelLimb(LeftArmMesh,       JacketCol);
+	TintVoxelLimb(RightArmMesh,      JacketCol);
+	TintVoxelLimb(LeftLegMesh,       PantsCol);
+	TintVoxelLimb(RightLegMesh,      PantsCol);
+	TintVoxelLimb(HeadMesh,          SkinCol);
+	TintVoxelLimb(HairCapMesh,       HairCol);
+	TintVoxelLimb(KishuPonytailMesh, HairCol);
+	TintVoxelLimb(KishuBagMesh,      BagCol);
+	TintVoxelLimb(KishuBagStrapMesh, StrapCol);
+	TintVoxelLimb(FaceEyeWhiteL,     FLinearColor(0.95f, 0.96f, 0.98f));
+	TintVoxelLimb(FaceEyeWhiteR,     FLinearColor(0.95f, 0.96f, 0.98f));
+	TintVoxelLimb(FacePupilL,        FLinearColor(0.05f, 0.05f, 0.06f));
+	TintVoxelLimb(FacePupilR,        FLinearColor(0.05f, 0.05f, 0.06f));
+	TintVoxelLimb(FaceBrowL,         HairCol);
+	TintVoxelLimb(FaceBrowR,         HairCol);
+	TintVoxelLimb(FaceNoseMesh,      SkinCol * 0.85f);
+	TintVoxelLimb(FaceMouthMesh,     bIsKishu ? FLinearColor(0.70f, 0.24f, 0.26f) : FLinearColor(0.46f, 0.22f, 0.18f));
+	TintVoxelLimb(LeftShoeMesh,      ShoeCol);
+	TintVoxelLimb(RightShoeMesh,     ShoeCol);
 }
 
 void AHGPlayerCharacter::RestoreFullHealth()

@@ -2320,6 +2320,30 @@ void AHGCityLoader::SpawnJhandaChowkHeroDressing()
 	SpawnProp(R3D_TreePalm, Chowk + FVector( 1680.0f, 450.0f, 0.0f), FRotator(0.0f, -60.0f, 0.0f), FVector(1.12f), true);
 	SpawnProp(R3D_TreeNeem, Chowk + FVector(-1850.0f,1380.0f, 0.0f), FRotator(0.0f,  12.0f, 0.0f), FVector(0.92f), true);
 
+	// v2.0 RELEASE PUSH (Step 4): Spawn all 6 recognizable Real-3D Hazaribagh landmarks at exact OSM coords!
+	static bool bLandmarksSpawned = false;
+	if (!bLandmarksSpawned)
+	{
+		bLandmarksSpawned = true;
+		struct FLmSpec { const TCHAR* Path; FVector Loc; float Yaw; FVector Scale; };
+		const FLmSpec Specs[] = {
+			{ TEXT("/Game/Real3D/Landmarks/SM_Landmark_BusStand.SM_Landmark_BusStand"),          FVector(-17289.0f,  66450.0f, 0.0f),   0.0f, FVector::OneVector },
+			{ TEXT("/Game/Real3D/Landmarks/SM_Landmark_JheelPavilion.SM_Landmark_JheelPavilion"),FVector( 37629.0f, -55375.0f, 0.0f),  25.0f, FVector::OneVector },
+			{ TEXT("/Game/Real3D/Landmarks/SM_Landmark_CanaryTower.SM_Landmark_CanaryTower"),    FVector(213572.0f,  -7752.0f, 0.0f),   0.0f, FVector::OneVector },
+			{ TEXT("/Game/Real3D/Landmarks/SM_Landmark_BaraBazarGate.SM_Landmark_BaraBazarGate"),FVector(-57970.0f,   5538.0f, 0.0f),  90.0f, FVector::OneVector },
+			{ TEXT("/Game/Real3D/Landmarks/SM_Landmark_Garage.SM_Landmark_Garage"),              FVector(-74242.0f,  33225.0f, 0.0f), 180.0f, FVector::OneVector },
+			{ TEXT("/Game/Real3D/Landmarks/SM_Landmark_PoliceGate.SM_Landmark_PoliceGate"),      FVector(-116956.0f, 99675.0f, 0.0f),  45.0f, FVector::OneVector },
+		};
+		for (const FLmSpec& S : Specs)
+		{
+			if (UStaticMesh* LM = LoadObject<UStaticMesh>(nullptr, S.Path))
+			{
+				SpawnProp(LM, S.Loc, FRotator(0.0f, S.Yaw, 0.0f), S.Scale, true);
+			}
+		}
+		UE_LOG(LogHG, Log, TEXT("Spawned 6 Real-3D Hazaribagh Landmarks (Bus Stand, Jheel, Canary Hill, Bara Bazar, Garage, Police Line)."));
+	}
+
 	UE_LOG(LogHG, Log, TEXT("SpawnJhandaChowkHeroDressing: Placed clock tower, chai stall, carts, bikes, hoardings, cables, leafy neem & palms."));
 }
 
