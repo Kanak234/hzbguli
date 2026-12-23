@@ -12,7 +12,7 @@ class UStaticMeshComponent;
 class AHGVehicleBase;
 
 /**
- * Third-person protagonist character: Rohan "Rana" Verma.
+ * Third-person protagonist character: Rishi.
  * Why: Supports on-foot traversal (walk, sprint, jump), non-gory combat (melee +
  *      Bijli Stun Carbine), vehicle enter/exit, and NPC Ollama conversation triggers.
  * Flow: Possessed by AHGPlayerController -> hands control off to AHGVehicleBase when driving.

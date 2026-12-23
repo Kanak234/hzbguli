@@ -16,16 +16,16 @@ region's AI grid. Whoever controls it controls the city.
 - **Jugaad-Phone** — the cheap neural-linked phone every Hazaribaghi carries. Contacts call you on it with work.
 
 ## 2. Characters
-1. **Rohan "Rana" Verma** (26) — cyber-mechanic back after 4 years working off-world. Wants to save his late
+1. **Rishi** (26) — cyber-mechanic back after 4 years working off-world. Wants to save his late
    father's garage in Boddom Bazar. Non-lethal: fists and the **Bijli EMP pistol** (stuns, never kills).
 2. **Bhola Chacha** (58) — chai-stall owner at Jhanda Chowk. Runs the "chai-net", the city's oldest informant
-   network, on an analogue radio DRISHTI can't tap. Rana's main contact.
-3. **Guddu "Spark" Yadav** (24) — e-auto tuner and drone hacker in Boddom Bazar.
-4. **Naina Tirkey** (27) — pirate netcaster on **Jheel NeuroFM 91.4**, exposing the Combine.
-5. **Ramesh Seth** — Bara Bazar cloth merchant, leader of the shopkeepers' union.
-6. **Vikram "Munshi" Dubey** (39) — Rana's old mentor, now the Combine's fixer. Betrays him in Chapter 3.
-7. **Shankar "Koyla" Mahto** (45) — boss of the Koyla Combine.
-8. **SP Arvind Rathore** (42) — switches on the DRISHTI grid in Chapter 4.
+   network, on an analogue radio DRISHTI can't tap. Rishi's main contact.
+3. **Guddu Spark** (24) — e-auto tuner and drone hacker in Boddom Bazar.
+4. **Naina** (27) — pirate netcaster on **Jheel NeuroFM 91.4**, exposing the Combine.
+5. **Ramesh Bhaiya** — Bara Bazar cloth merchant, leader of the shopkeepers' union.
+6. **Vikram "Munshi"** (39) — Rishi's old mentor, now the Combine's fixer. Betrays him in Chapter 3.
+7. **Kaala Heera** (45) — boss of the Koyla Combine.
+8. **SP Toofan** (42) — switches on the DRISHTI grid in Chapter 4.
 
 ## 3. How the story moves forward (GTA-IV style) — v1.1
 1. **Phone call** — a few seconds after you start (and after every mission passed) a contact calls on the
@@ -50,7 +50,7 @@ region's AI grid. Whoever controls it controls the city.
 - **Ch 4 — Khaki Ka Keher** (M18–M23): DRISHTI lockdown, AI roadblocks, Police Line evidence, curfew run,
   Canary Hill upload, the 5-star decoy.
 - **Ch 5 — Hazaribagh Azaad** (M24–M28): rally the city, stop the kaala-quartz convoy, free Jhanda Chowk,
-  final fight with Shankar at the Canary Hill relay tower, sunrise drive.
+  final fight with Kaala Heera at the Canary Hill relay tower, sunrise drive.
 - **Ch 6 — Jila Network** (M29–M36): district missions in Sindur, Chharwa Dam, Katkamsandi, Barkagaon,
   Ichak/Padma, Daru/Churchu, Mandu, and the victory rally.
 

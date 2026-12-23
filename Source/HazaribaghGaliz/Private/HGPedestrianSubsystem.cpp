@@ -43,11 +43,11 @@ void UHGPedestrianSubsystem::SpawnNamedHazaribaghNPCs()
 	static const FNpcSpec Specs[] = {
 		{ TEXT("Jhanda Chowk"),          EHGFaction::Shopkeeper, TEXT("bhola_chacha"),  TEXT("Bhola Chacha"),   TEXT("Veteran Chaiwala at Jhanda Chowk") },
 		{ TEXT("Boddom Bazar Garage"),   EHGFaction::Civilian,   TEXT("guddu_spark"),   TEXT("Guddu Spark"),    TEXT("Boddom Bazar Auto & Bike Mechanic") },
-		{ TEXT("Jheel FM Studio"),       EHGFaction::Civilian,   TEXT("naina_tirkey"),  TEXT("Naina Tirkey"),   TEXT("91.4 Jheel FM Investigative RJ") },
-		{ TEXT("Bara Bazar Galiyaan"),   EHGFaction::Shopkeeper, TEXT("gali_merchant"), TEXT("Ramesh Seth"),    TEXT("Bara Bazar Cloth Merchant") },
+		{ TEXT("Jheel FM Studio"),       EHGFaction::Civilian,   TEXT("naina_fm"),  TEXT("Naina"),   TEXT("91.4 Jheel FM Investigative RJ") },
+		{ TEXT("Bara Bazar Galiyaan"),   EHGFaction::Shopkeeper, TEXT("gali_merchant"), TEXT("Ramesh Bhaiya"),    TEXT("Bara Bazar Cloth Merchant") },
 		{ TEXT("Hazaribagh Bus Stand"),  EHGFaction::Civilian,   TEXT("auto_informant"),TEXT("Pappu Auto-Wala"),TEXT("Bus Stand Auto Driver") },
 		{ TEXT("Hazaribagh Jheel"),      EHGFaction::Civilian,   TEXT("jheel_boatman"), TEXT("Kalu Boatman"),   TEXT("Hazaribagh Jheel Watchman") },
-		{ TEXT("Bara Bazar Galiyaan"),   EHGFaction::Shopkeeper, TEXT("spice_vendor"),  TEXT("Meena Devi"),     TEXT("Bara Bazar Masala Vendor") }
+		{ TEXT("Bara Bazar Galiyaan"),   EHGFaction::Shopkeeper, TEXT("spice_vendor"),  TEXT("Meena Didi"),     TEXT("Bara Bazar Masala Vendor") }
 	};
 
 	FActorSpawnParameters Params;

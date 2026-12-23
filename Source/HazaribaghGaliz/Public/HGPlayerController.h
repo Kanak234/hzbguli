@@ -26,7 +26,7 @@ struct FInputActionValue;
  * UI state transitions (Splash -> MainMenu -> FreeRoam/Story -> Pause -> DemoPanel),
  * and Ollama dialogue toast delivery.
  * Why: Keeps input mapping and menu ownership decoupled from Pawns so possessing a
- *      Chaos Vehicle or returning to Rana Verma works cleanly with zero stale bindings.
+ *      Chaos Vehicle or returning to Rishi works cleanly with zero stale bindings.
  * Flow: BeginPlay() builds runtime InputActions & shows Splash/MainMenu -> StartPlayMode()
  *       transitions into FreeRoam or Story gameplay.
  */

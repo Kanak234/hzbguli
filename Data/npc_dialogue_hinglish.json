@@ -4,11 +4,11 @@
   "roles": {
     "chaiwala": {
       "greet": [
-        "Aao Rana bhai, ek cutting adrak chai lagau kya?",
+        "Aao Rishi bhai, ek cutting adrak chai lagau kya?",
         "Arre badshah, subah se nazar nahi aaye! Baitho, garam chai ready hai.",
         "Bolo bhai, cheeni kam ya full kadak Hazaribagh style?",
         "Jhanda Chowk ki thandi hawa mein ek cup chai toh banti hai yaar.",
-        "Namaste Rana, ketli garam hai aur gossip aur bhi garam!",
+        "Namaste Rishi, ketli garam hai aur gossip aur bhi garam!",
         "Aa jao, aangan mein baitho. Dhoop achhi nikli hai aaj.",
         "Arre wah, bade din baad dikhe! Kaam dhandha kaisa chal raha hai?",
         "Chai pi ke jaao bhai, bhaag daud toh poora din chalti rahegi.",
@@ -19,7 +19,7 @@
         "Ek kaam sunoge? Matwari wale bhaiya ko jaldi ek dabba pahunchana hai.",
         "Guddu mechanic keh raha tha kisi bharosemand driver ki zaroorat hai aaj.",
         "Auto stand pe pucho bhai, raat ko delivery ke achhe paise milte hain.",
-        "Bara Bazar ke Seth ji ko Canary Hill se maal mangwana tha shayad.",
+        "Bara Bazar ke Ramesh Bhaiya ko Canary Hill se maal mangwana tha shayad.",
         "Naina madam kal raat Jheel FM se kisi source ko dhoondh rahi thi.",
         "Hazaribagh Bus Stand ke paas parcel run mil sakta hai—[J] daba ke dekh lo.",
         "Agar bike tez hai toh Sindur highway wali race mein kismat aazma lo.",
@@ -44,7 +44,7 @@
         "Syndicate wale aaj kal Bara Bazar mein hafta badhane ki baat kar rahe hain.",
         "Police ne naye interceptor gaadiyan nikaali hain—speeding se bachna bhai.",
         "Chai pe log bol rahe the Korrah yard mein koi bada signal pakda gaya hai.",
-        "Naina Tirkey ke 91.4 Jheel FM pe raat 9 baje zaroor sunna, bada khulasa hoga.",
+        "Naina ke 91.4 Jheel FM pe raat 9 baje zaroor sunna, bada khulasa hoga.",
         "Neon lights lagne ke baad Jhanda Chowk ekdum 2172 ka dil ban gaya hai!",
         "Log keh rahe hain Barkagaon road pe kal raat teen kali SUVs guzri thi.",
         "Bara Bazar mein chori ki afwah hai, dukandaar shaam ko jaldi shutter gira rahe.",
@@ -56,14 +56,14 @@
       "greet": [
         "Oye ustad! Gaadi leke aaye ho ya sirf haal-chaal lene?",
         "Haath grease se bhare hain bhai, par dil ekdum saaf hai. Bolo kya scene hai?",
-        "Aao Rana, Boddom Bazar garage mein har chakka seedha hota hai!",
+        "Aao Rishi, Boddom Bazar garage mein har chakka seedha hota hai!",
         "Kya bolti public! Aaj auto ka suspension check karna hai kya?",
         "Arre sher, aaj kaunsi gaadi tod ke laaye ho?",
         "Baitho bench pe, abhi nut bolt tight karke free hota hoon.",
         "Suno bhai, Gali 150 ki chain oil karni hai kya?",
         "Garage open hai, bas tools mat chhedna warna spanner udd ke aayega!",
         "Aao bhai, neon light se jyada chamka dunga bumper.",
-        "Namaste Rana bhai, engine ki awaaz sunke hi bimari bata deta hoon main!"
+        "Namaste Rishi bhai, engine ki awaaz sunke hi bimari bata deta hoon main!"
       ],
       "work": [
         "Mere ek dost ko Bus Stand tak urgent spare parts chahiye the.",
@@ -72,7 +72,7 @@
         "Delivery guys ki bikes baar-baar kharab ho rahi hain, fast rider chahiye unko.",
         "Raat ke street race wale ek achhe wheel-man ko dhoondh rahe hain.",
         "Korrah yard se ek purani battery crate lani hai, dhyan se chalana.",
-        "Ramesh Seth ko ek delivery driver chahiye Bara Bazar se Matwari tak.",
+        "Ramesh Bhaiya ko ek delivery driver chahiye Bara Bazar se Matwari tak.",
         "Police cruiser mat chhedna bhai, warna mera garage bhi check karne aa jayenge!",
         "Bike chahiye? Bahar khadi hai—bas wapas time pe la dena.",
         "Agar spare cash chahiye toh galiyaan chhod ke express run pakad lo."
@@ -105,7 +105,7 @@
     "shopkeeper": {
       "greet": [
         "Aaiye bhaiya, dekhiye kya lena hai! Ekdum sahi rate lagega.",
-        "Namaste Rana ji, Bara Bazar mein sabse badiya maal hamare paas hi milega.",
+        "Namaste Rishi ji, Bara Bazar mein sabse badiya maal hamare paas hi milega.",
         "Arre aao andar aao, dhoop mein kyun khade ho?",
         "Kahiye sahab, aaj kya seva ki jaaye?",
         "Dukaan khuli hai 8 baje se raat 9:30 tak—aap apna samjho!",
@@ -117,7 +117,7 @@
       ],
       "work": [
         "Ek urgent courier packet bhejna tha Jheel road tak, le jaoge kya?",
-        "Seth ji ko delivery partner chahiye tha—[J] se active jobs mil jayengi.",
+        "Ramesh Bhaiya ko delivery partner chahiye tha—[J] se active jobs mil jayengi.",
         "Raat ko saaman load karne ke liye ek bharosemand auto chahiye.",
         "Agar free ho toh Bus Stand se aane wale carton pe dhyan rakh lena.",
         "Canary Hill side wale customer ne bulk order diya hai.",
@@ -144,7 +144,7 @@
         "Market mein naye hologram boards lagne wale hain agle mahine.",
         "Kal raat bazaar band hone ke baad police ne patrol double kar diya.",
         "Syndicate wale har dukaan pe parchi chhod ke ja rahe hain—pareshan hain sab.",
-        "Naina Tirkey ki news report ke baad poora market charcha kar raha hai.",
+        "Naina ki news report ke baad poora market charcha kar raha hai.",
         "Sardi mein fog itni zyada ho jaati hai ki saamne ki dukaan bhi nahi dikhti!",
         "Chharwa Dam side naya resort ban raha hai suna hai.",
         "Auto wale aaj kal metre se kam, manmani bhaada zyada maang rahe hain.",
@@ -154,9 +154,9 @@
     },
     "journalist": {
       "greet": [
-        "Shh... Rana, mic off hai abhi. Batao koi nayi lead mili?",
+        "Shh... Rishi, mic off hai abhi. Batao koi nayi lead mili?",
         "Welcome to 91.4 Jheel NeuroFM! Aaj shehar ka pulse kaafi tez hai.",
-        "Rana! Tumhare paas hamesha ground reality ki khabar hoti hai.",
+        "Rishi! Tumhare paas hamesha ground reality ki khabar hoti hai.",
         "Hey, recording se pehle paanch minute hain—jaldi bolo kya update hai.",
         "Jheel ke kinare se city ki sachai aur saaf dikhti hai, hai na?",
         "Glad you came by. Combine wale aaj kal bahut nervous lag rahe hain.",
@@ -175,7 +175,7 @@
         "Bara Bazar mein kis dukaan pe parchi bat rahi hai, photo chahiye proof ke liye.",
         "Raat ke time syndicate convoy Katkamsandi road se guzarta hai, note karo number.",
         "Mera field recorder Boddom Bazar mein chhoot gaya tha, la sakte ho kya?",
-        "Har bada story ek chhoti gali se shuru hota hai Rana. Eyes open rakhna."
+        "Har bada story ek chhoti gali se shuru hota hai Rishi. Eyes open rakhna."
       ],
       "directions": [
         "Studio se neeche utarte hi Hazaribagh Jheel promenade dikh jayega.",
@@ -199,7 +199,7 @@
         "Hazaribagh ke youth naye street circuits bana rahe hain—raw energy hai shehar mein.",
         "Meri broadcast jab bhi jammers se katti hai, samajh lo koi bada aadmi darr gaya.",
         "2172 ka sabse bada weapon gun nahi, sachai aur evidence hai.",
-        "Rana, jab bhi wanted stars badhein, seedha public crowd ya side galiyaan lo."
+        "Rishi, jab bhi wanted stars badhein, seedha public crowd ya side galiyaan lo."
       ]
     },
     "driver": {
@@ -260,7 +260,7 @@
         "Haan bhai, kuch poochna hai kya?",
         "Jhanda Chowk ke aas paas hamesha kuch na kuch chalta rehta hai!",
         "Hi! Is waqt traffic thoda tez hai, sambhal ke road cross karna.",
-        "Arre Rana bhai na? Suna hai tum poora shehar ghoomte rehte ho.",
+        "Arre Rishi bhai na? Suna hai tum poora shehar ghoomte rehte ho.",
         "Good day bhai! Chai pee li kya subah wali?",
         "Aaj skyline ka rang ekdum kamaal lag raha hai.",
         "Bolo bhai, kya madad chahiye?"
@@ -305,7 +305,7 @@
     "boatman": {
       "greet": [
         "Aao babu, Hazaribagh Jheel ki thandi hawa khao!",
-        "Namaste Rana bhai, paani aaj ekdum shant aur saaf hai.",
+        "Namaste Rishi bhai, paani aaj ekdum shant aur saaf hai.",
         "Sunset dekhne aaye ho kya? Jheel ka best time wahi hai.",
         "Baitho ghat pe, idhar shehar ka shor thoda kam aata hai.",
         "Arre sher, aaj boat chalane ka mood hai kya?",
@@ -357,7 +357,7 @@
     "wanted_low": [
       "Bhai thoda sambhal ke! Police petrol badh gaya hai {district} ke aas-paas.",
       "Arre yaar, siren sunayi diya mujhe—apna chehra thoda chhupa ke niklo!",
-      "Side wali gali pakad lo Rana, main road pe constable khade hain.",
+      "Side wali gali pakad lo Rishi, main road pe constable khade hain.",
       "Chai baad mein peena, pehle apna scene thanda kar lo!",
       "Halka sa matter lag raha hai—speed mat badhana, normal chal ke nikal jao.",
       "Constables puchh rahe the kisi laal/neele kapde wale ke baare mein. Dhyan rakhna!",
@@ -367,7 +367,7 @@
       "Jheel road pe police abhi aayi nahi hai, udhar ka rukh karo."
     ],
     "wanted_high": [
-      "Arre Rana bhai! {stars}-star naka lag gaya hai {district} mein! Bhaago!",
+      "Arre Rishi bhai! {stars}-star naka lag gaya hai {district} mein! Bhaago!",
       "Poora Wireless Control alert ho gaya hai! Main road mat touch karna!",
       "Roadblock aage khada hai bhai—dusri gali se cut maar lo turant!",
       "Interceptors full speed pe aa rahe hain! Koi solid cover dhoondho!",
@@ -443,13 +443,13 @@
       "Mission beech mein mat chhodna bhai, seedha waypoint pe jao.",
       "Abhi kaam important hai, baatein baad mein kar lenge!",
       "Target marker dhyan se dekho—[M] daba ke bada map bhi check kar sakte ho.",
-      "Dhyan se jana Rana, [T] daba ke last phone briefing dobara sun sakte ho.",
+      "Dhyan se jana Rishi, [T] daba ke last phone briefing dobara sun sakte ho.",
       "Log tumhare upar bharosa karke baithe hain, task complete karke aao!",
       "Is waqt fast travel band rehta hai—khud drive karke jao aur scene jeeto!",
       "Seedha apna kaam niptao, police se faltu panga mat lena."
     ],
     "repeat_greeting": [
-      "Arre phir aa gaye Rana! Pichli baar ki baat yaad hai na?",
+      "Arre phir aa gaye Rishi! Pichli baar ki baat yaad hai na?",
       "Oye dost, abhi thodi der pehle hi toh mile the hum!",
       "Bolo bhai, kuch aur yaad aa gaya kya pichli mulakat ke baad?",
       "Wapas swagat hai! Is baar koi naya kaam ya sirf gup-shup?",
@@ -486,7 +486,7 @@
     },
     {
       "name": "Jheel FM Studio",
-      "line": "91.4 Jheel FM Studio pin kar diya hai, Naina Tirkey ki news tip yahin milti hai."
+      "line": "91.4 Jheel FM Studio pin kar diya hai, Naina ki news tip yahin milti hai."
     },
     {
       "name": "Korrah Industrial Yard",

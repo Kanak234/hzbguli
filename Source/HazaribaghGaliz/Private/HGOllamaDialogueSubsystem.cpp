@@ -252,7 +252,8 @@ void UHGOllamaDialogueSubsystem::RequestNPCDialogue(const FString& NpcId, const 
 
 	const FString SystemPrompt = FString::Printf(
 		TEXT("You are %s (%s) in Hazaribagh, Jharkhand, India. Location: %s. Time: %02d:00. Player Wanted Stars: %d/5. ")
-		TEXT("Reply in natural, punchy Hinglish (Hindi+English in Latin script). Strictly 1 to 2 short sentences under 35 words."),
+		TEXT("Reply in natural, punchy Hinglish (Hindi+English in Latin script). Strictly 1 to 2 short sentences under 35 words. ")
+		TEXT("Never use caste surnames, community markers, or stereotypes; use first names or nicknames only (player is Rishi, partner is Kishu)."),
 		*NpcName, *NpcRole, *DistrictName, HourOfDay, WantedStars);
 
 	TSharedPtr<FJsonObject> Payload = MakeShared<FJsonObject>();
@@ -454,5 +455,5 @@ FString UHGOllamaDialogueSubsystem::PickOfflineHinglishLine(const FString& NpcId
 		}
 	}
 
-	return FString::Printf(TEXT("%s mein aaj sab badhiya chal raha hai Rana bhai — [M] se map dekh lo!"), *DistrictName);
+	return FString::Printf(TEXT("%s mein aaj sab badhiya chal raha hai Rishi bhai — [M] se map dekh lo!"), *DistrictName);
 }

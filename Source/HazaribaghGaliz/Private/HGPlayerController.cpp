@@ -121,7 +121,7 @@ void AHGPlayerController::AdvanceVoxelVisualTestStep()
 	UHGEnvironmentSubsystem* Env = World ? World->GetSubsystem<UHGEnvironmentSubsystem>() : nullptr;
 	APawn* P = GetPawn();
 
-	// Stage 0: Street level at Jhanda Chowk (09:45 Morning, close starter vehicles + NPCs + Rana Verma)
+	// Stage 0: Street level at Jhanda Chowk (09:45 Morning, close starter vehicles + NPCs + Rishi)
 	// Stage 1: Night Visibility Check at Jhanda Chowk (23:30 Midnight, moonlight + EV100 night exposure + streetlamps + glowing windows)
 	// Stage 2: Bara Bazar Market Street (11:30 Morning)
 	// Stage 3: Hazaribagh Jheel Promenade at Sunset (17:39)

@@ -11,7 +11,7 @@ Verified total playtime across all 36 missions: **931 minutes (15.52 hours)**.
 | M03 | Ch1 | Chai Pe Charcha | 23 | Verified Load + Stage Activation | Ollama/Fallback talk + 3 Syndicate targets |
 | M04 | Ch1 | Jheel Kinare | 24 | Verified Load + Stage Activation | Hazaribagh Jheel promenade intercept |
 | M05 | Ch1 | Pehla Dhamaka | 25 | Verified Load + Stage Activation | Korrah raid + 2-Star Wanted evasion |
-| M06 | Ch2 | Bara Bazar Blues | 23 | Verified Load + Stage Activation | Talk Ramesh Seth + 5 Syndicate enforcers |
+| M06 | Ch2 | Bara Bazar Blues | 23 | Verified Load + Stage Activation | Talk Ramesh Bhaiya + 5 Syndicate enforcers |
 | M07 | Ch2 | Chabi Wala | 24 | Verified Load + Stage Activation | Matwari Crossing -> Gali 150 Bike -> Bara Bazar |
 | M08 | Ch2 | Radio Mirch Masala | 23 | Verified Load + Stage Activation | Jheel FM Studio -> Jhanda Chowk jammers |
 | M09 | Ch2 | Canary Climb | 25 | Verified Load + Stage Activation | Ascend Canary Hill -> Watchtower guards |

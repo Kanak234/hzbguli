@@ -175,14 +175,14 @@ void AHGPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// v2.0 Real3D: Load REAL clothed MPFB2 Rana Verma skeletal mesh (brown skin, face, hair, cobalt jacket, dark jeans, sneakers)!
+	// v2.0 Real3D: Load REAL clothed MPFB2 Rishi skeletal mesh (brown skin, face, hair, cobalt jacket, dark jeans, sneakers)!
 	// ZERO bare mannequins!
 	bool bRealRigLoaded = false;
 	if (USkeletalMeshComponent* Skel = GetMesh())
 	{
-		if (USkeletalMesh* RanaMesh = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Real3D/Characters/SK_Rana_Verma/SK_Rana_Verma.SK_Rana_Verma")))
+		if (USkeletalMesh* HeroMesh = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Real3D/Characters/SK_Rana_Verma/SK_Rana_Verma.SK_Rana_Verma")))
 		{
-			Skel->SetSkeletalMesh(RanaMesh);
+			Skel->SetSkeletalMesh(HeroMesh);
 			Skel->SetRelativeLocation(FVector(0.0f, 0.0f, -92.0f));
 			Skel->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
 			Skel->SetVisibility(true);
@@ -234,7 +234,7 @@ void AHGPlayerCharacter::BeginPlay()
 					MuzzleFlashLight->SetRelativeLocation(FVector(36.0f, 0.0f, 4.0f));
 				}
 			}
-			// Load retargeted MPFB animations & immediately start Idle so Rana NEVER sits in A-pose!
+			// Load retargeted MPFB animations & immediately start Idle so Rishi NEVER sits in A-pose!
 			AnimIdle  = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma/RTG_MM_Idle.RTG_MM_Idle"));
 			AnimWalk  = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma/RTG_MF_Unarmed_Walk_Fwd.RTG_MF_Unarmed_Walk_Fwd"));
 			AnimJog   = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma/RTG_MF_Unarmed_Jog_Fwd.RTG_MF_Unarmed_Jog_Fwd"));
