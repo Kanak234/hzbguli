@@ -1033,11 +1033,14 @@ void AHGCityLoader::BuildStaticMacroAndCloudHISMs()
 	}
 	MacroRoofHISM = MakeHISM(BlockMaterials[static_cast<int32>(EHGVoxelBlock::RoofSlab)], false, 900000.0f);
 
-	// Full +-25 km Grass Floor (512m tiles), Continuous Road & River Horizon Ribbons
+	// Full +-25 km Smooth Non-Voxel Floor (512m tiles), Continuous Road & River Horizon Ribbons
 	MacroGroundHISMs.SetNum(HGVoxelInfo::BlockCount);
-	MacroGroundHISMs[static_cast<int32>(EHGVoxelBlock::Grass)] = MakeHISM(BlockMaterials[static_cast<int32>(EHGVoxelBlock::Grass)], false, 2000000.0f);
-	MacroGroundHISMs[static_cast<int32>(EHGVoxelBlock::Asphalt)] = MakeHISM(BlockMaterials[static_cast<int32>(EHGVoxelBlock::Asphalt)], false, 1400000.0f);
-	MacroGroundHISMs[static_cast<int32>(EHGVoxelBlock::Water)] = MakeHISM(BlockMaterials[static_cast<int32>(EHGVoxelBlock::Water)], false, 1400000.0f);
+	UMaterialInterface* GrassMat   = R3D_GrassMI ? R3D_GrassMI.Get() : BlockMaterials[static_cast<int32>(EHGVoxelBlock::Grass)].Get();
+	UMaterialInterface* AsphaltMat = R3D_RoadMI  ? R3D_RoadMI.Get()  : BlockMaterials[static_cast<int32>(EHGVoxelBlock::Asphalt)].Get();
+	UMaterialInterface* WaterMat   = R3D_WaterMI ? R3D_WaterMI.Get() : BlockMaterials[static_cast<int32>(EHGVoxelBlock::Water)].Get();
+	MacroGroundHISMs[static_cast<int32>(EHGVoxelBlock::Grass)]   = MakeHISM(GrassMat, false, 2000000.0f);
+	MacroGroundHISMs[static_cast<int32>(EHGVoxelBlock::Asphalt)] = MakeHISM(AsphaltMat, false, 1400000.0f);
+	MacroGroundHISMs[static_cast<int32>(EHGVoxelBlock::Water)]   = MakeHISM(WaterMat, false, 1400000.0f);
 
 	TArray<FTransform> GrassTiles, AsphaltRibbons, WaterRibbons;
 	for (int32 y = -25088; y < 25088; y += 512)
@@ -1093,10 +1096,10 @@ void AHGCityLoader::BuildStaticMacroAndCloudHISMs()
 	if (MacroGroundHISMs[static_cast<int32>(EHGVoxelBlock::Asphalt)]) MacroGroundHISMs[static_cast<int32>(EHGVoxelBlock::Asphalt)]->AddInstances(AsphaltRibbons, false);
 	if (MacroGroundHISMs[static_cast<int32>(EHGVoxelBlock::Water)]) MacroGroundHISMs[static_cast<int32>(EHGVoxelBlock::Water)]->AddInstances(WaterRibbons, false);
 
-	// Crisp blocky white clouds across the Hazaribagh sky dome (+-16km)
-	SkyCloudHISM = MakeHISM(CloudMaterial ? CloudMaterial : BlockMaterials[static_cast<int32>(EHGVoxelBlock::PlasterWhite)], false, 1600000.0f);
+	// v2.0 Real3D: No blocky voxel clouds in sky (smooth atmospheric sky dome only!)
+	SkyCloudHISM = nullptr;
 	TArray<FTransform> CloudTransforms;
-	for (int32 c = 0; c < 140; ++c)
+	if (false) for (int32 c = 0; c < 0; ++c)
 	{
 		const uint32 S = HGVoxelCityHelper::Hash2D(c * 31, c * 17, 505);
 		const float CX = -1500000.0f + static_cast<float>(S % 30000) * 100.0f;
@@ -1106,7 +1109,7 @@ void AHGCityLoader::BuildStaticMacroAndCloudHISMs()
 		CloudTransforms.Emplace(FRotator::ZeroRotator, FVector(CX + 1800.0f, CY + 950.0f, CZ + 400.0f), FVector(32.0f, 24.0f, 5.5f));
 		CloudTransforms.Emplace(FRotator::ZeroRotator, FVector(CX - 1600.0f, CY - 700.0f, CZ + 250.0f), FVector(28.0f, 24.0f, 5.0f));
 	}
-	SkyCloudHISM->AddInstances(CloudTransforms, false);
+	if (SkyCloudHISM && CloudTransforms.Num() > 0) SkyCloudHISM->AddInstances(CloudTransforms, false);
 
 	// Midnight dark-blue sky dome + glowing Voxel Moon & Star Field (visible strictly 19:30 - 05:00)
 	NightSkyDomeHISM = MakeHISM(NightSkyDomeMaterial ? NightSkyDomeMaterial : CloudMaterial, false, 0.0f);
@@ -1301,7 +1304,11 @@ void AHGCityLoader::ProcessStreamingQueue(int32 MaxSectorsThisFrame)
 		if (bReal3DAssetsLoaded && IsInPhase1Real3DZone(RC))
 		{
 			PopulateReal3DRegionHISMs(Slot, RC);
-			SpawnJhandaChowkHeroDressing();
+			// Hero dressing strictly at Jhanda Chowk (Sector -6,2) only!
+			if (RC.X >= -7 && RC.X <= -5 && RC.Y >= 1 && RC.Y <= 3)
+			{
+				SpawnJhandaChowkHeroDressing();
+			}
 		}
 		else
 		{
@@ -1925,22 +1932,17 @@ void AHGCityLoader::RefreshMacroBuildingVisibility()
 
 	for (const FHGVoxelBuildingDef& B : Buildings)
 	{
-		// v2.0 Real3D: Skip legacy macro voxel boxes inside the Phase 1 Jhanda Chowk real-3D slice!
-		const FIntPoint BC(
-			FMath::FloorToInt(static_cast<float>((B.MinX + B.MaxX) / 2) / SectorSizeM),
-			FMath::FloorToInt(static_cast<float>((B.MinY + B.MaxY) / 2) / SectorSizeM));
-		if (bReal3DAssetsLoaded && IsInPhase1Real3DZone(BC))
-		{
-			continue;
-		}
+		// v2.0 Real3D Whole City: Keep a cheap smooth far-view shell for EVERY building,
+		// matching the EXACT floor count & palette of its near modular Real 3D facade so there is ZERO popping gap!
+		const uint32 Seed = HGVoxelCityHelper::Hash2D(B.MinX, B.MinY, 2172);
+		const int32 MatchedFloors = FMath::Clamp(B.Floors + static_cast<int32>((Seed % 3u) - 1u), 2, 6);
 		const float W = static_cast<float>(B.MaxX - B.MinX + 1);
 		const float D = static_cast<float>(B.MaxY - B.MinY + 1);
-		// Step 3 anti-flicker: macro roof sits 75 cm BELOW the detailed voxel roof slab top
-		// (B.Floors * 300.0f) so they can never z-fight high up on rooflines!
-		// Walls inset 0.9 m inside outer faces so corners never shimmer against 1m voxel walls.
-		const float TopCm = B.Floors * 300.0f - 85.0f;
+		const float TopCm = MatchedFloors * 300.0f - 85.0f;
 		const float CX = (B.MinX + B.MaxX + 1) * 50.0f;
 		const float CY = (B.MinY + B.MaxY + 1) * 50.0f;
+		// Keep open Jhanda Chowk plaza clear in far shell too!
+		if (FVector2D::Distance(FVector2D(CX, CY), FVector2D(-33561.0f, 14398.0f)) < 1400.0f) continue;
 		const float SafeW = FMath::Max(1.0f, W - 0.9f);
 		const float SafeD = FMath::Max(1.0f, D - 0.9f);
 
@@ -2233,31 +2235,40 @@ void AHGCityLoader::LoadReal3DAssets()
 			R3D_HoardingMIs.Add(M);
 	}
 
-	// Replace legacy pixel-window macro building materials with clean weathered plaster so distant skyline shows zero voxels!
-	if (R3D_WallPalettes.Num() > 0)
-	{
-		for (int32 i = 0; i < MacroBuildingMaterials.Num(); ++i)
+		// Replace legacy voxel roofs with smooth weathered concrete slab
+		if (UMaterialInterface* ConcreteMI = LoadMI(TEXT("/Game/Real3D/Materials/MI_Concrete.MI_Concrete")))
 		{
-			if (MacroBuildingMaterials[i])
+			BlockMaterials[static_cast<int32>(EHGVoxelBlock::RoofSlab)] = ConcreteMI;
+		}
+		// Replace legacy pixel-window macro building materials with smooth textured far facades so horizon shows zero voxels!
+		if (R3D_WallPalettes.Num() > 0)
+		{
+			for (int32 i = 0; i < MacroBuildingMaterials.Num(); ++i)
 			{
-				MacroBuildingMaterials[i] = R3D_WallPalettes[i % R3D_WallPalettes.Num()];
+				if (MacroBuildingMaterials[i])
+				{
+					MacroBuildingMaterials[i] = R3D_WallPalettes[i % R3D_WallPalettes.Num()];
+				}
 			}
 		}
-	}
 
-	R3D_RoadMI  = LoadMI(TEXT("/Game/Real3D/Materials/MI_Road_Asphalt.MI_Road_Asphalt"));
-	R3D_PaverMI = LoadMI(TEXT("/Game/Real3D/Materials/MI_Footpath_Pavers.MI_Footpath_Pavers"));
+	R3D_RoadMI      = LoadMI(TEXT("/Game/Real3D/Materials/MI_Road_Asphalt.MI_Road_Asphalt"));
+	R3D_PaverMI     = LoadMI(TEXT("/Game/Real3D/Materials/MI_Footpath_Pavers.MI_Footpath_Pavers"));
+	R3D_GrassMI     = LoadMI(TEXT("/Game/Real3D/Materials/M_R3D_GrassGround.M_R3D_GrassGround"));
+	R3D_SoilMI      = LoadMI(TEXT("/Game/Real3D/Materials/M_R3D_SoilField.M_R3D_SoilField"));
+	R3D_WaterMI     = LoadMI(TEXT("/Game/Real3D/Materials/M_R3D_WaterSmooth.M_R3D_WaterSmooth"));
+	R3D_FarFacadeMI = LoadMI(TEXT("/Game/Real3D/Materials/M_R3D_FarFacade.M_R3D_FarFacade"));
 
 	bReal3DAssetsLoaded = (R3D_WallPlain != nullptr && R3D_RoadSeg != nullptr && R3D_JhandaPillar != nullptr);
-	UE_LOG(LogHG, Log, TEXT("LoadReal3DAssets: loaded=%d | WallPalettes=%d Signs=%d Neons=%d"),
-		bReal3DAssetsLoaded ? 1 : 0, R3D_WallPalettes.Num(), R3D_SignMIs.Num(), R3D_NeonMIs.Num());
+	UE_LOG(LogHG, Log, TEXT("LoadReal3DAssets: loaded=%d | WallPalettes=%d Signs=%d Neons=%d Grass=%d Soil=%d Water=%d"),
+		bReal3DAssetsLoaded ? 1 : 0, R3D_WallPalettes.Num(), R3D_SignMIs.Num(), R3D_NeonMIs.Num(),
+		R3D_GrassMI ? 1 : 0, R3D_SoilMI ? 1 : 0, R3D_WaterMI ? 1 : 0);
 }
 
 bool AHGCityLoader::IsInPhase1Real3DZone(const FIntPoint& RegionCoord) const
 {
-	// Jhanda Chowk is at (-335.6m, 144.0m) -> Sector (-6, 2). Cover ~220m radius around it cleanly
-	// so every building, road, prop, and vista in the Phase 1 vertical slice has zero voxels in view.
-	return RegionCoord.X >= -9 && RegionCoord.X <= -2 && RegionCoord.Y >= -1 && RegionCoord.Y <= 6;
+	// v2.0 RELEASE PUSH (Step 2): Real 3D covers the ENTIRE Hazaribagh city & district!
+	return true;
 }
 
 void AHGCityLoader::SpawnJhandaChowkHeroDressing()
@@ -2341,13 +2352,81 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 		Slot.BlockHISMs.Add(Comp);
 	};
 
-	// 1. Flat continuous paver ground slab across the 64x64m sector (sits at Z=-14cm so roads at Z=0 sit cleanly proud,
-	//    and zero grass/dirt voxel blocks ever appear inside Jhanda Chowk!)
+	// 1. Land-use aware smooth ground slab across the 64x64m sector (sits at Z=-15cm so roads at Z=0 sit proud).
+	//    Dense urban sectors -> pavers; forest/park/open -> smooth grass; rural fields -> warm soil/earth!
+	const TArray<int32>* BldgIndicesPre = SectorToBuildings.Find(RegionCoord);
+	const int32 SectorBldgCount = BldgIndicesPre ? BldgIndicesPre->Num() : 0;
+	const bool bHasForest = (SectorToForestPolys.Find(RegionCoord) != nullptr);
+	const bool bIsDenseUrban = (SectorBldgCount >= 6) || (RegionCoord.X >= -8 && RegionCoord.X <= -4 && RegionCoord.Y >= 0 && RegionCoord.Y <= 4);
 	{
+		UMaterialInterface* GroundMat = bIsDenseUrban ? R3D_PaverMI.Get()
+			: ((bHasForest || ((HGVoxelCityHelper::Hash2D(RegionCoord.X, RegionCoord.Y, 901) & 1u) == 0u))
+				? (R3D_GrassMI ? R3D_GrassMI.Get() : R3D_PaverMI.Get())
+				: (R3D_SoilMI ? R3D_SoilMI.Get() : R3D_GrassMI.Get()));
 		TArray<FTransform> SectorGround;
 		SectorGround.Emplace(FRotator::ZeroRotator, FVector((XStart + SectorSizeM * 0.5f) * 100.0f, (YStart + SectorSizeM * 0.5f) * 100.0f, -15.0f),
 			FVector(static_cast<float>(SectorSizeM), static_cast<float>(SectorSizeM), 1.0f));
-		EmitBatch(R3D_FootpathTile, R3D_PaverMI, 0, SectorGround, false, false, 60000.0f);
+		EmitBatch(R3D_FootpathTile, GroundMat, 0, SectorGround, false, false, 65000.0f);
+	}
+
+	// 1B. Smooth water slabs for lakes/ponds (Hazaribagh Jheel, Chharwa Dam, streams!)
+	if (const TArray<int32>* WaterIdxs = SectorToWaterPolys.Find(RegionCoord))
+	{
+		TArray<FTransform> WaterXfs;
+		for (int32 gx = XStart; gx < XStart + SectorSizeM; gx += 8)
+		{
+			for (int32 gy = YStart; gy < YStart + SectorSizeM; gy += 8)
+			{
+				const FVector2D PtM(gx + 4.0, gy + 4.0);
+				bool bInWater = false;
+				for (int32 WI : *WaterIdxs)
+				{
+					if (WaterPolys.IsValidIndex(WI) && WaterPolys[WI].BoundsM.IsInside(PtM) && HGVoxelCityHelper::PointInPoly2D(PtM, WaterPolys[WI].PtsM))
+					{
+						bInWater = true;
+						break;
+					}
+				}
+				if (bInWater)
+				{
+					WaterXfs.Emplace(FRotator::ZeroRotator, FVector((gx + 4.0f) * 100.0f, (gy + 4.0f) * 100.0f, -8.0f), FVector(8.0f, 8.0f, 1.0f));
+				}
+			}
+		}
+		if (R3D_WaterMI) EmitBatch(R3D_FootpathTile, R3D_WaterMI, 0, WaterXfs, false, false, 90000.0f);
+	}
+
+	// 1C. Real 3D forest trees inside OSM forest polygons (Canary Hill, Hazaribag WLS, wooded fringes — no shadow on distant canopy for 60 fps!)
+	if (const TArray<int32>* ForestIdxs = SectorToForestPolys.Find(RegionCoord))
+	{
+		TArray<FTransform> ForestNeemXfs, ForestPalmXfs;
+		const int32 Step = bIsDenseUrban ? 24 : 16;
+		for (int32 gx = XStart + 4; gx < XStart + SectorSizeM; gx += Step)
+		{
+			for (int32 gy = YStart + 4; gy < YStart + SectorSizeM; gy += Step)
+			{
+				const uint32 S = HGVoxelCityHelper::Hash2D(gx, gy, 773);
+				const float PX = gx + static_cast<float>(S % 8u);
+				const float PY = gy + static_cast<float>((S >> 4) % 8u);
+				const FVector2D PtM(PX, PY);
+				bool bInForest = false;
+				for (int32 FI : *ForestIdxs)
+				{
+					if (ForestPolys.IsValidIndex(FI) && ForestPolys[FI].BoundsM.IsInside(PtM) && HGVoxelCityHelper::PointInPoly2D(PtM, ForestPolys[FI].PtsM))
+					{
+						bInForest = true;
+						break;
+					}
+				}
+				if (!bInForest) continue;
+				const float Sc = 0.85f + static_cast<float>((S >> 8) % 45u) * 0.01f;
+				const float Yaw = static_cast<float>(S % 360u);
+				if ((S & 3u) == 0u) ForestPalmXfs.Emplace(FRotator(0.0f, Yaw, 0.0f), FVector(PX * 100.0f, PY * 100.0f, 0.0f), FVector(Sc));
+				else ForestNeemXfs.Emplace(FRotator(0.0f, Yaw, 0.0f), FVector(PX * 100.0f, PY * 100.0f, 0.0f), FVector(Sc));
+			}
+		}
+		EmitBatch(R3D_TreeNeem, nullptr, 0, ForestNeemXfs, false, false, 52000.0f);
+		EmitBatch(R3D_TreePalm, nullptr, 0, ForestPalmXfs, false, false, 52000.0f);
 	}
 
 	// 2. Smooth rotated asphalt roads + raised paver footpaths + yellow/white lane markings (ZERO staircase voxels!)
@@ -2393,12 +2472,12 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 				}
 			}
 
-			// Slim curved streetlamps & electric poles flanking main roads (BlockAll collision!)
-			if (Seg.HalfWidthM >= 2.2f)
+			// Slim curved streetlamps & electric poles flanking main roads — pulled back >= 6.5m from junctions!
+			if (Seg.HalfWidthM >= 2.2f && SegLen >= 12.0f)
 			{
-				constexpr float LampStepM = 18.0f;
-				const float FirstLamp = FMath::CeilToFloat((Seg.CumDistStartM + 2.0f) / LampStepM) * LampStepM;
-				for (float Cum = FirstLamp; Cum <= Seg.CumDistStartM + SegLen; Cum += LampStepM)
+				constexpr float LampStepM = 20.0f;
+				const float FirstLamp = FMath::CeilToFloat((Seg.CumDistStartM + 6.5f) / LampStepM) * LampStepM;
+				for (float Cum = FirstLamp; Cum <= Seg.CumDistStartM + SegLen - 6.5f; Cum += LampStepM)
 				{
 					const FVector2D RP = Seg.A + Dir * (Cum - Seg.CumDistStartM);
 					const int32 Idx = FMath::RoundToInt(Cum / LampStepM);
@@ -2429,10 +2508,10 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 	if (R3D_NeonMIs.IsValidIndex(2)) EmitBatch(R3D_RoadSeg, R3D_NeonMIs[2], 0, YellowMarkXfs, false, false, 35000.0f);
 	if (BlockMaterials.IsValidIndex(static_cast<int32>(EHGVoxelBlock::RoadMarkWhite)))
 		EmitBatch(R3D_RoadSeg, BlockMaterials[static_cast<int32>(EHGVoxelBlock::RoadMarkWhite)], 0, WhiteMarkXfs, false, false, 35000.0f);
-	EmitBatch(R3D_StreetLamp, nullptr, 0, LampXfs, true, true, 40000.0f);
-	EmitBatch(R3D_ElectricPole, nullptr, 0, PoleXfs, true, true, 40000.0f);
-	EmitBatch(R3D_TreePalm, nullptr, 0, PalmXfs, true, true, 45000.0f);
-	EmitBatch(R3D_TreeNeem, nullptr, 0, NeemXfs, true, true, 45000.0f);
+	EmitBatch(R3D_StreetLamp, nullptr, 0, LampXfs, true, false, 36000.0f);
+	EmitBatch(R3D_ElectricPole, nullptr, 0, PoleXfs, true, false, 36000.0f);
+	EmitBatch(R3D_TreePalm, nullptr, 0, PalmXfs, true, bIsDenseUrban, 42000.0f);
+	EmitBatch(R3D_TreeNeem, nullptr, 0, NeemXfs, true, bIsDenseUrban, 42000.0f);
 
 	// 3. Modular 3m Bevelled Buildings in sunny crime-city palette (turquoise, coral, yellow, pink, cream, terracotta, brick!)
 	//    + Hindi/English signboards + 2172 neon strips & blade signs + rooftop tanks, AC units, solar panels!
@@ -2521,8 +2600,8 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 				else if (Face == 2) BasePos = FVector(CX + AlongCm, Y1, 0.0f);
 				else BasePos = FVector(CX + AlongCm, Y0, 0.0f);
 
-				// Ground floor: shopfronts on street-facing side!
-				if (bFront)
+				// Ground floor: shopfronts & signs on urban street-facing facades (keep rural village homes natural & clean!)
+				if (bFront && bIsDenseUrban)
 				{
 					const bool bOpen = (((Seed + bi) % 3u) != 0u);
 					(bOpen ? ShopOpenByPal : ShopClosedByPal)[PalIdx].Emplace(FRot, BasePos, FVector(1.0f, ScaleY, 1.0f));
@@ -2536,7 +2615,7 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 				{
 					WallPlainByPal[PalIdx].Emplace(FRot, BasePos, FVector(1.0f, ScaleY, 1.0f));
 					// Painted Hindi wall ad on blank side walls facing the street
-					if (bi == 0 && (Seed % 3u) == 0u)
+					if (bIsDenseUrban && bi == 0 && (Seed % 3u) == 0u)
 					{
 						((Seed % 2u) == 0u ? WallAd0Xfs : WallAd1Xfs).Emplace(FRot, BasePos + Normal * 8.0f + FVector(0, 0, 210.0f), FVector::OneVector);
 					}
@@ -2564,16 +2643,16 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 					}
 				}
 
-				// Parapet + glowing roofline neon trim
+				// Parapet + glowing roofline neon trim (urban buildings only so villages feel authentic!)
 				ParapetByPal[PalIdx].Emplace(FRot, BasePos + FVector(0.0f, 0.0f, TopZ), FVector(1.0f, ScaleY, 1.0f));
-				if (bFront)
+				if (bFront && bIsDenseUrban)
 				{
 					NeonByMI[(NeonIdx + 1) % NumNeons].Emplace(FRot, BasePos + Normal * 18.0f + FVector(0.0f, 0.0f, TopZ + 102.0f), FVector(1.0f, ScaleY, 1.0f));
 				}
 			}
 
-			// Vertical cyberpunk blade sign on corners of taller buildings
-			if (bFront && Floors >= 3)
+			// Vertical cyberpunk blade sign on corners of taller urban buildings
+			if (bFront && bIsDenseUrban && Floors >= 3)
 			{
 				const FVector BladePos = (Face == 0) ? FVector(X1 + 12.0f, Y1 - 80.0f, 520.0f)
 					: (Face == 1) ? FVector(X0 - 12.0f, Y0 + 80.0f, 520.0f)
@@ -2595,12 +2674,12 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 		EmitBatch(R3D_WallBalcony, WallMI, 0, WallBalByPal[p],    true, true, 50000.0f);
 		EmitBatch(R3D_Parapet,     WallMI, 0, ParapetByPal[p],    true, true, 50000.0f);
 	}
-	EmitBatch(R3D_RoofSlab,    nullptr, 0, RoofXfs,  true,  true,  55000.0f);
-	EmitBatch(R3D_WaterTank,   nullptr, 0, TankXfs,  false, true,  40000.0f);
-	EmitBatch(R3D_ACUnit,      nullptr, 0, ACXfs,    false, false, 30000.0f);
-	EmitBatch(R3D_SolarPanel,  nullptr, 0, SolarXfs, false, true,  40000.0f);
-	EmitBatch(R3D_Mumty,       nullptr, 0, MumtyXfs, false, true,  45000.0f);
-	EmitBatch(R3D_DishAntenna, nullptr, 0, DishXfs,  false, true,  40000.0f);
+	EmitBatch(R3D_RoofSlab,    nullptr, 0, RoofXfs,  true,  false, 52000.0f);
+	EmitBatch(R3D_WaterTank,   nullptr, 0, TankXfs,  false, false, 32000.0f);
+	EmitBatch(R3D_ACUnit,      nullptr, 0, ACXfs,    false, false, 24000.0f);
+	EmitBatch(R3D_SolarPanel,  nullptr, 0, SolarXfs, false, false, 32000.0f);
+	EmitBatch(R3D_Mumty,       nullptr, 0, MumtyXfs, false, false, 38000.0f);
+	EmitBatch(R3D_DishAntenna, nullptr, 0, DishXfs,  false, false, 28000.0f);
 	EmitBatch(R3D_WallAd, R3D_WallAdMIs.IsValidIndex(0) ? R3D_WallAdMIs[0] : nullptr, 0, WallAd0Xfs, false, false, 35000.0f);
 	EmitBatch(R3D_WallAd, R3D_WallAdMIs.IsValidIndex(1) ? R3D_WallAdMIs[1] : nullptr, 0, WallAd1Xfs, false, false, 35000.0f);
 

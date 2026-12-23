@@ -10,6 +10,7 @@
 class AHGPlayerCharacter;
 class AHGPartnerAIController;
 class AHGPlayerController;
+class ACameraActor;
 
 /**
  * Owns both playable heroes (Rishi and Kishu), manages [Tab] switching on foot and in vehicles,
@@ -66,6 +67,15 @@ private:
 	FString ScriptedBlockReason;
 
 	float SwitchTransitionTimer = 0.0f;
+	float SwitchTransitionDuration = 0.0f;
+	bool bFarCamArcActive = false;
+	FVector FarCamStart = FVector::ZeroVector;
+	FVector FarCamEnd = FVector::ZeroVector;
+	FVector FarCamLookStart = FVector::ZeroVector;
+	FVector FarCamLookEnd = FVector::ZeroVector;
+	TWeakObjectPtr<ACameraActor> SwitchCamActor;
+	TWeakObjectPtr<AHGPlayerController> SwitchCamPC;
+	TWeakObjectPtr<AActor> SwitchCamFinalTarget;
 	int32 TotalSwitchCount = 0;
 
 	// Per-hero wanted stars saved when heroes operate apart (>= 60 m)

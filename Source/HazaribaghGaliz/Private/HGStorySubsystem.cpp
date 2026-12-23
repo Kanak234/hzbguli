@@ -4,6 +4,7 @@
 #include "HazaribaghGaliz.h"
 #include "HGCityDataSubsystem.h"
 #include "HGGameInstance.h"
+#include "HGPartySubsystem.h"
 #include "HGPedestrianNPC.h"
 #include "HGPlayerCharacter.h"
 #include "HGPlayerController.h"
@@ -597,6 +598,25 @@ void UHGStorySubsystem::BuildDefaultCallForMission(int32 MissionIdx, FString& Ou
 	else
 	{
 		OutLines.Add(M.Briefing);
+	}
+	// Address whichever hero is currently active (e.g., "Kishu beta!" instead of hardcoded "Rishi beta!")
+	FString ActiveHeroName = TEXT("Rishi");
+	if (GetWorld())
+	{
+		if (const UHGPartySubsystem* Party = GetWorld()->GetSubsystem<UHGPartySubsystem>())
+		{
+			if (const AHGPlayerCharacter* H = Party->GetActiveHero())
+			{
+				ActiveHeroName = H->GetHeroDisplayName();
+			}
+		}
+	}
+	if (ActiveHeroName != TEXT("Rishi"))
+	{
+		for (FString& Line : OutLines)
+		{
+			Line.ReplaceInline(TEXT("Rishi"), *ActiveHeroName, ESearchCase::CaseSensitive);
+		}
 	}
 	OutLines.Add(FString::Printf(TEXT("[GPS] %s pe aao — map pe magenta line follow karo."), *M.StartLandmark));
 }

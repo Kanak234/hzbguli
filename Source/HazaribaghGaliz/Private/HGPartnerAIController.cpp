@@ -48,25 +48,52 @@ void AHGPartnerAIController::Tick(float DeltaTime)
 		- Leader->GetActorRightVector() * 190.0f;
 	const float Dist2D = FVector::Dist2D(SelfHero->GetActorLocation(), DesiredPos);
 
-	// Safe catch-up if left far behind (> 45 m)
+	// Safe catch-up ONLY when partner is far behind AND neither partner nor destination is visible in camera view!
 	if (Dist2D > 4500.0f)
 	{
-		FVector SafeSpot = DesiredPos;
-		FHitResult Hit;
-		FCollisionQueryParams QP;
-		QP.AddIgnoredActor(SelfHero);
-		QP.AddIgnoredActor(Leader);
-		if (GetWorld()->LineTraceSingleByChannel(Hit, SafeSpot + FVector(0, 0, 500.0f), SafeSpot - FVector(0, 0, 800.0f), ECC_WorldStatic, QP))
+		bool bSafeOutOfView = (SelfHero->GetActorLocation().Z < -200.0f) || (Dist2D > 9500.0f);
+		if (!bSafeOutOfView)
 		{
-			SafeSpot.Z = Hit.ImpactPoint.Z + 96.0f;
+			if (APlayerController* PC = UGameplayStatics::GetPlayerController(GetWorld(), 0))
+			{
+				FVector CamLoc;
+				FRotator CamRot;
+				PC->GetPlayerViewPoint(CamLoc, CamRot);
+				const FVector CamFwd = CamRot.Vector().GetSafeNormal();
+				const FVector ToPartner = (SelfHero->GetActorLocation() - CamLoc).GetSafeNormal();
+				const FVector ToDest = (DesiredPos - CamLoc).GetSafeNormal();
+				// Require BOTH old position and new catch-up spot to be outside the camera forward cone
+				if (FVector::DotProduct(CamFwd, ToPartner) < 0.25f && FVector::DotProduct(CamFwd, ToDest) < 0.25f)
+				{
+					bSafeOutOfView = true;
+				}
+			}
+			else
+			{
+				bSafeOutOfView = true;
+			}
 		}
-		else
+
+		if (bSafeOutOfView)
 		{
-			SafeSpot.Z = Leader->GetActorLocation().Z;
+			FVector SafeSpot = DesiredPos;
+			FHitResult Hit;
+			FCollisionQueryParams QP;
+			QP.AddIgnoredActor(SelfHero);
+			QP.AddIgnoredActor(Leader);
+			if (GetWorld()->LineTraceSingleByChannel(Hit, SafeSpot + FVector(0, 0, 500.0f), SafeSpot - FVector(0, 0, 800.0f), ECC_WorldStatic, QP))
+			{
+				SafeSpot.Z = Hit.ImpactPoint.Z + 96.0f;
+			}
+			else
+			{
+				SafeSpot.Z = Leader->GetActorLocation().Z;
+			}
+			SelfHero->SetActorLocation(SafeSpot, false, nullptr, ETeleportType::TeleportPhysics);
+			return;
 		}
-		SelfHero->SetActorLocation(SafeSpot, false, nullptr, ETeleportType::TeleportPhysics);
 	}
-	else if (Dist2D > 200.0f)
+	if (Dist2D > 200.0f)
 	{
 		const FVector Dir = (DesiredPos - SelfHero->GetActorLocation()).GetSafeNormal2D();
 		if (UCharacterMovementComponent* CM = SelfHero->GetCharacterMovement())

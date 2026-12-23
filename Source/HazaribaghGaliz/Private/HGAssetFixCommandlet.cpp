@@ -170,19 +170,20 @@ namespace
 		Skel->Modify();
 		const bool bOk = SaveAssetPackage(Skel);
 
-		// Use Animation translation mode so AnimSequences with restored real-cm bone lengths drive full 1.76 m scale
-		// (Skeleton mode reads MPFB FBX_SCALE_ALL RefPose directly, which is in METERS = 0.01x!)
+		// Keep exact pure-cm MPFB bone lengths: Skeleton translation mode on all limbs, Animation ONLY on root/pelvis!
 		bool bSkelOk = true;
 		if (USkeleton* Skn = Skel->GetSkeleton())
 		{
 			const FReferenceSkeleton& RefSkel = Skn->GetReferenceSkeleton();
 			for (int32 Bi = 0; Bi < RefSkel.GetNum(); ++Bi)
 			{
-				Skn->SetBoneTranslationRetargetingMode(Bi, EBoneTranslationRetargetingMode::Animation, false);
+				const FName BN = RefSkel.GetBoneName(Bi);
+				const bool bRootOrPelvis = (BN == TEXT("root") || BN == TEXT("pelvis"));
+				Skn->SetBoneTranslationRetargetingMode(Bi, bRootOrPelvis ? EBoneTranslationRetargetingMode::Animation : EBoneTranslationRetargetingMode::Skeleton, false);
 			}
 			Skn->Modify();
 			bSkelOk = SaveAssetPackage(Skn);
-			UE_LOG(LogHG, Display, TEXT("[HGAssetFix] %s set %d bones to Animation translation mode (saved=%d)"), *Skn->GetName(), RefSkel.GetNum(), bSkelOk ? 1 : 0);
+			UE_LOG(LogHG, Display, TEXT("[HGAssetFix] %s set Skeleton mode on limbs, Animation on root/pelvis (%d bones, saved=%d)"), *Skn->GetName(), RefSkel.GetNum(), bSkelOk ? 1 : 0);
 		}
 		UE_LOG(LogHG, Display, TEXT("[HGAssetFix] %s mapped=%d/%d saved=%d"), *Skel->GetName(), Mapped, Mats.Num(), bOk ? 1 : 0);
 		return bOk && bSkelOk;
@@ -304,6 +305,8 @@ namespace
 			}
 			Ctrl.CloseBracket(false);
 			Seq->PostEditChange();
+			Seq->CacheDerivedDataForCurrentPlatform();
+			Seq->WaitOnExistingCompression(true);
 			Seq->MarkPackageDirty();
 			Seq->Modify();
 			SaveAssetPackage(Seq);
@@ -324,13 +327,20 @@ namespace
 			if (NumKeys <= 1) continue;
 
 			const float FwdSwingSign = (FVector::DotProduct(FVector::CrossProduct(RightAxis, -UpAxis), FwdAxis) >= 0.0f) ? 1.0f : -1.0f;
-			const float ArmDropDeg = 8.0f;
+			// Natural relaxed hanging arms: measure exact MPFB A-pose angle and pull straight down toward -UpAxis!
+			const float ArmDropDeg = 32.0f;
+			const FQuat DropL = MakeDeltaCS(FwdAxis,  ArmDropSign * ArmDropDeg);
+			const FQuat DropR = MakeDeltaCS(FwdAxis, -ArmDropSign * ArmDropDeg);
 			if (NM.Contains(TEXT("Idle")))
 			{
 				WriteClip(Seq, NM, NumKeys, [&](float t, TMap<FName, FQuat>& D, float& Bob) {
 					const float Br = FMath::Sin(t * 2.0f * PI);
-					D.Add(TEXT("spine_02"), MakeDeltaCS(RightAxis, FwdSwingSign * (Br * 1.2f)));
-					D.Add(TEXT("head"),     MakeDeltaCS(UpAxis,    FMath::Sin(t * 2.0f * PI + 0.7f) * 2.5f));
+					D.Add(TEXT("spine_02"),   MakeDeltaCS(RightAxis, FwdSwingSign * (Br * 1.2f)));
+					D.Add(TEXT("head"),       MakeDeltaCS(UpAxis,    FMath::Sin(t * 2.0f * PI + 0.7f) * 2.0f));
+					D.Add(TEXT("upperarm_l"), MakeDeltaCS(FwdAxis,   ArmDropSign * (ArmDropDeg - Br * 1.2f)));
+					D.Add(TEXT("upperarm_r"), MakeDeltaCS(FwdAxis,  -ArmDropSign * (ArmDropDeg - Br * 1.2f)));
+					D.Add(TEXT("lowerarm_l"), MakeDeltaCS(RightAxis, FwdSwingSign * 12.0f));
+					D.Add(TEXT("lowerarm_r"), MakeDeltaCS(RightAxis, FwdSwingSign * 12.0f));
 					Bob = Br * 0.35f;
 				});
 			}
@@ -340,15 +350,17 @@ namespace
 					const float Ph = t * 2.0f * PI;
 					const float Sw = FMath::Sin(Ph);
 					const float SwR = -Sw;
-					const float KneeL = FMath::Max(0.0f, -FMath::Cos(Ph)) * 28.0f;
-					const float KneeR = FMath::Max(0.0f,  FMath::Cos(Ph)) * 28.0f;
+					const float KneeL = FMath::Max(0.0f, -FMath::Cos(Ph)) * 30.0f;
+					const float KneeR = FMath::Max(0.0f,  FMath::Cos(Ph)) * 30.0f;
 					D.Add(TEXT("thigh_l"),    MakeDeltaCS(RightAxis,  FwdSwingSign * Sw * 22.0f));
 					D.Add(TEXT("thigh_r"),    MakeDeltaCS(RightAxis,  FwdSwingSign * SwR * 22.0f));
 					D.Add(TEXT("calf_l"),     MakeDeltaCS(RightAxis, -FwdSwingSign * KneeL));
 					D.Add(TEXT("calf_r"),     MakeDeltaCS(RightAxis, -FwdSwingSign * KneeR));
-					// Gentle arm swing around RightAxis ONLY (zero FwdAxis twist!)
-					D.Add(TEXT("upperarm_l"), MakeDeltaCS(RightAxis,  FwdSwingSign * SwR * 12.0f));
-					D.Add(TEXT("upperarm_r"), MakeDeltaCS(RightAxis,  FwdSwingSign * Sw  * 12.0f));
+					// Compose relaxed arm drop FIRST, then natural forward/back walk swing!
+					D.Add(TEXT("upperarm_l"), MakeDeltaCS(RightAxis,  FwdSwingSign * SwR * 18.0f) * DropL);
+					D.Add(TEXT("upperarm_r"), MakeDeltaCS(RightAxis,  FwdSwingSign * Sw  * 18.0f) * DropR);
+					D.Add(TEXT("lowerarm_l"), MakeDeltaCS(RightAxis,  FwdSwingSign * (14.0f + FMath::Max(0.0f, SwR) * 16.0f)));
+					D.Add(TEXT("lowerarm_r"), MakeDeltaCS(RightAxis,  FwdSwingSign * (14.0f + FMath::Max(0.0f, Sw)  * 16.0f)));
 					D.Add(TEXT("spine_01"),   MakeDeltaCS(RightAxis,  FwdSwingSign * 2.5f));
 					Bob = FMath::Abs(FMath::Cos(Ph)) * 2.0f - 1.0f;
 				});
@@ -359,14 +371,16 @@ namespace
 					const float Ph = t * 2.0f * PI;
 					const float Sw = FMath::Sin(Ph);
 					const float SwR = -Sw;
-					const float KneeL = 8.0f + FMath::Max(0.0f, -FMath::Cos(Ph)) * 42.0f;
-					const float KneeR = 8.0f + FMath::Max(0.0f,  FMath::Cos(Ph)) * 42.0f;
+					const float KneeL = 8.0f + FMath::Max(0.0f, -FMath::Cos(Ph)) * 44.0f;
+					const float KneeR = 8.0f + FMath::Max(0.0f,  FMath::Cos(Ph)) * 44.0f;
 					D.Add(TEXT("thigh_l"),    MakeDeltaCS(RightAxis,  FwdSwingSign * Sw * 30.0f));
 					D.Add(TEXT("thigh_r"),    MakeDeltaCS(RightAxis,  FwdSwingSign * SwR * 30.0f));
 					D.Add(TEXT("calf_l"),     MakeDeltaCS(RightAxis, -FwdSwingSign * KneeL));
 					D.Add(TEXT("calf_r"),     MakeDeltaCS(RightAxis, -FwdSwingSign * KneeR));
-					D.Add(TEXT("upperarm_l"), MakeDeltaCS(RightAxis,  FwdSwingSign * SwR * 18.0f));
-					D.Add(TEXT("upperarm_r"), MakeDeltaCS(RightAxis,  FwdSwingSign * Sw  * 18.0f));
+					D.Add(TEXT("upperarm_l"), MakeDeltaCS(RightAxis,  FwdSwingSign * SwR * 28.0f) * DropL);
+					D.Add(TEXT("upperarm_r"), MakeDeltaCS(RightAxis,  FwdSwingSign * Sw  * 28.0f) * DropR);
+					D.Add(TEXT("lowerarm_l"), MakeDeltaCS(RightAxis,  FwdSwingSign * 48.0f));
+					D.Add(TEXT("lowerarm_r"), MakeDeltaCS(RightAxis,  FwdSwingSign * 48.0f));
 					D.Add(TEXT("spine_01"),   MakeDeltaCS(RightAxis,  FwdSwingSign * 6.0f));
 					Bob = FMath::Abs(FMath::Cos(Ph)) * 3.0f - 1.5f;
 				});

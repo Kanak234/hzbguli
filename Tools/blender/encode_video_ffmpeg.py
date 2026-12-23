@@ -26,6 +26,10 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(out_mp4)), exist_ok=True)
 
     scene = bpy.context.scene
+    scene.view_settings.view_transform = 'Standard'
+    scene.view_settings.look = 'None'
+    scene.view_settings.exposure = 0.0
+    scene.view_settings.gamma = 1.0
     scene.sequence_editor_clear()
     sed = scene.sequence_editor_create()
 

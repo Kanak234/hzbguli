@@ -8,8 +8,10 @@
 #include "HGPlayerController.h"
 #include "HGVehicleBase.h"
 #include "HGWantedDirectorSubsystem.h"
+#include "Camera/CameraActor.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetMathLibrary.h"
 
 void UHGPartySubsystem::OnWorldBeginPlay(UWorld& InWorld)
 {
@@ -22,6 +24,41 @@ void UHGPartySubsystem::Tick(float DeltaTime)
 	if (SwitchTransitionTimer > 0.0f)
 	{
 		SwitchTransitionTimer = FMath::Max(0.0f, SwitchTransitionTimer - DeltaTime);
+		if (bFarCamArcActive && SwitchCamActor.IsValid() && SwitchCamPC.IsValid())
+		{
+			const float T = 1.0f - (SwitchTransitionTimer / FMath::Max(0.01f, SwitchTransitionDuration));
+			// 3-stage cinematic arc (< 2.0 s total): rise up -> move across city -> drop smoothly onto new hero!
+			const float ArcHeight = FMath::Clamp(FVector::Dist2D(FarCamStart, FarCamEnd) * 0.42f, 2200.0f, 11000.0f);
+			FVector CamPos;
+			FVector LookPos;
+			if (T < 0.30f)
+			{
+				const float E = FMath::InterpEaseOut(0.0f, 1.0f, T / 0.30f, 2.0f);
+				CamPos = FarCamStart + FVector(0.0f, 0.0f, ArcHeight * E);
+				LookPos = FarCamLookStart;
+			}
+			else if (T < 0.72f)
+			{
+				const float E = FMath::InterpEaseInOut(0.0f, 1.0f, (T - 0.30f) / 0.42f, 2.0f);
+				CamPos = FMath::Lerp(FarCamStart, FarCamEnd, E) + FVector(0.0f, 0.0f, ArcHeight);
+				LookPos = FMath::Lerp(FarCamLookStart, FarCamLookEnd, E);
+			}
+			else
+			{
+				const float E = FMath::InterpEaseIn(0.0f, 1.0f, (T - 0.72f) / 0.28f, 2.0f);
+				CamPos = FarCamEnd + FVector(0.0f, 0.0f, ArcHeight * (1.0f - E));
+				LookPos = FarCamLookEnd;
+			}
+			SwitchCamActor->SetActorLocationAndRotation(CamPos, UKismetMathLibrary::FindLookAtRotation(CamPos, LookPos));
+			if (SwitchTransitionTimer <= 0.0f)
+			{
+				bFarCamArcActive = false;
+				if (SwitchCamFinalTarget.IsValid())
+				{
+					SwitchCamPC->SetViewTargetWithBlend(SwitchCamFinalTarget.Get(), 0.22f);
+				}
+			}
+		}
 	}
 }
 
@@ -217,9 +254,41 @@ bool UHGPartySubsystem::TrySwitchHero(AHGPlayerController* PC, FString& OutBlock
 		Wanted->SetWantedStarsForHeroSwitch((NewId == EHGHeroId::Rishi) ? StoredRishiWanted : StoredKishuWanted);
 	}
 
-	// Brief camera transition (< 0.45 s together, < 2.2 s apart)
-	SwitchTransitionTimer = bBypassDistanceCamera ? 0.0f : (bTogether ? 0.35f : 1.65f);
-	UE_LOG(LogHG, Log, TEXT("[PARTY] Switched #%d -> %s (together=%d)"), TotalSwitchCount, *NextHero->GetHeroDisplayName(), bTogether ? 1 : 0);
+	// Real rise -> move -> drop camera blend when heroes are >= 60 m apart!
+	const FVector OldCamLoc = CurHero->GetActorLocation() - CurHero->GetActorForwardVector() * 420.0f + FVector(0.0f, 0.0f, 210.0f);
+	const FVector OldLook = CurHero->GetActorLocation() + FVector(0.0f, 0.0f, 95.0f);
+	AActor* NewTargetActor = NextHero->GetCurrentVehicle() ? static_cast<AActor*>(NextHero->GetCurrentVehicle()) : static_cast<AActor*>(NextHero);
+	const FVector NewCamLoc = NextHero->GetActorLocation() - NextHero->GetActorForwardVector() * 420.0f + FVector(0.0f, 0.0f, 210.0f);
+	const FVector NewLook = NextHero->GetActorLocation() + FVector(0.0f, 0.0f, 95.0f);
+
+	if (!bBypassDistanceCamera && !bTogether && GetWorld())
+	{
+		if (!SwitchCamActor.IsValid())
+		{
+			SwitchCamActor = GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), OldCamLoc, UKismetMathLibrary::FindLookAtRotation(OldCamLoc, OldLook));
+		}
+		if (SwitchCamActor.IsValid())
+		{
+			bFarCamArcActive = true;
+			FarCamStart = OldCamLoc;
+			FarCamEnd = NewCamLoc;
+			FarCamLookStart = OldLook;
+			FarCamLookEnd = NewLook;
+			SwitchCamPC = PC;
+			SwitchCamFinalTarget = NewTargetActor;
+			SwitchTransitionDuration = 1.90f;
+			SwitchTransitionTimer = 1.90f;
+			SwitchCamActor->SetActorLocationAndRotation(OldCamLoc, UKismetMathLibrary::FindLookAtRotation(OldCamLoc, OldLook));
+			PC->SetViewTargetWithBlend(SwitchCamActor.Get(), 0.0f);
+		}
+	}
+	else
+	{
+		bFarCamArcActive = false;
+		SwitchTransitionDuration = bBypassDistanceCamera ? 0.0f : 0.35f;
+		SwitchTransitionTimer = SwitchTransitionDuration;
+	}
+	UE_LOG(LogHG, Log, TEXT("[PARTY] Switched #%d -> %s (together=%d farArc=%d)"), TotalSwitchCount, *NextHero->GetHeroDisplayName(), bTogether ? 1 : 0, bFarCamArcActive ? 1 : 0);
 	return true;
 }
 

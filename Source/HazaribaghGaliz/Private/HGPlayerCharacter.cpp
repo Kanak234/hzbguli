@@ -189,36 +189,8 @@ void AHGPlayerCharacter::BeginPlay()
 			Skel->SetVisibility(true);
 			Skel->SetCastShadow(true);
 			Skel->SetAnimInstanceClass(nullptr);
-			// Assign every real PBR material explicitly by slot name so ZERO grey default clay ever shows!
-			static const TPair<const TCHAR*, const TCHAR*> SlotMats[] = {
-				{ TEXT("M_Char_Skin"),     TEXT("/Game/Real3D/Materials/M_Char_Skin.M_Char_Skin") },
-				{ TEXT("M_Char_Lips"),     TEXT("/Game/Real3D/Materials/M_Char_Lips.M_Char_Lips") },
-				{ TEXT("M_Char_EyeDark"),  TEXT("/Game/Real3D/Materials/M_Char_EyeDark.M_Char_EyeDark") },
-				{ TEXT("M_Char_EyeWhite"), TEXT("/Game/Real3D/Materials/M_Char_EyeWhite.M_Char_EyeWhite") },
-				{ TEXT("M_Char_Hair"),     TEXT("/Game/Real3D/Materials/M_Char_Hair.M_Char_Hair") },
-				{ TEXT("M_Rana_Jacket"),   TEXT("/Game/Real3D/Materials/M_Char_RanaJacket.M_Char_RanaJacket") },
-				{ TEXT("M_Rana_Tee"),      TEXT("/Game/Real3D/Materials/M_Char_RanaTee.M_Char_RanaTee") },
-				{ TEXT("M_Rana_Jeans"),    TEXT("/Game/Real3D/Materials/M_Char_RanaJeans.M_Char_RanaJeans") },
-				{ TEXT("M_Char_Belt"),     TEXT("/Game/Real3D/Materials/M_Char_Belt.M_Char_Belt") },
-				{ TEXT("M_Char_Shoe"),     TEXT("/Game/Real3D/Materials/M_Char_Shoe.M_Char_Shoe") },
-				{ TEXT("M_Char_Sole"),     TEXT("/Game/Real3D/Materials/M_Char_Sole.M_Char_Sole") },
-			};
-			const TArray<FName> SlotNames = Skel->GetMaterialSlotNames();
-			for (int32 i = 0; i < SlotNames.Num(); ++i)
-			{
-				const FString SN = SlotNames[i].ToString();
-				for (const auto& KV : SlotMats)
-				{
-					if (SN.Contains(KV.Key))
-					{
-						if (UMaterialInterface* MI = LoadObject<UMaterialInterface>(nullptr, KV.Value))
-						{
-							Skel->SetMaterial(i, MI);
-						}
-						break;
-					}
-				}
-			}
+			// Materials (all 13/13 & 17/17 slots including JacketTrim, Bag, Strap, Buckle, HairTie)
+			// are permanently mapped & saved directly onto SK_Rana_Verma / SK_Kishu by HGAssetFixCommandlet!
 			// Attach weapon prop & muzzle flash light to the real skeletal hand bone (hand_r) when available!
 			if (Skel->DoesSocketExist(TEXT("hand_r")) || Skel->GetBoneIndex(TEXT("hand_r")) != INDEX_NONE)
 			{
@@ -252,8 +224,9 @@ void AHGPlayerCharacter::BeginPlay()
 			for (int32 i = 0; i < Skel->GetNumMaterials(); ++i)
 			{
 				UMaterialInterface* RM = Skel->GetMaterial(i);
+				const FName SN = Skel->GetMaterialSlotNames().IsValidIndex(i) ? Skel->GetMaterialSlotNames()[i] : NAME_None;
 				UE_LOG(LogHG, Log, TEXT("[RANA MAT] slot[%d]='%s' -> '%s'"),
-					i, SlotNames.IsValidIndex(i) ? *SlotNames[i].ToString() : TEXT("?"),
+					i, *SN.ToString(),
 					RM ? *RM->GetName() : TEXT("NULL"));
 			}
 			bRealRigLoaded = true;
@@ -275,7 +248,7 @@ void AHGPlayerCharacter::BeginPlay()
 	}
 	else
 	{
-		UE_LOG(LogHG, Error, TEXT("AHGPlayerCharacter: Failed to load Real3D skeletal mesh SKM_Manny_Simple!"));
+		UE_LOG(LogHG, Error, TEXT("AHGPlayerCharacter: Failed to load Real3D skeletal mesh SK_Rana_Verma / SK_Kishu!"));
 	}
 
 	// EMP beam: unlit neon cyan
@@ -752,39 +725,9 @@ void AHGPlayerCharacter::LoadHeroSkeletalAppearance(EHGHeroId InHeroId)
 		Skel->SetVisibility(true);
 		Skel->SetCastShadow(true);
 
-		static const TPair<const TCHAR*, const TCHAR*> SlotMats[] = {
-			{ TEXT("M_Char_Skin"),     TEXT("/Game/Real3D/Materials/M_Char_Skin.M_Char_Skin") },
-			{ TEXT("M_Char_Lips"),     TEXT("/Game/Real3D/Materials/M_Char_Lips.M_Char_Lips") },
-			{ TEXT("M_Char_EyeDark"),  TEXT("/Game/Real3D/Materials/M_Char_EyeDark.M_Char_EyeDark") },
-			{ TEXT("M_Char_EyeWhite"), TEXT("/Game/Real3D/Materials/M_Char_EyeWhite.M_Char_EyeWhite") },
-			{ TEXT("M_Char_Hair"),     TEXT("/Game/Real3D/Materials/M_Char_Hair.M_Char_Hair") },
-			{ TEXT("M_Rana_Jacket"),   TEXT("/Game/Real3D/Materials/M_Char_RanaJacket.M_Char_RanaJacket") },
-			{ TEXT("M_Rana_Tee"),      TEXT("/Game/Real3D/Materials/M_Char_RanaTee.M_Char_RanaTee") },
-			{ TEXT("M_Rana_Jeans"),    TEXT("/Game/Real3D/Materials/M_Char_RanaJeans.M_Char_RanaJeans") },
-			{ TEXT("M_Kishu_Jacket"),  TEXT("/Game/Real3D/Materials/M_Char_KishuJacket.M_Char_KishuJacket") },
-			{ TEXT("M_Kishu_Tee"),     TEXT("/Game/Real3D/Materials/M_Char_KishuTee.M_Char_KishuTee") },
-			{ TEXT("M_Kishu_Cargo"),   TEXT("/Game/Real3D/Materials/M_Char_KishuCargo.M_Char_KishuCargo") },
-			{ TEXT("M_Kishu_Wrist"),   TEXT("/Game/Real3D/Materials/M_Char_KishuWrist.M_Char_KishuWrist") },
-			{ TEXT("M_Char_Belt"),     TEXT("/Game/Real3D/Materials/M_Char_Belt.M_Char_Belt") },
-			{ TEXT("M_Char_Shoe"),     TEXT("/Game/Real3D/Materials/M_Char_Shoe.M_Char_Shoe") },
-			{ TEXT("M_Char_Sole"),     TEXT("/Game/Real3D/Materials/M_Char_Sole.M_Char_Sole") },
-		};
-		const TArray<FName> SlotNames = Skel->GetMaterialSlotNames();
-		for (int32 i = 0; i < SlotNames.Num(); ++i)
-		{
-			const FString SN = SlotNames[i].ToString();
-			for (const auto& KV : SlotMats)
-			{
-				if (SN.Contains(KV.Key))
-				{
-					if (UMaterialInterface* MI = LoadObject<UMaterialInterface>(nullptr, KV.Value))
-					{
-						Skel->SetMaterial(i, MI);
-					}
-					break;
-				}
-			}
-		}
+		// Materials (all 13/13 & 17/17 slots including JacketTrim, Bag, Strap, Buckle, HairTie)
+		// are permanently saved directly on SK_Rana_Verma / SK_Kishu by HGAssetFixCommandlet!
+		Skel->EmptyOverrideMaterials();
 
 		AnimIdle  = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MM_Idle.RTG_MM_Idle"), AnimBase));
 		AnimWalk  = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MF_Unarmed_Walk_Fwd.RTG_MF_Unarmed_Walk_Fwd"), AnimBase));

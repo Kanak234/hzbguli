@@ -241,20 +241,23 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 	{
 		if (USkyLightComponent* SC = SkyLightActor->GetLightComponent())
 		{
-			// v2.0 Review-2: Lift noon shade bounce, strong pink-violet sunset ground fill, readable indigo night!
-			const float BaseSky = FMath::Lerp(6.20f, 2.85f, NightGlow);
-			SC->SetIntensity(FMath::Lerp(BaseSky, 9.80f, Dusk * (1.0f - NightGlow * 0.10f)));
+			// v2.0 Review-2+: Lift noon street-canyon shade bounce, pink-violet sunset fill, indigo night!
+			const float BaseSky = FMath::Lerp(8.40f, 3.00f, NightGlow);
+			SC->SetIntensity(FMath::Lerp(BaseSky, 10.20f, Dusk * (1.0f - NightGlow * 0.10f)));
 			FLinearColor SkyTint = FMath::Lerp(FLinearColor(0.92f, 0.96f, 1.0f), FLinearColor(0.46f, 0.50f, 1.0f), NightGlow);
 			SkyTint = FMath::Lerp(SkyTint, FLinearColor(1.0f, 0.56f, 0.74f), Dusk * 0.82f);
 			SC->SetLightColor(SkyTint);
+			SC->bLowerHemisphereIsBlack = true;
+			FLinearColor BounceCol = FMath::Lerp(FLinearColor(0.30f, 0.32f, 0.38f), FLinearColor(0.10f, 0.12f, 0.28f), NightGlow);
+			BounceCol = FMath::Lerp(BounceCol, FLinearColor(0.36f, 0.24f, 0.34f), Dusk * 0.85f);
+			SC->SetLowerHemisphereColor(BounceCol);
 		}
 	}
 
 	if (PostProcessVol.IsValid())
 	{
-		// v2.0 Review-2: EV100 exposure (lower = brighter!). Prevent crushed black noon shadows,
-		// bright warm pink-orange-violet sunset ground, and vibrant readable rainy night!
-		const float DayMid = 9.55f, DuskMid = 7.75f, NightMid = 6.45f;
+		// v2.0 Review-2+: EV100 exposure (lower = brighter!). Eliminate crushed black noon canyon shadows!
+		const float DayMid = 9.25f, DuskMid = 7.70f, NightMid = 6.40f;
 		const float BaseMid = FMath::Lerp(DayMid, NightMid, NightGlow);
 		const float Mid = FMath::Lerp(BaseMid, DuskMid, Dusk);
 		FPostProcessSettings& PP = PostProcessVol->Settings;
@@ -270,17 +273,17 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 		PP.bOverride_SceneFringeIntensity = true;
 		PP.SceneFringeIntensity = FMath::Lerp(0.04f, 0.28f, NightGlow);
 		PP.bOverride_VignetteIntensity = true;
-		PP.VignetteIntensity = FMath::Lerp(0.14f, 0.36f, NightGlow);
+		PP.VignetteIntensity = FMath::Lerp(0.12f, 0.36f, NightGlow);
 		PP.bOverride_ColorGainShadows = true;
-		const FVector4 DaySh(1.02f, 1.03f, 1.06f, 1.0f);
+		const FVector4 DaySh(1.06f, 1.07f, 1.12f, 1.0f);
 		const FVector4 DuskSh(1.04f, 0.84f, 1.24f, 1.0f);
 		const FVector4 NightSh(0.84f, 0.86f, 1.26f, 1.0f);
 		const FVector4 ShCol = FMath::Lerp(FMath::Lerp(DaySh, DuskSh, Dusk), NightSh, NightGlow * (1.0f - Dusk * 0.5f));
 		PP.ColorGainShadows = ShCol;
 		PP.bOverride_ColorOffsetShadows = true;
-		const FVector4 DayOff(0.012f, 0.013f, 0.016f, 0.0f);
-		const FVector4 DuskOff(0.030f, 0.018f, 0.046f, 0.0f);
-		const FVector4 NightOff(0.016f, 0.018f, 0.046f, 0.0f);
+		const FVector4 DayOff(0.028f, 0.030f, 0.038f, 0.0f);
+		const FVector4 DuskOff(0.032f, 0.020f, 0.048f, 0.0f);
+		const FVector4 NightOff(0.018f, 0.020f, 0.048f, 0.0f);
 		PP.ColorOffsetShadows = FMath::Lerp(FMath::Lerp(DayOff, DuskOff, Dusk), NightOff, NightGlow * (1.0f - Dusk * 0.45f));
 		PP.bOverride_ColorGainHighlights = true;
 		PP.ColorGainHighlights = FMath::Lerp(FVector4(1.02f, 1.00f, 0.97f, 1.0f), FVector4(1.08f, 0.90f, 1.04f, 1.0f), FMath::Max(Dusk * 0.85f, NightGlow));

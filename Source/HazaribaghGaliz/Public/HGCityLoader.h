@@ -161,6 +161,10 @@ protected:
 	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInterface>> R3D_HoardingMIs;  // 2 roadside 2172 hoardings
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> R3D_RoadMI;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> R3D_PaverMI;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> R3D_GrassMI;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> R3D_SoilMI;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> R3D_WaterMI;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> R3D_FarFacadeMI;
 	bool bJhandaHeroSpawned = false;
 
 	void GenerateCityLayoutFromOsm();

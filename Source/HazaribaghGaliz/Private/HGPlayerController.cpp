@@ -36,6 +36,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "Animation/AnimSequence.h"
+#include "Camera/CameraActor.h"
 
 AHGPlayerController::AHGPlayerController()
 {
@@ -2065,6 +2067,8 @@ void AHGPlayerController::FinishJhandaDriveTest()
 	FPlatformMisc::RequestExitWithStatus(false, bPass ? 0 : 1);
 }
 
+static FVector GP1VideoRoadOrigin = FVector::ZeroVector;
+
 void AHGPlayerController::StartP1VideoCapture()
 {
 	UWorld* World = GetWorld();
@@ -2096,8 +2100,10 @@ void AHGPlayerController::StartP1VideoCapture()
 	}
 	const float RoadYaw = RoadDir.Rotation().Yaw;
 	JhandaFwdDir = RoadDir;
-	const FVector StartWalkLoc = RoadStart - RoadDir * 200.0f + FVector(0.0f, 0.0f, 94.0f);
-	const FVector AutoLoc = RoadStart + RoadDir * 600.0f;
+	// Store road origin & exit flag locally so autopilot stays strictly on the asphalt centre line!
+	GP1VideoRoadOrigin = RoadStart;
+	const FVector StartWalkLoc = RoadStart - RoadDir * 350.0f + FVector(0.0f, 0.0f, 94.0f);
+	const FVector AutoLoc = RoadStart + RoadDir * 450.0f;
 
 	if (UHGEnvironmentSubsystem* Env = World->GetSubsystem<UHGEnvironmentSubsystem>())
 	{
@@ -2137,10 +2143,15 @@ void AHGPlayerController::TickP1VideoCapture(float DeltaTime)
 	const float Dt = FMath::Min(DeltaTime, 0.05f);
 	P1VideoElapsed += Dt;
 
-	// Script: 0..6s hero walking down street toward parked auto; 6..7s enter auto; 7..20s drive down street!
-	if (!P1VideoEnteredAuto && P1VideoElapsed < 6.0f && CachedPlayerChar.IsValid())
+	// Script: 0..4.5s walk cleanly to parked auto (stop outside door); 4.5..5s enter; 5..15.5s follow road centre line; 15.5..17.5s brake; 17.5..20s exit & stand!
+	if (!P1VideoEnteredAuto && P1VideoElapsed < 4.5f && CachedPlayerChar.IsValid())
 	{
-		CachedPlayerChar->AddMovementInput(JhandaFwdDir, 0.85f);
+		const float DistToAuto = P1VideoAuto ? FVector::Dist2D(CachedPlayerChar->GetActorLocation(), P1VideoAuto->GetActorLocation()) : 500.0f;
+		if (DistToAuto > 260.0f)
+		{
+			const FVector WalkDir = P1VideoAuto ? (P1VideoAuto->GetActorLocation() - CachedPlayerChar->GetActorLocation()).GetSafeNormal2D() : JhandaFwdDir;
+			CachedPlayerChar->AddMovementInput(WalkDir, 0.85f);
+		}
 		SetControlRotation(FRotator(-10.0f, JhandaFwdDir.Rotation().Yaw, 0.0f));
 	}
 	else if (!P1VideoEnteredAuto && P1VideoAuto && CachedPlayerChar.IsValid())
@@ -2153,10 +2164,37 @@ void AHGPlayerController::TickP1VideoCapture(float DeltaTime)
 	}
 	else if (P1VideoEnteredAuto && P1VideoAuto)
 	{
-		OnVehicleThrottle(FInputActionValue(0.85f));
-		const float Steer = (P1VideoElapsed > 14.0f && P1VideoElapsed < 15.5f) ? 0.18f : 0.0f;
-		OnVehicleSteer(FInputActionValue(Steer));
-		SetControlRotation(FRotator(-12.0f, P1VideoAuto->GetActorRotation().Yaw, 0.0f));
+		if (P1VideoElapsed < 15.5f)
+		{
+			// Closed-loop steering along the exact road centre line -> NEVER leaves the asphalt!
+			const FVector Pos = P1VideoAuto->GetActorLocation();
+			const float Proj = FVector::DotProduct(Pos - GP1VideoRoadOrigin, JhandaFwdDir);
+			const FVector LookTarget = GP1VideoRoadOrigin + JhandaFwdDir * (Proj + 850.0f);
+			const float DesiredYaw = (LookTarget - Pos).GetSafeNormal2D().Rotation().Yaw;
+			const float YawErr = FMath::FindDeltaAngleDegrees(P1VideoAuto->GetActorRotation().Yaw, DesiredYaw);
+			OnVehicleThrottle(FInputActionValue(0.68f));
+			OnVehicleSteer(FInputActionValue(FMath::Clamp(YawErr / 28.0f, -0.55f, 0.55f)));
+			SetControlRotation(FRotator(-11.0f, P1VideoAuto->GetActorRotation().Yaw, 0.0f));
+		}
+		else if (P1VideoElapsed < 17.5f)
+		{
+			OnVehicleThrottle(FInputActionValue(0.0f));
+			OnVehicleSteer(FInputActionValue(0.0f));
+			OnVehicleHandbrakePressed();
+			SetControlRotation(FRotator(-11.0f, P1VideoAuto->GetActorRotation().Yaw, 0.0f));
+		}
+		else if (GetPawn() == P1VideoAuto)
+		{
+			P1VideoAuto->ExitVehicle();
+			if (CachedPlayerChar.IsValid())
+			{
+				CachedPlayerChar->SetFirstPersonView(false);
+			}
+		}
+		else
+		{
+			SetControlRotation(FRotator(-10.0f, JhandaFwdDir.Rotation().Yaw, 0.0f));
+		}
 	}
 
 	if (P1VideoElapsed >= P1VideoNextFrameAt && P1VideoFrameIdx < P1VideoMaxFrames)
@@ -2223,7 +2261,7 @@ void AHGPlayerController::StartHeroSwitchTest()
 	{
 		Env->SetTimePaused(true);
 		Env->SetWeather(EHGWeatherType::Clear);
-		Env->SetTimeOfDay(17.75f); // Sunset glow showcasing magenta & cyan dual-hero HUD!
+		Env->SetTimeOfDay(12.5f); // Clear noon daylight to inspect arms, clothes, hair & moire cleanly!
 	}
 	if (AHGCityLoader* Loader = Cast<AHGCityLoader>(UGameplayStatics::GetActorOfClass(World, AHGCityLoader::StaticClass())))
 	{
@@ -2273,6 +2311,87 @@ void AHGPlayerController::TickHeroSwitchTest(float DeltaTime)
 	if (HeroSwitchStep == 0 && HeroSwitchTimer >= 2.0f)
 	{
 		TakeShot(TEXT("F:/Projects/HazaribaghGaliz/Docs/screenshots/heroes_rishi_and_kishu.png"));
+		HeroSwitchStep = 10; HeroSwitchTimer = 0.0f;
+	}
+	else if (HeroSwitchStep >= 10 && HeroSwitchStep <= 15 && HeroSwitchTimer >= 0.45f)
+	{
+		// Exact front / side / back verification of BOTH Idle (10..12) and Walk (13..15)!
+		AHGPlayerCharacter* R = Party->GetHeroPawn(EHGHeroId::Rishi);
+		AHGPlayerCharacter* K = Party->GetHeroPawn(EHGHeroId::Kishu);
+		if (R && K)
+		{
+			const bool bIsWalk = (HeroSwitchStep >= 13);
+			if (bIsWalk)
+			{
+				R->SetActorTickEnabled(false);
+				K->SetActorTickEnabled(false);
+				if (UAnimSequence* WalkR = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma/RTG_MF_Unarmed_Walk_Fwd.RTG_MF_Unarmed_Walk_Fwd")))
+				{
+					R->GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+					R->GetMesh()->PlayAnimation(WalkR, true);
+					R->GetMesh()->SetPosition(0.32f, false);
+					R->GetMesh()->SetPlayRate(0.0f);
+				}
+				if (UAnimSequence* WalkK = LoadObject<UAnimSequence>(nullptr, TEXT("/Game/Real3D/Characters/Anims/SK_Kishu/RTG_MF_Unarmed_Walk_Fwd.RTG_MF_Unarmed_Walk_Fwd")))
+				{
+					K->GetMesh()->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+					K->GetMesh()->PlayAnimation(WalkK, true);
+					K->GetMesh()->SetPosition(0.32f, false);
+					K->GetMesh()->SetPlayRate(0.0f);
+				}
+			}
+			const int32 AngleIdx = (HeroSwitchStep - 10) % 3; // 0=front, 1=side, 2=back
+			const FVector Mid = (R->GetActorLocation() + K->GetActorLocation()) * 0.5f + FVector(0.0f, 0.0f, 8.0f);
+			const FVector Fwd = R->GetActorForwardVector();
+			const FVector Right = R->GetActorRightVector();
+			const FVector Offset = (AngleIdx == 0) ? (Fwd * 310.0f) : ((AngleIdx == 1) ? (Right * 340.0f) : (-Fwd * 310.0f));
+			const FVector CamPos = Mid + Offset + FVector(0.0f, 0.0f, 32.0f);
+			const FRotator LookRot = (Mid - CamPos).Rotation();
+			ACameraActor* PoseCam = Cast<ACameraActor>(UGameplayStatics::GetActorOfClass(World, ACameraActor::StaticClass()));
+			if (!PoseCam) PoseCam = World->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), CamPos, LookRot);
+			if (PoseCam)
+			{
+				PoseCam->SetActorLocationAndRotation(CamPos, LookRot);
+				SetViewTargetWithBlend(PoseCam, 0.0f);
+			}
+			const TCHAR* AngName = (AngleIdx == 0) ? TEXT("front") : ((AngleIdx == 1) ? TEXT("side") : TEXT("back"));
+			TakeShot(FString::Printf(TEXT("F:/Projects/HazaribaghGaliz/Docs/screenshots/pose_%s_%s.png"), bIsWalk ? TEXT("walk") : TEXT("idle"), AngName));
+		}
+		HeroSwitchStep++; HeroSwitchTimer = 0.0f;
+	}
+	else if (HeroSwitchStep == 16 && HeroSwitchTimer >= 0.4f)
+	{
+		if (AHGPlayerCharacter* R = Party->GetHeroPawn(EHGHeroId::Rishi)) { R->SetActorTickEnabled(true); }
+		if (AHGPlayerCharacter* K = Party->GetHeroPawn(EHGHeroId::Kishu)) { K->SetActorTickEnabled(true); }
+		// Test real far-switch rise -> move -> drop camera arc (Kishu moved 85 m away!)
+		if (AHGPlayerCharacter* K = Party->GetHeroPawn(EHGHeroId::Kishu))
+		{
+			K->SetActorLocation(K->GetActorLocation() + FVector(8500.0f, 0.0f, 20.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		FString Reason;
+		Party->TrySwitchHero(this, Reason, false); // fires real 1.9s aerial camera arc!
+		HeroSwitchStep = 17; HeroSwitchTimer = 0.0f;
+	}
+	else if (HeroSwitchStep == 17 && HeroSwitchTimer >= 0.90f)
+	{
+		TakeShot(TEXT("F:/Projects/HazaribaghGaliz/Docs/screenshots/far_switch_mid.png"));
+		HeroSwitchStep = 18; HeroSwitchTimer = 0.0f;
+	}
+	else if (HeroSwitchStep == 18 && HeroSwitchTimer >= 1.25f)
+	{
+		// Restore heroes together beside Jhanda Chowk & continue normal switch test
+		if (AHGPlayerCharacter* R = Party->GetHeroPawn(EHGHeroId::Rishi))
+		{
+			R->SetActorLocationAndRotation(FVector(-34580.0f, 14160.0f, 98.0f), FRotator(0.0f, 15.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		if (AHGPlayerCharacter* K = Party->GetHeroPawn(EHGHeroId::Kishu))
+		{
+			K->SetActorLocationAndRotation(FVector(-34480.0f, 14320.0f, 98.0f), FRotator(0.0f, -15.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		if (AHGPlayerCharacter* Active = Party->GetActiveHero())
+		{
+			SetViewTargetWithBlend(Active, 0.0f);
+		}
 		HeroSwitchStep = 1; HeroSwitchTimer = 0.0f;
 	}
 	else if (HeroSwitchStep == 1 && HeroSwitchTimer >= 0.4f)
