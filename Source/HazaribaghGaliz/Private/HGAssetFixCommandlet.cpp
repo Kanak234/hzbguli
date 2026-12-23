@@ -118,12 +118,18 @@ namespace
 			{ TEXT("M_Char_Sandal"),   TEXT("/Game/Real3D/Materials/M_Char_Sandal.M_Char_Sandal") },
 			{ TEXT("M_Char_SoleDark"), TEXT("/Game/Real3D/Materials/M_Char_SoleDark.M_Char_SoleDark") },
 			{ TEXT("M_Rana_Jacket"),   TEXT("/Game/Real3D/Materials/M_Char_RanaJacket.M_Char_RanaJacket") },
+			{ TEXT("M_Rana_JacketTrim"), TEXT("/Game/Real3D/Materials/M_Char_RanaJacketTrim.M_Char_RanaJacketTrim") },
 			{ TEXT("M_Rana_Tee"),      TEXT("/Game/Real3D/Materials/M_Char_RanaTee.M_Char_RanaTee") },
 			{ TEXT("M_Rana_Jeans"),    TEXT("/Game/Real3D/Materials/M_Char_RanaJeans.M_Char_RanaJeans") },
 			{ TEXT("M_Kishu_Jacket"),  TEXT("/Game/Real3D/Materials/M_Char_KishuJacket.M_Char_KishuJacket") },
+			{ TEXT("M_Kishu_JacketTrim"), TEXT("/Game/Real3D/Materials/M_Char_KishuJacketTrim.M_Char_KishuJacketTrim") },
 			{ TEXT("M_Kishu_Tee"),     TEXT("/Game/Real3D/Materials/M_Char_KishuTee.M_Char_KishuTee") },
 			{ TEXT("M_Kishu_Cargo"),   TEXT("/Game/Real3D/Materials/M_Char_KishuCargo.M_Char_KishuCargo") },
 			{ TEXT("M_Kishu_Wrist"),   TEXT("/Game/Real3D/Materials/M_Char_KishuWrist.M_Char_KishuWrist") },
+			{ TEXT("M_Kishu_Bag"),     TEXT("/Game/Real3D/Materials/M_Char_KishuBag.M_Char_KishuBag") },
+			{ TEXT("M_Kishu_Strap"),   TEXT("/Game/Real3D/Materials/M_Char_KishuStrap.M_Char_KishuStrap") },
+			{ TEXT("M_Kishu_HairTie"), TEXT("/Game/Real3D/Materials/M_Char_KishuHairTie.M_Char_KishuHairTie") },
+			{ TEXT("M_Char_Buckle"),   TEXT("/Game/Real3D/Materials/M_Char_Buckle.M_Char_Buckle") },
 			{ TEXT("M_Char_Belt"),     TEXT("/Game/Real3D/Materials/M_Char_Belt.M_Char_Belt") },
 			{ TEXT("M_Char_Shoe"),     TEXT("/Game/Real3D/Materials/M_Char_Shoe.M_Char_Shoe") },
 			{ TEXT("M_Char_Sole"),     TEXT("/Game/Real3D/Materials/M_Char_Sole.M_Char_Sole") },
@@ -406,10 +412,17 @@ int32 UHGAssetFixCommandlet::Main(const FString& Params)
 	bAllOk &= FixCharacterMaterials(TEXT("/Game/Real3D/Characters/SK_Kishu/SK_Kishu.SK_Kishu"));
 	bAllOk &= FixCharacterMaterials(TEXT("/Game/Real3D/Characters/SK_NPC_Kurta/SK_NPC_Kurta.SK_NPC_Kurta"));
 	bAllOk &= FixCharacterMaterials(TEXT("/Game/Real3D/Characters/SK_NPC_Saree/SK_NPC_Saree.SK_NPC_Saree"));
-	bAllOk &= FixCharacterAnimBoneLengths(TEXT("/Game/Real3D/Characters/SK_Rana_Verma/SK_Rana_Verma.SK_Rana_Verma"), TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma"));
-	bAllOk &= FixCharacterAnimBoneLengths(TEXT("/Game/Real3D/Characters/SK_Kishu/SK_Kishu.SK_Kishu"), TEXT("/Game/Real3D/Characters/Anims/SK_Kishu"));
-	bAllOk &= FixCharacterAnimBoneLengths(TEXT("/Game/Real3D/Characters/SK_NPC_Kurta/SK_NPC_Kurta.SK_NPC_Kurta"), TEXT("/Game/Real3D/Characters/Anims/SK_NPC_Kurta"));
-	bAllOk &= FixCharacterAnimBoneLengths(TEXT("/Game/Real3D/Characters/SK_NPC_Saree/SK_NPC_Saree.SK_NPC_Saree"), TEXT("/Game/Real3D/Characters/Anims/SK_NPC_Saree"));
+	if (Params.Contains(TEXT("RebuildProceduralAnims")))
+	{
+		bAllOk &= FixCharacterAnimBoneLengths(TEXT("/Game/Real3D/Characters/SK_Rana_Verma/SK_Rana_Verma.SK_Rana_Verma"), TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma"));
+		bAllOk &= FixCharacterAnimBoneLengths(TEXT("/Game/Real3D/Characters/SK_Kishu/SK_Kishu.SK_Kishu"), TEXT("/Game/Real3D/Characters/Anims/SK_Kishu"));
+		bAllOk &= FixCharacterAnimBoneLengths(TEXT("/Game/Real3D/Characters/SK_NPC_Kurta/SK_NPC_Kurta.SK_NPC_Kurta"), TEXT("/Game/Real3D/Characters/Anims/SK_NPC_Kurta"));
+		bAllOk &= FixCharacterAnimBoneLengths(TEXT("/Game/Real3D/Characters/SK_NPC_Saree/SK_NPC_Saree.SK_NPC_Saree"), TEXT("/Game/Real3D/Characters/Anims/SK_NPC_Saree"));
+	}
+	else
+	{
+		UE_LOG(LogHG, Display, TEXT("[HGAssetFix] Skipping procedural anim overwrite (preserving real IK-retargeted animations)."));
+	}
 	UE_LOG(LogHG, Display, TEXT("=== HGAssetFixCommandlet DONE ok=%d ==="), bAllOk ? 1 : 0);
 	return bAllOk ? 0 : 1;
 #else

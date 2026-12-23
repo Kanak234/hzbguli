@@ -116,24 +116,25 @@ def make_all():
     save_rgb(c_sk_m, "T_Skin_WarmBrown")
     save_rgb(height_to_normal(pores, 1.4), "T_Skin_N")
 
-    # 6. Woven Fabric Textures (Jacket, Denim, Kurta, Saree!)
-    weave = (np.sin(xx * 2.0 * np.pi * 96.0) * 0.5 + 0.5) * 0.5 + (np.sin(yy * 2.0 * np.pi * 96.0) * 0.5 + 0.5) * 0.5
+    # 6. Smooth Woven Fabric Textures (LOW frequency organic texture -> ZERO moire aliasing!)
     n_fab = fbm_periodic(S, S, 4, seed=66, fx=2.0, fy=2.0)
-    save_rgb(height_to_normal(weave * 0.65 + n_fab * 0.35, 2.8), "T_Cloth_N")
+    n_fab_fine = fbm_periodic(S, S, 3, seed=67, fx=6.0, fy=6.0)
+    weave = (np.sin(xx * 2.0 * np.pi * 24.0 + n_fab * 1.4) * 0.5 + 0.5) * 0.5 + (np.sin(yy * 2.0 * np.pi * 24.0 + n_fab * 1.4) * 0.5 + 0.5) * 0.5
+    save_rgb(height_to_normal(n_fab * 0.65 + n_fab_fine * 0.25 + weave * 0.10, 0.85), "T_Cloth_N")
 
-    # Cobalt jacket canvas
-    j_v = 0.85 + 0.15 * n_fab + 0.08 * (weave - 0.5)
+    # Cobalt jacket canvas (smooth matte cotton/canvas, no striping moire!)
+    j_v = 0.90 + 0.14 * n_fab + 0.04 * (n_fab_fine - 0.5)
     save_rgb(np.stack([0.08 * j_v, 0.28 * j_v, 0.72 * j_v], axis=-1), "T_Cloth_Jacket")
-    # Dark denim twill
-    twill = (np.sin((xx + yy) * 2.0 * np.pi * 110.0) * 0.5 + 0.5)
-    d_v = 0.82 + 0.22 * n_fab + 0.12 * (twill - 0.5)
+    # Dark denim twill (soft diagonal variation, no harsh high-freq lines)
+    twill = (np.sin((xx + yy) * 2.0 * np.pi * 18.0 + n_fab * 2.0) * 0.5 + 0.5)
+    d_v = 0.86 + 0.18 * n_fab + 0.05 * (twill - 0.5)
     save_rgb(np.stack([0.09 * d_v, 0.12 * d_v, 0.20 * d_v], axis=-1), "T_Cloth_Denim")
     # Saffron khadi kurta cotton
-    k_v = 0.88 + 0.16 * n_fab + 0.08 * (weave - 0.5)
+    k_v = 0.90 + 0.14 * n_fab + 0.04 * (n_fab_fine - 0.5)
     save_rgb(np.stack([0.86 * k_v, 0.49 * k_v, 0.15 * k_v], axis=-1), "T_Cloth_Kurta")
     # Magenta silk saree with subtle gold zari diamond motif
-    motif = ((np.abs(np.sin(xx * np.pi * 12.0)) * np.abs(np.sin(yy * np.pi * 12.0))) > 0.88).astype(np.float32)
-    s_v = 0.88 + 0.14 * n_fab + 0.06 * (weave - 0.5)
+    motif = ((np.abs(np.sin(xx * np.pi * 10.0)) * np.abs(np.sin(yy * np.pi * 10.0))) > 0.89).astype(np.float32)
+    s_v = 0.90 + 0.14 * n_fab + 0.04 * (n_fab_fine - 0.5)
     sr = 0.68 * s_v * (1.0 - motif) + 0.88 * motif
     sg = 0.11 * s_v * (1.0 - motif) + 0.68 * motif
     sb = 0.35 * s_v * (1.0 - motif) + 0.22 * motif
