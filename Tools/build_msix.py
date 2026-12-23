@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 ROOT_DIR = r"F:\Projects\HazaribaghGaliz"
-BUILD_WIN = os.path.join(ROOT_DIR, "Build", "Win64_v2", "Windows")
+BUILD_WIN = os.path.join(ROOT_DIR, "Build", "Win64_v2")
 STORE_DIR = os.path.join(ROOT_DIR, "Store")
 APPX_STAGE = os.path.join(STORE_DIR, "AppxContent")
 ASSETS_DIR = os.path.join(APPX_STAGE, "Assets")
