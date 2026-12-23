@@ -112,6 +112,12 @@ void UHGWantedDirectorSubsystem::ReportCrime(const FString& CrimeType, const FVe
 {
 	UWorld* World = GetWorld();
 	if (!World) return;
+
+	// v1.2.1: an AI-driven vehicle is not the player. Its accidents were giving the player witnesses and stars.
+	if (const AHGVehicleBase* SuspectVeh = Cast<AHGVehicleBase>(Suspect))
+	{
+		if (!SuspectVeh->HasPlayerDriver()) return;
+	}
 	const float Now = World->GetTimeSeconds();
 
 	// v1.1 FIX: one burst of shots = ONE incident. Before, every stun shot ("Discharge") and every hit
@@ -629,6 +635,7 @@ void UHGWantedDirectorSubsystem::SteerPoliceCruisers(float DeltaTime, APawn* Pla
 
 		float TargetKmh = (Dist <= StandOffCm) ? 0.0f : (bChasingLive ? 62.0f : 42.0f);
 		if (YawErr > 25.0f) TargetKmh = FMath::Min(TargetKmh, 30.0f);
+		if (YawErr > 60.0f) TargetKmh = FMath::Min(TargetKmh, 14.0f); // v1.2.1: turn radius ~1.8 m, so a cruiser never circles its waypoint
 		if (Dist < StandOffCm + 1200.0f) TargetKmh = FMath::Min(TargetKmh, 22.0f);
 
 		const float MoveDistCm = (TargetKmh / 3.6f) * 100.0f * Dt;

@@ -17,15 +17,27 @@ struct FHGTrafficAgent
 	TWeakObjectPtr<AHGVehicleBase> Vehicle;
 	int32 CurrentNodeIdx = INDEX_NONE;
 	int32 NextNodeIdx = INDEX_NONE;
-	// v1.2 Step 2: multi-segment look-ahead lane path (solves ~20% of OSM segments being < 6 m).
-	TArray<int32> LookAheadNodes;
-	TArray<FVector> PathPoints;
+	// v1.2.1 RAIL FOLLOWER: the car is placed ON this lane polyline at distance RouteS, like a train on a
+	// track. WHY: the old "steer toward a point 12 m ahead" logic orbited forever at dead ends and hairpins,
+	// because there the aim point folded back onto the car itself.
+	TArray<FVector> RoutePts;    // smoothed left-lane points, append-only at the end, consumed at the front
+	float RouteS = 0.0f;         // cm from RoutePts[0] to the middle of the car
+	float WheelBaseCm = 250.0f;  // front/rear axle distance; heading = rear point -> front point
+	TArray<int32> RecentNodes;   // last 24 nodes, so cars don't circle one small block or roundabout
+	TArray<int32> BusPlan;       // remaining A* nodes to the next bus stop (planned once per stop)
+	float BlockedSec = 0.0f;     // how long something has been in the way
+	float PassSec = 0.0f;        // > 0 while driving around something parked in our lane
+	float SideOffsetCm = 0.0f;   // current sideways shift to the right (0 = in lane, 270 = passing)
+	float IgnoreBlockSec = 0.0f; // jam breaker: creep on for a moment after a long AI-vs-AI block
+	// Real spin detector: net turn >= 360 deg while staying inside a 12 m circle
+	float AccumYaw = 0.0f;
+	float SpinSampleTimer = 0.0f;
+	TArray<FVector> SpinSamples; // X, Y, AccumYaw every 0.5 s
 	float CurSpeedKmh = 0.0f;
 	float StopTimerSec = 0.0f;
 	float DesiredSpeedKmh = 35.0f;
 	bool bIsFixedRouteBus = false;
 	int32 BusStopCursor = 0;
-	float StuckTimerSec = 0.0f;
 	float TotalRouteDistM = 0.0f;
 };
 
@@ -61,12 +73,18 @@ public:
 
 	// Exposed for Step 2 deterministic 30-car 10-minute acceptance test.
 	void StepAllAgents(float DeltaTime, const FVector& PlayerLoc);
-	void EnsureLookAheadPath(FHGTrafficAgent& Agent);
 
 private:
 	void MaintainTrafficPool();
 	void StepTrafficAgent(FHGTrafficAgent& Agent, float DeltaTime, const FVector& PlayerLoc);
-	void PickNextEdgeForAgent(FHGTrafficAgent& Agent);
+	// Rail follower helpers: InitRoute -> ExtendRoute (PickNextNode + EmitCorner) -> SampleRoute
+	void InitRoute(FHGTrafficAgent& Agent);
+	void ExtendRoute(FHGTrafficAgent& Agent);
+	int32 PickNextNode(FHGTrafficAgent& Agent);
+	void EmitCorner(FHGTrafficAgent& Agent, const FVector& A, const FVector& B, const FVector& C);
+	static FVector SampleRoute(const FHGTrafficAgent& Agent, float S);
+	static float RouteLength(const FHGTrafficAgent& Agent);
+	void TrackSpin(FHGTrafficAgent& Agent, const FVector& Loc, float YawDelta, float Dt);
 	void EnsureBusRouteNodes();
 
 	TArray<FHGTrafficAgent> Agents;

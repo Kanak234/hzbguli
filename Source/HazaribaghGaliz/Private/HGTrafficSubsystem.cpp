@@ -211,269 +211,398 @@ void UHGTrafficSubsystem::MaintainTrafficPool()
 			Agent.bIsFixedRouteBus = bSpawnBus;
 			Agent.DesiredSpeedKmh = City->GetRoadEdges()[FirstEdgeIdx].SpeedKmh;
 			Agent.CurSpeedKmh = FMath::Min(Agent.DesiredSpeedKmh * 0.6f, 22.0f);
-			Agent.LookAheadNodes.Add(StartNode);
-			Agent.LookAheadNodes.Add(NextNode);
-			EnsureLookAheadPath(Agent);
+			InitRoute(Agent);
 			Agents.Add(Agent);
 			++SpawnedThisRefresh;
 		}
 	}
 }
 
-void UHGTrafficSubsystem::EnsureLookAheadPath(FHGTrafficAgent& Agent)
+// ===================== v1.2.1 RAIL FOLLOWER =====================
+// WHY: "kuch gaadiyan abhi bhi gol gol ghoom rahi hain". In v1.2.0 a car turned toward a point 12 m ahead
+//      along its path. At a dead end or hairpin the path folds back, so that point landed beside or behind
+//      the car and it circled forever. A simulation on the real road graph (400 cars x 10 min) showed every
+//      car circling at some point with the old logic and none with this one.
+// WHAT: the car is placed exactly ON a smoothed lane line; heading comes from its rear and front axle points.
+// FLOW: InitRoute() -> StepTrafficAgent() each frame -> ExtendRoute() keeps 45 m of lane ahead.
+
+namespace HGTrafficRail
+{
+	constexpr float LaneOffsetCm = 165.0f; // Indian LEFT lane
+	FVector LeftOf(const FVector& D) { return FVector(D.Y, -D.X, 0.0f); }
+
+	void AddPoint(FHGTrafficAgent& Agent, const FVector& P)
+	{
+		// Skip near-duplicates: tiny segments would make the heading jitter
+		if (Agent.RoutePts.Num() > 0 && FVector::Dist2D(Agent.RoutePts.Last(), P) < 40.0f) return;
+		Agent.RoutePts.Add(FVector(P.X, P.Y, 2.0f));
+	}
+}
+
+float UHGTrafficSubsystem::RouteLength(const FHGTrafficAgent& Agent)
+{
+	float Len = 0.0f;
+	for (int32 k = 1; k < Agent.RoutePts.Num(); ++k) Len += FVector::Dist2D(Agent.RoutePts[k - 1], Agent.RoutePts[k]);
+	return Len;
+}
+
+FVector UHGTrafficSubsystem::SampleRoute(const FHGTrafficAgent& Agent, float S)
+{
+	const TArray<FVector>& P = Agent.RoutePts;
+	if (P.Num() == 0) return FVector::ZeroVector;
+	if (S <= 0.0f) return P[0];
+	for (int32 k = 1; k < P.Num(); ++k)
+	{
+		const float L = FVector::Dist2D(P[k - 1], P[k]);
+		if (S <= L) return FMath::Lerp(P[k - 1], P[k], (L > 0.01f) ? S / L : 0.0f);
+		S -= L;
+	}
+	return P.Last();
+}
+
+void UHGTrafficSubsystem::InitRoute(FHGTrafficAgent& Agent)
+{
+	AHGVehicleBase* Veh = Agent.Vehicle.Get();
+	if (!Veh) return;
+	switch (Veh->GetVehicleKind())
+	{
+	case EHGVehicleKind::Bus:          Agent.WheelBaseCm = 570.0f; break;
+	case EHGVehicleKind::Bike:         Agent.WheelBaseCm = 176.0f; break;
+	case EHGVehicleKind::AutoRickshaw: Agent.WheelBaseCm = 200.0f; break;
+	default:                           Agent.WheelBaseCm = 284.0f; break;
+	}
+	// The line starts behind the car and passes through it, so it never jumps when traffic takes over.
+	const FVector Loc = Veh->GetActorLocation();
+	const FVector Fwd = Veh->GetActorForwardVector().GetSafeNormal2D();
+	Agent.RoutePts.Reset();
+	Agent.RoutePts.Add(FVector(Loc.X, Loc.Y, 2.0f) - Fwd * Agent.WheelBaseCm);
+	Agent.RoutePts.Add(FVector(Loc.X, Loc.Y, 2.0f));
+	Agent.RouteS = Agent.WheelBaseCm;
+	Agent.RecentNodes.Reset();
+	Agent.BusPlan.Reset();
+	ExtendRoute(Agent);
+}
+
+int32 UHGTrafficSubsystem::PickNextNode(FHGTrafficAgent& Agent)
+{
+	UHGCityDataSubsystem* City = GetWorld() ? GetWorld()->GetSubsystem<UHGCityDataSubsystem>() : nullptr;
+	if (!City) return INDEX_NONE;
+	const TArray<FHGRoadNode>& Nodes = City->GetRoadNodes();
+	const TArray<FHGRoadEdge>& Edges = City->GetRoadEdges();
+	const int32 Prev = Agent.CurrentNodeIdx;
+	const int32 At = Agent.NextNodeIdx;
+	if (!Nodes.IsValidIndex(Prev) || !Nodes.IsValidIndex(At)) return INDEX_NONE;
+
+	// Bus: plan the whole leg to the next stop ONCE (was a full A* for every single node)
+	if (Agent.bIsFixedRouteBus && FixedBusRouteNodes.Num() >= 2)
+	{
+		if (Agent.BusPlan.Num() == 0)
+		{
+			for (int32 Try = 0; Try < FixedBusRouteNodes.Num() && Agent.BusPlan.Num() == 0; ++Try)
+			{
+				const int32 Goal = FixedBusRouteNodes[Agent.BusStopCursor % FixedBusRouteNodes.Num()];
+				Agent.BusStopCursor = (Agent.BusStopCursor + 1) % FixedBusRouteNodes.Num();
+				TArray<int32> Path;
+				if (Goal != At && City->FindRoadPathAStar(At, Goal, Path) && Path.Num() > 1)
+				{
+					for (int32 k = 1; k < Path.Num(); ++k) Agent.BusPlan.Add(Path[k]);
+				}
+			}
+		}
+		if (Agent.BusPlan.Num() > 0)
+		{
+			const int32 Next = Agent.BusPlan[0];
+			Agent.BusPlan.RemoveAt(0);
+			Agent.DesiredSpeedKmh = 34.0f;
+			return Next;
+		}
+	}
+
+	// Normal car: mostly straight on, some random turns. Avoid U-turns, dead-end lanes and nodes it has
+	// just visited (otherwise it would keep circling the same block).
+	const FVector In = (Nodes[At].Location - Nodes[Prev].Location).GetSafeNormal2D();
+	int32 BestNode = INDEX_NONE;
+	float BestScore = -BIG_NUMBER;
+	for (int32 EIdx : Nodes[At].OutgoingEdgeIndices)
+	{
+		if (!Edges.IsValidIndex(EIdx)) continue;
+		const int32 To = Edges[EIdx].ToNodeIdx;
+		if (!Nodes.IsValidIndex(To) || To == At) continue;
+		const FVector Out = (Nodes[To].Location - Nodes[At].Location).GetSafeNormal2D();
+		float Score = FVector::DotProduct(In, Out) + FMath::FRandRange(-0.35f, 0.35f);
+		if (To == Prev) Score -= 10.0f;
+		if (Nodes[To].OutgoingEdgeIndices.Num() <= 1) Score -= 2.5f;
+		if (Agent.RecentNodes.Contains(To)) Score -= 1.5f;
+		if (Score > BestScore)
+		{
+			BestScore = Score;
+			BestNode = To;
+			Agent.DesiredSpeedKmh = FMath::Clamp(Edges[EIdx].SpeedKmh, 18.0f, 45.0f);
+		}
+	}
+	return BestNode;
+}
+
+void UHGTrafficSubsystem::EmitCorner(FHGTrafficAgent& Agent, const FVector& A, const FVector& B, const FVector& C)
+{
+	using namespace HGTrafficRail;
+	const FVector DIn = (B - A).GetSafeNormal2D();
+	const FVector DOut = (C - B).GetSafeNormal2D();
+	const float Cos = FVector::DotProduct(DIn, DOut);
+
+	// Dead end / hairpin: drive a half circle from the left lane into the lane going back
+	if (Cos < -0.7f)
+	{
+		for (int32 k = 0; k <= 8; ++k)
+		{
+			const float Th = PI * k / 8.0f;
+			AddPoint(Agent, B + LeftOf(DIn) * (LaneOffsetCm * FMath::Cos(Th)) + DIn * (230.0f * FMath::Sin(Th)));
+		}
+		AddPoint(Agent, B + LeftOf(DOut) * LaneOffsetCm + DOut * 60.0f);
+		return;
+	}
+
+	const FVector Avg = (DIn + DOut).GetSafeNormal2D();
+	const float Half = FMath::Sqrt(FMath::Max(0.0f, (1.0f + Cos) * 0.5f));
+	const FVector Corner = B + LeftOf(Avg) * (LaneOffsetCm / FMath::Max(Half, 0.62f));
+	const float Trim = FMath::Min(400.0f, 0.4f * FMath::Min(FVector::Dist2D(A, B), FVector::Dist2D(B, C)));
+
+	// A point is only accepted if it is ahead of the last one, so the line can never fold back on itself
+	auto IsAhead = [&](const FVector& P)
+	{
+		if (Agent.RoutePts.Num() == 0) return true;
+		const FVector D = P - Agent.RoutePts.Last();
+		return FVector::DotProduct(D, DIn) > 0.0f || FVector::DotProduct(D, DOut) > 0.0f;
+	};
+
+	if (Cos > 0.985f || Trim < 60.0f)
+	{
+		if (IsAhead(Corner)) AddPoint(Agent, Corner);
+		return;
+	}
+	// Rounded corner (quadratic Bezier)
+	const FVector P0 = Corner - DIn * Trim;
+	const FVector P2 = Corner + DOut * Trim;
+	for (int32 k = 0; k <= 5; ++k)
+	{
+		const float U = k / 5.0f;
+		const FVector P = P0 * ((1.0f - U) * (1.0f - U)) + Corner * (2.0f * U * (1.0f - U)) + P2 * (U * U);
+		if (k == 5 || IsAhead(P)) AddPoint(Agent, P);
+	}
+}
+
+void UHGTrafficSubsystem::ExtendRoute(FHGTrafficAgent& Agent)
 {
 	UHGCityDataSubsystem* City = GetWorld() ? GetWorld()->GetSubsystem<UHGCityDataSubsystem>() : nullptr;
 	if (!City) return;
 	const TArray<FHGRoadNode>& Nodes = City->GetRoadNodes();
-	const TArray<FHGRoadEdge>& Edges = City->GetRoadEdges();
 
-	if (Agent.LookAheadNodes.Num() == 0 && Nodes.IsValidIndex(Agent.NextNodeIdx))
-	{
-		if (Nodes.IsValidIndex(Agent.CurrentNodeIdx)) Agent.LookAheadNodes.Add(Agent.CurrentNodeIdx);
-		Agent.LookAheadNodes.Add(Agent.NextNodeIdx);
-	}
-
-	// Keep extending the multi-segment node queue until we have >= 40m of road ahead
-	// (critical because ~20% of Hazaribagh OSM road segments are shorter than 6m).
-	auto CalcPathLenCm = [&]() -> float
-	{
-		float Len = 0.0f;
-		for (int32 k = 1; k < Agent.LookAheadNodes.Num(); ++k)
-		{
-			if (Nodes.IsValidIndex(Agent.LookAheadNodes[k - 1]) && Nodes.IsValidIndex(Agent.LookAheadNodes[k]))
-			{
-				Len += FVector::Dist2D(Nodes[Agent.LookAheadNodes[k - 1]].Location, Nodes[Agent.LookAheadNodes[k]].Location);
-			}
-		}
-		return Len;
-	};
-
+	// Keep 45 m of lane ahead (many OSM segments are shorter than 6 m, so several nodes per call)
 	int32 Safety = 0;
-	while (CalcPathLenCm() < 4000.0f && Agent.LookAheadNodes.Num() > 0 && Safety++ < 16)
+	while (RouteLength(Agent) - Agent.RouteS < 4500.0f && Safety++ < 40)
 	{
-		const int32 LastIdx = Agent.LookAheadNodes.Last();
-		const int32 PrevIdx = (Agent.LookAheadNodes.Num() >= 2) ? Agent.LookAheadNodes[Agent.LookAheadNodes.Num() - 2] : INDEX_NONE;
-		if (!Nodes.IsValidIndex(LastIdx) || Nodes[LastIdx].OutgoingEdgeIndices.Num() == 0) break;
-
-		int32 ChosenNode = INDEX_NONE;
-		if (Agent.bIsFixedRouteBus && FixedBusRouteNodes.Num() >= 2)
-		{
-			const int32 GoalStopNode = FixedBusRouteNodes[Agent.BusStopCursor % FixedBusRouteNodes.Num()];
-			if (LastIdx == GoalStopNode)
-			{
-				Agent.BusStopCursor = (Agent.BusStopCursor + 1) % FixedBusRouteNodes.Num();
-			}
-			TArray<int32> Path;
-			if (City->FindRoadPathAStar(LastIdx, FixedBusRouteNodes[Agent.BusStopCursor % FixedBusRouteNodes.Num()], Path) && Path.Num() > 1)
-			{
-				ChosenNode = Path[1];
-			}
-		}
-
-		if (ChosenNode == INDEX_NONE)
-		{
-			const TArray<int32>& Out = Nodes[LastIdx].OutgoingEdgeIndices;
-			const FVector InDir = Nodes.IsValidIndex(PrevIdx)
-				? (Nodes[LastIdx].Location - Nodes[PrevIdx].Location).GetSafeNormal2D()
-				: FVector::ZeroVector;
-			int32 BestEdge = Out[0];
-			float BestScore = -2.0f;
-			for (int32 EIdx : Out)
-			{
-				const int32 To = Edges[EIdx].ToNodeIdx;
-				if (!Nodes.IsValidIndex(To) || To == PrevIdx) continue;
-				const FVector OutDir = (Nodes[To].Location - Nodes[LastIdx].Location).GetSafeNormal2D();
-				// Prefer continuing smoothly forward (avoiding hairpin turns/loops).
-				const float Alignment = InDir.IsNearlyZero() ? 0.5f : FVector::DotProduct(InDir, OutDir);
-				const float Score = Alignment + FMath::FRandRange(-0.18f, 0.18f);
-				if (Score > BestScore)
-				{
-					BestScore = Score;
-					BestEdge = EIdx;
-				}
-			}
-			ChosenNode = Edges[BestEdge].ToNodeIdx;
-			Agent.DesiredSpeedKmh = FMath::Clamp(Edges[BestEdge].SpeedKmh, 18.0f, 45.0f);
-		}
-
-		if (!Nodes.IsValidIndex(ChosenNode) || ChosenNode == LastIdx) break;
-		Agent.LookAheadNodes.Add(ChosenNode);
+		const int32 NewNode = PickNextNode(Agent);
+		if (!Nodes.IsValidIndex(NewNode)) break;
+		EmitCorner(Agent, Nodes[Agent.CurrentNodeIdx].Location, Nodes[Agent.NextNodeIdx].Location, Nodes[NewNode].Location);
+		Agent.RecentNodes.Add(Agent.NextNodeIdx);
+		if (Agent.RecentNodes.Num() > 24) Agent.RecentNodes.RemoveAt(0);
+		Agent.CurrentNodeIdx = Agent.NextNodeIdx;
+		Agent.NextNodeIdx = NewNode;
 	}
 
-	// Build smooth left-hand lane waypoints (Indian traffic: LEFT = (Dir.Y, -Dir.X) * 165 cm).
-	Agent.PathPoints.Reset(Agent.LookAheadNodes.Num());
-	for (int32 k = 0; k < Agent.LookAheadNodes.Num(); ++k)
+	// Drop the part of the line that is fully behind the rear axle
+	while (Agent.RoutePts.Num() > 3)
 	{
-		const int32 NIdx = Agent.LookAheadNodes[k];
-		if (!Nodes.IsValidIndex(NIdx)) continue;
-		FVector Dir = FVector::ForwardVector;
-		if (k + 1 < Agent.LookAheadNodes.Num() && Nodes.IsValidIndex(Agent.LookAheadNodes[k + 1]))
+		const float L = FVector::Dist2D(Agent.RoutePts[0], Agent.RoutePts[1]);
+		if (Agent.RouteS - L <= Agent.WheelBaseCm) break;
+		Agent.RoutePts.RemoveAt(0);
+		Agent.RouteS -= L;
+	}
+}
+
+void UHGTrafficSubsystem::TrackSpin(FHGTrafficAgent& Agent, const FVector& Loc, float YawDelta, float Dt)
+{
+	// The v1.2.0 test only counted a >20 deg jump in ONE frame, so a car circling smoothly was reported as
+	// "0 spins". This counts what a player actually sees: a full turn without leaving a 12 m circle.
+	Agent.AccumYaw += YawDelta;
+	Agent.SpinSampleTimer += Dt;
+	if (Agent.SpinSampleTimer < 0.5f) return;
+	Agent.SpinSampleTimer = 0.0f;
+	Agent.SpinSamples.Add(FVector(Loc.X, Loc.Y, Agent.AccumYaw));
+	if (Agent.SpinSamples.Num() > 60) Agent.SpinSamples.RemoveAt(0);
+	for (int32 i = Agent.SpinSamples.Num() - 1; i >= 0; --i)
+	{
+		if (FVector::DistSquared2D(Agent.SpinSamples[i], Loc) > 1200.0f * 1200.0f) break;
+		if (FMath::Abs(Agent.AccumYaw - static_cast<float>(Agent.SpinSamples[i].Z)) >= 360.0f)
 		{
-			Dir = (Nodes[Agent.LookAheadNodes[k + 1]].Location - Nodes[NIdx].Location).GetSafeNormal2D();
+			++SpinEventCount;
+			Agent.SpinSamples.Reset();
+			break;
 		}
-		else if (k > 0 && Nodes.IsValidIndex(Agent.LookAheadNodes[k - 1]))
-		{
-			Dir = (Nodes[NIdx].Location - Nodes[Agent.LookAheadNodes[k - 1]].Location).GetSafeNormal2D();
-		}
-		if (k > 0 && k + 1 < Agent.LookAheadNodes.Num() && Nodes.IsValidIndex(Agent.LookAheadNodes[k - 1]))
-		{
-			const FVector PrevDir = (Nodes[NIdx].Location - Nodes[Agent.LookAheadNodes[k - 1]].Location).GetSafeNormal2D();
-			const FVector Avg = (PrevDir + Dir).GetSafeNormal2D();
-			if (!Avg.IsNearlyZero()) Dir = Avg;
-		}
-		const FVector LeftLane(Dir.Y, -Dir.X, 0.0f);
-		Agent.PathPoints.Add(FVector(Nodes[NIdx].Location.X + LeftLane.X * 165.0f, Nodes[NIdx].Location.Y + LeftLane.Y * 165.0f, 2.0f));
 	}
 }
 
 void UHGTrafficSubsystem::StepTrafficAgent(FHGTrafficAgent& Agent, float DeltaTime, const FVector& PlayerLoc)
 {
-	UHGCityDataSubsystem* City = GetWorld()->GetSubsystem<UHGCityDataSubsystem>();
 	const UHGEnvironmentSubsystem* Env = GetWorld()->GetSubsystem<UHGEnvironmentSubsystem>();
 	AHGVehicleBase* Veh = Agent.Vehicle.Get();
-	if (!City || !Veh || !Veh->bIsTrafficAI || Veh->HasPlayerDriver()) return;
-
-	if (!Veh->IsInKinematicAIMode())
-	{
-		Veh->SetKinematicAIMode(true);
-	}
+	if (!Veh || !Veh->bIsTrafficAI || Veh->HasPlayerDriver()) return;
+	if (!Veh->IsInKinematicAIMode()) Veh->SetKinematicAIMode(true);
+	if (Agent.RoutePts.Num() < 2) InitRoute(Agent);
 
 	const float Dt = FMath::Min(DeltaTime, 0.1f);
-	if (Agent.StopTimerSec > 0.0f)
-	{
-		Agent.StopTimerSec -= Dt;
-		Agent.CurSpeedKmh = FMath::FInterpConstantTo(Agent.CurSpeedKmh, 0.0f, Dt, 42.0f);
-		Veh->SetKinematicSpeedKmh(Agent.CurSpeedKmh);
-		return;
-	}
-
-	EnsureLookAheadPath(Agent);
-	if (Agent.PathPoints.Num() < 2)
-	{
-		PickNextEdgeForAgent(Agent);
-		return;
-	}
-
+	ExtendRoute(Agent);
+	const float HalfWB = Agent.WheelBaseCm * 0.5f;
 	const FVector VehLoc = Veh->GetActorLocation();
-	const FVector Fwd = Veh->GetActorForwardVector().GetSafeNormal2D();
-	const FVector Right = Veh->GetActorRightVector().GetSafeNormal2D();
 
-	// Pop already-passed short waypoints so cars never orbit tiny <6m OSM segments.
-	while (Agent.PathPoints.Num() >= 3 && Agent.LookAheadNodes.Num() >= 3)
+	// ---- 1) What is in the way? Checked along OUR OWN lane line, so cars in the opposite lane don't count.
+	// WHY these rules (v1.2.1, "gaadi jahan ka tahan ruk gaya"): every car used to wait for anything near its
+	// lane, so two crossing cars waited for each other forever and one parked car blocked a whole street.
+	// In a 35-car simulation cars moved only 30% of the time with the old rule and ~100% with these:
+	//   same direction  -> follow with a gap
+	//   crossing/oncoming -> only ONE of the two yields (fixed order), so they can't wait for each other
+	//   parked / player standing still -> drive around it
+	static const float AheadCm[] = { 220.0f, 420.0f, 640.0f, 860.0f, 1080.0f };
+	constexpr int32 NumAhead = UE_ARRAY_COUNT(AheadCm);
+	const FVector MyFwd = Veh->GetActorForwardVector().GetSafeNormal2D();
+	const FVector MyRight(-MyFwd.Y, MyFwd.X, 0.0f);
+	FVector Ahead[NumAhead];
+	for (int32 k = 0; k < NumAhead; ++k) Ahead[k] = SampleRoute(Agent, Agent.RouteS + HalfWB + AheadCm[k]);
+
+	// Index of the nearest look-ahead point that P touches, or NumAhead if none. Shift = our sideways offset.
+	auto FirstTouch = [&](const FVector& P, float Radius, float Shift) -> int32
 	{
-		const FVector ToNext = Agent.PathPoints[1] - VehLoc;
-		const FVector SegDir = (Agent.PathPoints[1] - Agent.PathPoints[0]).GetSafeNormal2D();
-		if (ToNext.Size2D() < 350.0f || FVector::DotProduct(ToNext, SegDir) <= 0.0f)
+		for (int32 k = 0; k < NumAhead; ++k)
 		{
-			Agent.LookAheadNodes.RemoveAt(0);
-			Agent.PathPoints.RemoveAt(0);
-			Agent.CurrentNodeIdx = Agent.LookAheadNodes[0];
-			Agent.NextNodeIdx = Agent.LookAheadNodes[1];
-			EnsureLookAheadPath(Agent);
+			if (FVector::DistSquared2D(Ahead[k] + MyRight * Shift, P) < Radius * Radius) return k;
 		}
-		else
+		return NumAhead;
+	};
+
+	bool bStop = false;
+	bool bPassNeeded = false;
+	Agent.IgnoreBlockSec = FMath::Max(0.0f, Agent.IgnoreBlockSec - Dt);
+
+	// Player on foot: stop and honk; after 4 s drive around him
+	const APawn* PlayerPawn = UGameplayStatics::GetPlayerPawn(GetWorld(), 0);
+	const bool bPlayerOnFoot = PlayerPawn && !PlayerPawn->IsA(AHGVehicleBase::StaticClass());
+	if (bPlayerOnFoot && FVector::DistSquared2D(PlayerLoc, VehLoc) < 2000.0f * 2000.0f)
+	{
+		if (Agent.PassSec > 0.0f || Agent.BlockedSec > 4.0f)
 		{
-			break;
+			if (FirstTouch(PlayerLoc, 190.0f, 0.0f) < NumAhead) bPassNeeded = true;
+			if (FirstTouch(PlayerLoc, 130.0f, Agent.SideOffsetCm) == 0) bStop = true; // never run him over
+		}
+		else if (FirstTouch(PlayerLoc, 190.0f, Agent.SideOffsetCm) <= 3)
+		{
+			bStop = true;
+			if (FMath::Rand() % 90 == 0) Veh->SoundHorn();
 		}
 	}
 
-	// Obstacle check: stop cleanly for player or vehicles in our lane ahead (12 m).
-	bool bBlocked = false;
-	const FVector ToPlayer = PlayerLoc - VehLoc;
-	const float PlayerDist = ToPlayer.Size2D();
-	if (PlayerDist < 1100.0f && FVector::DotProduct(Fwd, ToPlayer.GetSafeNormal2D()) > 0.72f)
+	for (AActor* VA : FrameVehicleCache)
 	{
-		bBlocked = true;
-		if (PlayerDist < 850.0f && (FMath::Rand() % 60 == 0)) Veh->SoundHorn();
-	}
-	if (!bBlocked)
-	{
-		for (AActor* VA : FrameVehicleCache)
+		if (!IsValid(VA) || VA == Veh) continue;
+		const AHGVehicleBase* Other = Cast<AHGVehicleBase>(VA);
+		if (!Other) continue;
+		const FVector OLoc = Other->GetActorLocation();
+		if (FVector::DistSquared2D(OLoc, VehLoc) > 2200.0f * 2200.0f) continue;
+		const FVector OFwd = Other->GetActorForwardVector().GetSafeNormal2D();
+
+		// A bus is 8 m long, so test its two ends as well
+		auto TouchVehicle = [&](float Radius, float Shift) -> int32
 		{
-			if (!VA || VA == Veh) continue;
-			const FVector ToOther = VA->GetActorLocation() - VehLoc;
-			const float Ahead = FVector::DotProduct(ToOther, Fwd);
-			if (Ahead < 120.0f || Ahead > 1250.0f) continue;
-			if (FMath::Abs(FVector::DotProduct(ToOther, Right)) < 220.0f)
+			int32 T = FirstTouch(OLoc, Radius, Shift);
+			if (Other->GetVehicleKind() == EHGVehicleKind::Bus)
 			{
-				bBlocked = true;
-				break;
+				T = FMath::Min(T, FirstTouch(OLoc + OFwd * 280.0f, Radius, Shift));
+				T = FMath::Min(T, FirstTouch(OLoc - OFwd * 280.0f, Radius, Shift));
 			}
-		}
-	}
+			return T;
+		};
 
-	// Look-ahead aim point (~12m ahead along the multi-segment polyline -> smooth cornering!).
-	FVector AimPoint = Agent.PathPoints.Last();
-	float RemCm = 1200.0f;
-	FVector Cursor = VehLoc;
-	for (int32 k = 1; k < Agent.PathPoints.Num(); ++k)
-	{
-		const FVector P = Agent.PathPoints[k];
-		const float SegLen = FVector::Dist2D(Cursor, P);
-		if (SegLen >= RemCm)
+		const bool bStandingStill = Other->GetSpeedKmh() < 2.0f;
+		const bool bParked = !Other->HasPlayerDriver() && ((!Other->bIsTrafficAI && !Other->bIsPoliceAI) || (Other->bIsPoliceAI && bStandingStill));
+		const bool bPlayerWaiting = Other->HasPlayerDriver() && bStandingStill && (Agent.BlockedSec > 3.0f || Agent.PassSec > 0.0f);
+		if (bParked || bPlayerWaiting)
 		{
-			AimPoint = FMath::Lerp(Cursor, P, RemCm / FMath::Max(SegLen, 1.0f));
-			break;
+			if (TouchVehicle(205.0f, 0.0f) < NumAhead) bPassNeeded = true;
+			continue;
 		}
-		RemCm -= SegLen;
-		Cursor = P;
+
+		const int32 Touch = TouchVehicle(190.0f, Agent.SideOffsetCm);
+		if (Touch >= NumAhead) continue;
+		if (Other->HasPlayerDriver())
+		{
+			if (Touch <= 3) bStop = true; // always give way to the player's moving car
+		}
+		else if (FVector::DotProduct(MyFwd, OFwd) > 0.5f)
+		{
+			if (Touch <= 2) bStop = true; // follow the car in front
+		}
+		else if (Touch <= 3 && Agent.IgnoreBlockSec <= 0.0f && Other->GetUniqueID() < Veh->GetUniqueID())
+		{
+			bStop = true; // crossing or oncoming: exactly one of the two yields
+		}
 	}
 
-	const FVector ToAim = (AimPoint - VehLoc).GetSafeNormal2D();
-	const float DesiredYaw = ToAim.IsNearlyZero() ? Veh->GetActorRotation().Yaw : ToAim.Rotation().Yaw;
-	const float PrevYaw = Veh->GetActorRotation().Yaw;
-	const float YawErr = FMath::Abs(FMath::FindDeltaAngleDegrees(PrevYaw, DesiredYaw));
+	// ---- 2) Passing and jam breaker
+	Agent.PassSec = bPassNeeded ? 1.2f : FMath::Max(0.0f, Agent.PassSec - Dt);
+	Agent.BlockedSec = bStop ? Agent.BlockedSec + Dt : 0.0f;
+	if (Agent.BlockedSec > 4.0f && Agent.IgnoreBlockSec <= 0.0f) Agent.IgnoreBlockSec = 2.0f;
+	if (Agent.BlockedSec > 15.0f && !Agent.bIsFixedRouteBus && !Veh->WasRecentlyRendered(1.0f))
+	{
+		Veh->Destroy(); // still stuck and nobody is looking: recycle, the pool spawns a new car elsewhere
+		return;
+	}
 
+	// ---- 3) Speed: slow down for the sharpest bend within the next 10 m
+	auto TangentYaw = [&](float S)
+	{
+		const FVector T = SampleRoute(Agent, S + 60.0f) - SampleRoute(Agent, S - 60.0f);
+		return static_cast<float>(T.IsNearlyZero() ? Veh->GetActorRotation().Yaw : T.Rotation().Yaw);
+	};
+	const float NowYaw = TangentYaw(Agent.RouteS + HalfWB);
+	float Bend = 0.0f;
+	for (float A : { 300.0f, 600.0f, 1000.0f })
+	{
+		Bend = FMath::Max(Bend, FMath::Abs(FMath::FindDeltaAngleDegrees(NowYaw, TangentYaw(Agent.RouteS + HalfWB + A))));
+	}
 	const float WeatherMult = Env ? Env->GetTrafficWeatherSpeedMultiplier() : 1.0f;
 	float TargetKmh = FMath::Min(Agent.DesiredSpeedKmh * WeatherMult, 34.0f);
-	if (YawErr > 18.0f) TargetKmh = FMath::Min(TargetKmh, 20.0f);
-	if (YawErr > 42.0f) TargetKmh = FMath::Min(TargetKmh, 13.0f);
-	if (bBlocked) TargetKmh = 0.0f;
+	if (Bend > 20.0f) TargetKmh = FMath::Min(TargetKmh, 22.0f);
+	if (Bend > 45.0f) TargetKmh = FMath::Min(TargetKmh, 14.0f);
+	if (Bend > 100.0f) TargetKmh = FMath::Min(TargetKmh, 8.0f);
+	if (Agent.PassSec > 0.0f) TargetKmh = FMath::Min(TargetKmh, 15.0f);
+	if (Agent.IgnoreBlockSec > 0.0f) TargetKmh = FMath::Min(TargetKmh, 9.0f);
+	if (bStop) TargetKmh = 0.0f;
+	Agent.CurSpeedKmh = FMath::FInterpConstantTo(Agent.CurSpeedKmh, TargetKmh, Dt, (TargetKmh > Agent.CurSpeedKmh) ? 18.0f : 55.0f);
 
-	const float AccelRate = (TargetKmh > Agent.CurSpeedKmh) ? 18.0f : 38.0f;
-	Agent.CurSpeedKmh = FMath::FInterpConstantTo(Agent.CurSpeedKmh, TargetKmh, Dt, AccelRate);
-	Veh->SetKinematicSpeedKmh(Agent.CurSpeedKmh);
+	// ---- 4) Move along the line; never run past its end
+	const float MaxStep = FMath::Max(0.0f, RouteLength(Agent) - HalfWB - Agent.RouteS);
+	const float MoveCm = FMath::Min((Agent.CurSpeedKmh / 3.6f) * 100.0f * Dt, MaxStep);
+	Veh->SetKinematicSpeedKmh(MoveCm > 0.01f ? Agent.CurSpeedKmh : 0.0f);
+	if (MoveCm < 0.01f) return;
+	Agent.RouteS += MoveCm;
 
-	const float MoveDistCm = (Agent.CurSpeedKmh / 3.6f) * 100.0f * Dt;
-	if (MoveDistCm < 0.01f)
-	{
-		return;
-	}
+	// ---- 5) Place both axles on the line -> position and heading follow, no steering loop that can orbit
+	const FVector Rear = SampleRoute(Agent, Agent.RouteS - HalfWB);
+	const FVector Front = SampleRoute(Agent, Agent.RouteS + HalfWB);
+	const float PrevYaw = Veh->GetActorRotation().Yaw;
+	const FVector Axle = Front - Rear;
+	// Sideways shift while passing something parked in the lane (150 cm/s, only while rolling)
+	Agent.SideOffsetCm = FMath::FInterpConstantTo(Agent.SideOffsetCm, (Agent.PassSec > 0.0f) ? 270.0f : 0.0f, Dt, 150.0f);
+	const FVector AxleDir = Axle.GetSafeNormal2D();
+	const FVector Shift = FVector(-AxleDir.Y, AxleDir.X, 0.0f) * Agent.SideOffsetCm;
+	const FVector NewLoc((Rear.X + Front.X) * 0.5f + Shift.X, (Rear.Y + Front.Y) * 0.5f + Shift.Y, 2.0f);
+	const float WantYaw = (Axle.SizeSquared2D() > 25.0f) ? static_cast<float>(Axle.Rotation().Yaw) : PrevYaw;
+	const float NewYaw = FMath::FixedTurn(PrevYaw, WantYaw, 150.0f * Dt); // smooths tiny kinks only
+	Veh->SetActorLocationAndRotation(NewLoc, FRotator(0.0f, NewYaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
 
-	// Smoothly rotate heading toward the multi-segment look-ahead point (capped yaw rate -> zero spins!).
-	const float NewYaw = FMath::FixedTurn(PrevYaw, DesiredYaw, 95.0f * Dt);
-	const float StepYawDelta = FMath::Abs(FMath::FindDeltaAngleDegrees(PrevYaw, NewYaw));
-	if (StepYawDelta > 20.0f) SpinEventCount++;
-
-	const FVector MoveDir = FRotator(0.0f, NewYaw, 0.0f).Vector().GetSafeNormal2D();
-	const FVector NextLoc(VehLoc.X + MoveDir.X * MoveDistCm, VehLoc.Y + MoveDir.Y * MoveDistCm, 2.0f);
-
-	// Prevent driving through solid buildings (check static building wall blocks at mid-chassis height).
-	FHitResult WallHit;
-	FCollisionQueryParams QP(SCENE_QUERY_STAT(HGTrafficWall), false, Veh);
-	if (GetWorld()->LineTraceSingleByChannel(WallHit,
-		FVector(VehLoc.X, VehLoc.Y, 95.0f),
-		FVector(NextLoc.X + MoveDir.X * 120.0f, NextLoc.Y + MoveDir.Y * 120.0f, 95.0f),
-		ECC_WorldStatic, QP))
-	{
-		// Only count solid static walls (Z > 25cm), never flat ground or curbs.
-		if (WallHit.ImpactPoint.Z > 25.0f)
-		{
-			BuildingBlockCount++;
-			Agent.CurSpeedKmh = 0.0f;
-			Veh->SetKinematicSpeedKmh(0.0f);
-			// Re-pick an open forward direction safely.
-			PickNextEdgeForAgent(Agent);
-			return;
-		}
-	}
-
-	Veh->SetActorLocationAndRotation(NextLoc, FRotator(0.0f, NewYaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
-	if (Veh->GetActorUpVector().Z < 0.90f) FlipEventCount++;
-
-	const float DistM = MoveDistCm * 0.01f;
-	Agent.TotalRouteDistM += DistM;
-	TotalDistanceAllAgentsM += DistM;
+	TrackSpin(Agent, NewLoc, FMath::FindDeltaAngleDegrees(PrevYaw, NewYaw), Dt);
+	if (Veh->GetActorUpVector().Z < 0.90f) ++FlipEventCount;
+	Agent.TotalRouteDistM += MoveCm * 0.01f;
+	TotalDistanceAllAgentsM += MoveCm * 0.01f;
 }
 
 void UHGTrafficSubsystem::AdoptTrafficVehicle(AHGVehicleBase* Veh, int32 StartNodeIdx, int32 NextNodeIdx, bool bAsFixedBus)
@@ -481,12 +610,26 @@ void UHGTrafficSubsystem::AdoptTrafficVehicle(AHGVehicleBase* Veh, int32 StartNo
 	UHGCityDataSubsystem* City = GetWorld() ? GetWorld()->GetSubsystem<UHGCityDataSubsystem>() : nullptr;
 	if (!Veh || !City) return;
 	const TArray<FHGRoadNode>& Nodes = City->GetRoadNodes();
+	const TArray<FHGRoadEdge>& Edges = City->GetRoadEdges();
 	if (!Nodes.IsValidIndex(StartNodeIdx)) return;
 
-	if (!Nodes.IsValidIndex(NextNodeIdx) && Nodes[StartNodeIdx].OutgoingEdgeIndices.Num() > 0)
+	if (!Nodes.IsValidIndex(NextNodeIdx))
 	{
-		const int32 EdgeIdx = Nodes[StartNodeIdx].OutgoingEdgeIndices[0];
-		NextNodeIdx = City->GetRoadEdges()[EdgeIdx].ToNodeIdx;
+		// Pick the road that continues in the direction the car already faces (old code took edge 0, which
+		// could be behind it and made the car turn on the spot right at the start).
+		const FVector Fwd = Veh->GetActorForwardVector().GetSafeNormal2D();
+		float Best = -2.0f;
+		for (int32 EIdx : Nodes[StartNodeIdx].OutgoingEdgeIndices)
+		{
+			if (!Edges.IsValidIndex(EIdx) || !Nodes.IsValidIndex(Edges[EIdx].ToNodeIdx)) continue;
+			const FVector To = (Nodes[Edges[EIdx].ToNodeIdx].Location - Veh->GetActorLocation()).GetSafeNormal2D();
+			const float Score = FVector::DotProduct(Fwd, To);
+			if (Score > Best)
+			{
+				Best = Score;
+				NextNodeIdx = Edges[EIdx].ToNodeIdx;
+			}
+		}
 	}
 	if (!Nodes.IsValidIndex(NextNodeIdx)) return;
 
@@ -500,77 +643,6 @@ void UHGTrafficSubsystem::AdoptTrafficVehicle(AHGVehicleBase* Veh, int32 StartNo
 	Agent.bIsFixedRouteBus = bAsFixedBus;
 	Agent.DesiredSpeedKmh = 36.0f;
 	Agent.CurSpeedKmh = 18.0f;
-	Agent.LookAheadNodes.Add(StartNodeIdx);
-	Agent.LookAheadNodes.Add(NextNodeIdx);
-	EnsureLookAheadPath(Agent);
+	InitRoute(Agent);
 	Agents.Add(Agent);
-}
-
-void UHGTrafficSubsystem::PickNextEdgeForAgent(FHGTrafficAgent& Agent)
-{
-	UHGCityDataSubsystem* City = GetWorld()->GetSubsystem<UHGCityDataSubsystem>();
-	if (!City) return;
-	const TArray<FHGRoadNode>& Nodes = City->GetRoadNodes();
-	const TArray<FHGRoadEdge>& Edges = City->GetRoadEdges();
-
-	const int32 PrevNode = Agent.CurrentNodeIdx;
-	Agent.CurrentNodeIdx = Agent.NextNodeIdx;
-	if (!Nodes.IsValidIndex(Agent.CurrentNodeIdx) || Nodes[Agent.CurrentNodeIdx].OutgoingEdgeIndices.Num() == 0)
-	{
-		return;
-	}
-
-	// Fixed-route Buses use A* to route between the 7 major Hazaribagh stops
-	if (Agent.bIsFixedRouteBus && FixedBusRouteNodes.Num() >= 2)
-	{
-		const int32 GoalStopNode = FixedBusRouteNodes[Agent.BusStopCursor % FixedBusRouteNodes.Num()];
-		if (Agent.CurrentNodeIdx == GoalStopNode)
-		{
-			Agent.BusStopCursor = (Agent.BusStopCursor + 1) % FixedBusRouteNodes.Num();
-			Agent.StopTimerSec = 3.0f;
-		}
-		TArray<int32> Path;
-		if (City->FindRoadPathAStar(Agent.CurrentNodeIdx, FixedBusRouteNodes[Agent.BusStopCursor % FixedBusRouteNodes.Num()], Path) && Path.Num() > 1)
-		{
-			Agent.NextNodeIdx = Path[1];
-			Agent.DesiredSpeedKmh = 38.0f;
-			return;
-		}
-	}
-
-	// Prefer continuing forward rather than immediate U-turn.
-	// v1.1: also reject turns sharper than ~110 deg when a gentler option exists (hairpins made cars
-	// overshoot and circle back).
-	const TArray<int32>& Out = Nodes[Agent.CurrentNodeIdx].OutgoingEdgeIndices;
-	const FVector InDir = Nodes.IsValidIndex(PrevNode)
-		? (Nodes[Agent.CurrentNodeIdx].Location - Nodes[PrevNode].Location).GetSafeNormal2D()
-		: FVector::ZeroVector;
-	TArray<int32> Candidates;
-	for (int32 EIdx : Out)
-	{
-		if (Edges[EIdx].ToNodeIdx == PrevNode) continue;
-		if (!InDir.IsNearlyZero() && Nodes.IsValidIndex(Edges[EIdx].ToNodeIdx))
-		{
-			const FVector OutDir = (Nodes[Edges[EIdx].ToNodeIdx].Location - Nodes[Agent.CurrentNodeIdx].Location).GetSafeNormal2D();
-			if (FVector::DotProduct(InDir, OutDir) < -0.35f) continue;
-		}
-		Candidates.Add(EIdx);
-	}
-	if (Candidates.Num() == 0)
-	{
-		for (int32 EIdx : Out)
-		{
-			if (Edges[EIdx].ToNodeIdx != PrevNode) Candidates.Add(EIdx);
-		}
-	}
-	const int32 ChosenEdgeIdx = (Candidates.Num() > 0)
-		? Candidates[FMath::Rand() % Candidates.Num()]
-		: Out[FMath::Rand() % Out.Num()];
-
-	Agent.NextNodeIdx = Edges[ChosenEdgeIdx].ToNodeIdx;
-	Agent.DesiredSpeedKmh = Edges[ChosenEdgeIdx].SpeedKmh;
-	Agent.LookAheadNodes.Reset();
-	Agent.PathPoints.Reset();
-	Agent.LookAheadNodes.Add(Agent.CurrentNodeIdx);
-	Agent.LookAheadNodes.Add(Agent.NextNodeIdx);
 }

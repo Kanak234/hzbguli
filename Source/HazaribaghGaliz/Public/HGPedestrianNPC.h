@@ -75,6 +75,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|NPC")
 	bool IsFemaleCharacter() const { return bIsFemale; }
 
+	// Direction of the footpath this person walks along (set by the crowd spawner)
+	void SetStrollAxis(const FVector& RoadDir);
+
 	// Story / Activity tag for mission tracking
 	UPROPERTY(BlueprintReadWrite, Category = "Hazaribagh|NPC")
 	bool bIsMissionTarget = false;
@@ -84,6 +87,8 @@ protected:
 	void ApplyFactionOutfitColor();
 	void TintVoxelLimb(UStaticMeshComponent* Comp, const FLinearColor& Color);
 	void PickNextStrollTarget();
+	void HandleVehicleContact(class AHGVehicleBase* Veh);
+	FVector SideAwayFrom(const class AHGVehicleBase* Veh) const;
 
 	UFUNCTION()
 	void OnNpcCapsuleHit(UPrimitiveComponent* HitComp, AActor* OtherActor, UPrimitiveComponent* OtherComp,
@@ -179,6 +184,7 @@ protected:
 	FVector HomeLocation = FVector::ZeroVector;
 	FVector MoveTarget = FVector::ZeroVector;
 	FVector DangerOrigin = FVector::ZeroVector;
+	FVector StrollAxis = FVector::ZeroVector;
 	float Health = 100.0f;
 	float StateTimer = 0.0f;
 	float AttackCooldown = 0.0f;

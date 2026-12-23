@@ -8,6 +8,8 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -135,12 +137,72 @@ void AHGCityLoader::Tick(float DeltaTime)
 
 	UpdateStreamingRegions(FocusLoc, ActiveRegionRadius);
 	ProcessStreamingQueue(1);
+	UpdateSkyTraffic(DeltaTime, FocusLoc);
 
 	LampUpdateAccumSec += DeltaTime;
 	if (LampUpdateAccumSec >= 0.2f)
 	{
 		LampUpdateAccumSec = 0.0f;
 		UpdateNightStreetlampLights(FocusLoc);
+	}
+}
+
+void AHGCityLoader::UpdateSkyTraffic(float DeltaTime, const FVector& FocusLoc)
+{
+	constexpr int32 NumCars = 28;
+	if (!VoxelCubeMesh || NeonMaterials.Num() < 3) return;
+
+	if (SkyCarParts.Num() == 0)
+	{
+		UMaterialInterface* BodyMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Voxel/Materials/MV_CharacterBlock.MV_CharacterBlock"));
+		UMaterialInterface* Mats[4] = { BodyMat, NeonMaterials[0], NeonMaterials[1], NeonMaterials[2] };
+		for (int32 Part = 0; Part < 4; ++Part)
+		{
+			UInstancedStaticMeshComponent* Comp = NewObject<UInstancedStaticMeshComponent>(this);
+			Comp->SetupAttachment(RootScene);
+			Comp->SetStaticMesh(VoxelCubeMesh);
+			if (Mats[Part]) Comp->SetMaterial(0, Mats[Part]);
+			Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Comp->SetCastShadow(false);
+			for (int32 i = 0; i < NumCars; ++i) Comp->AddInstance(FTransform::Identity);
+			Comp->RegisterComponent();
+			SkyCarParts.Add(Comp);
+		}
+		if (BodyMat)
+		{
+			if (UMaterialInstanceDynamic* Dyn = SkyCarParts[0]->CreateAndSetMaterialInstanceDynamicFromMaterial(0, BodyMat))
+			{
+				Dyn->SetVectorParameterValue(TEXT("BlockTint"), FLinearColor(0.05f, 0.05f, 0.12f));
+			}
+		}
+	}
+
+	SkyTrafficTime += DeltaTime;
+	// Keeps a coordinate within half a range of the camera; the jump happens ~500 m away, out of notice
+	auto WrapNear = [](double Value, double Center, double Range)
+	{
+		return Value + FMath::RoundToDouble((Center - Value) / Range) * Range;
+	};
+
+	for (int32 i = 0; i < NumCars; ++i)
+	{
+		const uint32 H = HGVoxelCityHelper::Hash2D(i, 71, 2172);
+		const bool bAlongX = (i % 2) == 0;
+		const double Dir = ((i / 2) % 2 == 0) ? 1.0 : -1.0;
+		const double Speed = 1700.0 + (H % 900u);                                   // 61-94 km/h
+		const double Lane = ((i / 4) - 3) * 14000.0 + Dir * 700.0;                  // sky lanes 140 m apart
+		const double Along = (H % 110000u) + Dir * Speed * SkyTrafficTime;
+		const double Alt = 4200.0 + (i % 5) * 850.0 + 60.0 * FMath::Sin(SkyTrafficTime * 0.7 + i); // 42-76 m, gentle bob
+		const FVector Loc = bAlongX
+			? FVector(WrapNear(Along, FocusLoc.X, 110000.0), WrapNear(Lane, FocusLoc.Y, 98000.0), Alt)
+			: FVector(WrapNear(Lane, FocusLoc.X, 98000.0), WrapNear(Along, FocusLoc.Y, 110000.0), Alt);
+		const FVector Fwd = bAlongX ? FVector(Dir, 0.0, 0.0) : FVector(0.0, Dir, 0.0);
+		const FRotator Rot = Fwd.Rotation();
+		const bool bLast = (i == NumCars - 1);
+		SkyCarParts[0]->UpdateInstanceTransform(i, FTransform(Rot, Loc, FVector(4.4, 1.9, 0.9)), true, bLast, true);
+		SkyCarParts[1]->UpdateInstanceTransform(i, FTransform(Rot, Loc - FVector(0, 0, 55), FVector(3.6, 1.5, 0.14)), true, bLast, true);
+		SkyCarParts[2]->UpdateInstanceTransform(i, FTransform(Rot, Loc - Fwd * 225.0, FVector(0.14, 1.7, 0.25)), true, bLast, true);
+		SkyCarParts[3]->UpdateInstanceTransform(i, FTransform(Rot, Loc + Fwd * 225.0, FVector(0.14, 1.5, 0.20)), true, bLast, true);
 	}
 }
 
@@ -1118,6 +1180,12 @@ void AHGCityLoader::UpdateNightStreetlampLights(const FVector& FocusLoc)
 	if (NightStarHISM) NightStarHISM->SetVisibility(bShowMoonAndStars);
 	if (SkyCloudHISM) SkyCloudHISM->SetVisibility(!bShowMoonAndStars);
 
+	// v1.2.1: soft shadowless fill so walls in shadow stay readable (they were pure black by day)
+	for (UDirectionalLightComponent* Fill : ShadowFillLights)
+	{
+		if (Fill) Fill->SetIntensity(FMath::Lerp(1800.0f, 300.0f, NightFactor));
+	}
+
 	if (NightFactor <= 0.05f)
 	{
 		for (UPointLightComponent* PL : StreetlampLightPool)
@@ -1309,7 +1377,11 @@ void AHGCityLoader::AddNeonDetailsForSector(FHGVoxelRegionSlot& Slot, const FInt
 		Comp->SetupAttachment(RootScene);
 		Comp->SetStaticMesh(VoxelCubeMesh);
 		Comp->SetMaterial(0, NeonMaterials[c]);
-		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		// v1.2.1: signs stop the CAMERA only (it used to slide inside big neon boards and fill the screen).
+		// Players and cars still pass, so nobody gets stuck on a sign.
+		Comp->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		Comp->SetCollisionResponseToAllChannels(ECR_Ignore);
+		Comp->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
 		Comp->SetCastShadow(false);
 		Comp->SetCullDistances(22000.0f, 25000.0f);
 		Comp->AddInstances(PerColor[c], false); // added BEFORE register -> tree built once at registration
@@ -1752,11 +1824,22 @@ void AHGCityLoader::PopulateRegionHISMs(FHGVoxelRegionSlot& Slot, const FIntPoin
 	if (NonCollidingLampProps.Num() > 0)
 	{
 		TArray<FTransform> LampPoleXf, LampHeadXf;
+		// v1.2.1: slim 25 cm poles with a flat lamp head (were 1 m thick pillars). Each lamp is stored as its
+		// pole cells followed by its head cell, so the head can be pulled in to touch its own pole.
+		FVector LastPole = FVector::ZeroVector;
 		for (const FHGVoxelPropCell& P : NonCollidingLampProps)
 		{
-			const FTransform T(FRotator::ZeroRotator, FVector(P.X * 100.0f + 50.0f, P.Y * 100.0f + 50.0f, (P.Z - 1) * 100.0f + 50.0f), FVector::OneVector);
-			if (P.BlockType == static_cast<uint8>(EHGVoxelBlock::StreetlightLamp)) LampHeadXf.Add(T);
-			else LampPoleXf.Add(T);
+			const FVector Cell(P.X * 100.0f + 50.0f, P.Y * 100.0f + 50.0f, (P.Z - 1) * 100.0f + 50.0f);
+			if (P.BlockType == static_cast<uint8>(EHGVoxelBlock::StreetlightLamp))
+			{
+				const FVector Head(FMath::Lerp(LastPole.X, Cell.X, 0.55), FMath::Lerp(LastPole.Y, Cell.Y, 0.55), 390.0);
+				LampHeadXf.Emplace(FRotator::ZeroRotator, Head, FVector(0.95f, 0.95f, 0.22f));
+			}
+			else
+			{
+				LastPole = Cell;
+				LampPoleXf.Emplace(FRotator::ZeroRotator, Cell, FVector(0.25f, 0.25f, 1.0f));
+			}
 		}
 		auto SpawnLampHISM = [&](EHGVoxelBlock BType, const TArray<FTransform>& Xfs, bool bCollide)
 		{
@@ -1989,6 +2072,28 @@ void AHGCityLoader::SpawnAtmosphereAndLighting()
 		PPV->Settings.ColorContrast = FVector4(1.01f, 1.01f, 1.01f, 1.0f);
 		PPV->Settings.bOverride_ColorSaturation = true;
 		PPV->Settings.ColorSaturation = FVector4(1.02f, 1.02f, 1.02f, 1.0f);
+	}
+
+	// v1.2.1: two weak, shadowless fill lights from opposite corners. Together they reach all four wall
+	// directions, so doors and windows stay visible on the shadow side at any time of day.
+	// They are components of this actor (not ADirectionalLight actors), so the environment subsystem never
+	// mistakes them for the sun. Intensity is driven in UpdateNightStreetlampLights().
+	if (ShadowFillLights.Num() == 0)
+	{
+		for (float FillYaw : { 135.0f, -45.0f })
+		{
+			UDirectionalLightComponent* Fill = NewObject<UDirectionalLightComponent>(this);
+			Fill->SetupAttachment(RootScene);
+			Fill->SetMobility(EComponentMobility::Movable);
+			Fill->SetRelativeRotation(FRotator(-25.0f, FillYaw, 0.0f));
+			Fill->SetCastShadows(false);
+			Fill->SetAtmosphereSunLight(false);
+			Fill->SetLightColor(FLinearColor(0.70f, 0.74f, 1.0f));
+			Fill->SetIntensity(1800.0f);
+			Fill->SetSpecularScale(0.0f);
+			Fill->RegisterComponent();
+			ShadowFillLights.Add(Fill);
+		}
 	}
 
 	// 18 pooled warm amber streetlamp PointLights snapped cleanly onto active sector bulbs at night

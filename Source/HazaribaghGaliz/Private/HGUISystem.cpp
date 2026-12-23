@@ -36,6 +36,22 @@ namespace HGUIStyle
 		return TB;
 	}
 
+	// v1.2.1: the three developers, in bold. One function so the main menu and the credits always match.
+	static void AddDeveloperList(UUserWidget* Owner, UVerticalBox* Box, int32 NameSize)
+	{
+		auto AddBold = [Owner, Box](const FString& Line, int32 Size, const FLinearColor& Color)
+		{
+			UTextBlock* TB = MakeText(Owner, Line, Size, Color);
+			FSlateFontInfo Font = TB->GetFont();
+			Font.TypefaceFontName = TEXT("Bold");
+			TB->SetFont(Font);
+			Box->AddChildToVerticalBox(TB);
+		};
+		AddBold(TEXT("DEVELOPERS"), NameSize - 4, FLinearColor(1.0f, 0.48f, 0.10f));
+		AddBold(TEXT("Kanak Prabhakar  ·  Roshan  ·  Sheetal"), NameSize, FLinearColor::White);
+		AddBold(TEXT("BCA Students, AISECT University"), NameSize - 3, FLinearColor(0.45f, 0.85f, 1.0f));
+	}
+
 	UButton* MakeStyledButton(UUserWidget* Owner, UVerticalBox* Parent, const FString& Label, const FLinearColor& BgColor)
 	{
 		UButton* Btn = Owner->WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
@@ -128,7 +144,7 @@ TSharedRef<SWidget> UHGMainMenuWidget::RebuildWidget()
 	UVerticalBox* Box = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	UCanvasPanelSlot* BoxSlot = Root->AddChildToCanvas(Box);
 	BoxSlot->SetPosition(FVector2D(90.0f, 90.0f));
-	BoxSlot->SetSize(FVector2D(520.0f, 640.0f));
+	BoxSlot->SetSize(FVector2D(520.0f, 780.0f));
 
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("HAZARIBAGH GALIZ 2172"), 40, FLinearColor(1.0f, 0.48f, 0.10f)));
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("HACK CITY AI · Team Wanted Level AI · Neon voxel open world, Neo-Hazaribagh 2172"), 14, FLinearColor(0.75f, 0.82f, 0.92f)));
@@ -143,6 +159,7 @@ TSharedRef<SWidget> UHGMainMenuWidget::RebuildWidget()
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("SETTINGS (GRAPHICS / AUDIO / CONTROLS)"))->OnClicked.AddDynamic(this, &UHGMainMenuWidget::OnClickSettings);
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("CREDITS & OSM ATTRIBUTION"))->OnClicked.AddDynamic(this, &UHGMainMenuWidget::OnClickCredits);
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("QUIT TO DESKTOP"), FLinearColor(0.35f, 0.12f, 0.16f, 0.95f))->OnClicked.AddDynamic(this, &UHGMainMenuWidget::OnClickQuit);
+	HGUIStyle::AddDeveloperList(this, Box, 18);
 
 	// Bottom-right KP Orbit Watermark + ODbL footer
 	UImage* Logo = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass());
@@ -520,7 +537,8 @@ TSharedRef<SWidget> UHGCreditsWidget::RebuildWidget()
 	CanvasSlot->SetSize(FVector2D(760, 520));
 
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("CREDITS & LICENSES"), 32, FLinearColor(1.0f, 0.48f, 0.10f)));
-	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("Created by: Kanak Prabhakar (Team Wanted Level AI — HACK CITY AI)"), 18));
+	HGUIStyle::AddDeveloperList(this, Box, 24);
+	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("Team Wanted Level AI — HACK CITY AI"), 16));
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("Engine: Unreal Engine 5.8 (Nanite, Lumen, World Partition, Chaos Vehicles, StateTree, LiDAR Point Cloud)"), 15));
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("Map & Road Graph Data: © OpenStreetMap contributors — Open Database License (ODbL 1.0)"), 16, FLinearColor(0.45f, 0.85f, 1.0f)));
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("All characters, factions (Koyla Combine, DRISHTI), vehicles, radio stations, and audio are 100% original fictional works."), 15));
@@ -547,8 +565,11 @@ TSharedRef<SWidget> UHGDemoPanelWidget::RebuildWidget()
 	PSlot->SetPosition(FVector2D(-420.0f, 155.0f));
 	PSlot->SetSize(FVector2D(396.0f, 560.0f));
 
+	// v1.2.1: scrollable, the lower buttons used to run off the bottom of the screen
+	UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
+	Panel->SetContent(Scroll);
 	UVerticalBox* Box = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	Panel->SetContent(Box);
+	Scroll->AddChild(Box);
 
 	Box->AddChildToVerticalBox(HGUIStyle::MakeText(this, TEXT("SIMULATOR DEMO PANEL [F8]"), 18, FLinearColor(1.0f, 0.48f, 0.10f)));
 	LiveReadoutText = HGUIStyle::MakeText(this, TEXT(""), 12, FLinearColor(0.75f, 0.90f, 0.98f));

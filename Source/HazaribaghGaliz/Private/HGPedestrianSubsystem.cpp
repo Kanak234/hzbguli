@@ -136,6 +136,7 @@ void UHGPedestrianSubsystem::MaintainAmbientCrowds()
 				FString::Printf(TEXT("ped_%d"), FMath::Rand() % 1000),
 				bIsShop ? TEXT("Gali Shopkeeper") : TEXT("Hazaribagh Resident"),
 				bIsShop ? TEXT("Local Shopkeeper") : TEXT("Pedestrian walking in Hazaribagh"));
+			Ped->SetStrollAxis(Dir);
 			AmbientPeds.Add(Ped);
 		}
 	}

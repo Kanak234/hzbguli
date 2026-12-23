@@ -841,11 +841,16 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 	// v1.1: Chase-camera pivot height per body (roof height + margin) so the probe always starts in open
 	// air above the vehicle. Bus is tall, bike is low. Flow: used by SpringArm every frame.
 	{
-		float PivotZ = 150.0f;
-		float SocketZ = 40.0f;
-		if (VehicleKind == EHGVehicleKind::Bike) { PivotZ = 130.0f; SocketZ = 35.0f; }
-		else if (VehicleKind == EHGVehicleKind::AutoRickshaw) { PivotZ = 165.0f; SocketZ = 35.0f; }
-		else if (VehicleKind == EHGVehicleKind::Bus) { PivotZ = 300.0f; SocketZ = 70.0f; }
+		// v1.2.1 FIX: pivot sits ABOVE the roof. With a wall behind the car the arm shrinks to this point;
+		// it used to be inside the cabin, so the roof filled the whole screen.
+		float PivotZ = 235.0f;
+		float SocketZ = 30.0f;
+		if (VehicleKind == EHGVehicleKind::Bike) { PivotZ = 200.0f; }
+		else if (VehicleKind == EHGVehicleKind::AutoRickshaw) { PivotZ = 250.0f; }
+		else if (VehicleKind == EHGVehicleKind::PoliceCruiser) { PivotZ = 260.0f; }
+		else if (VehicleKind == EHGVehicleKind::Bus) { PivotZ = 380.0f; SocketZ = 60.0f; }
+		// After a teleport the lagging camera must not fly across the city (streaming follows the camera)
+		SpringArm->CameraLagMaxDistance = 250.0f;
 		SpringArm->SetRelativeLocation(FVector(0.0f, 0.0f, PivotZ));
 		SpringArm->SocketOffset = FVector(0.0f, 0.0f, SocketZ);
 	}
@@ -1228,7 +1233,8 @@ void AHGVehicleBase::UpdatePlayerDriveControls(float DeltaTime)
 				MoveComp->SetTargetGear(-1, true);
 			}
 			ThrottleOut = 0.0f;
-			BrakeOut = SStrength;
+			// v1.2.1: reverse tops out at ~25 km/h (it reached 48-89 km/h before); power fades out from 20.
+			BrakeOut = SStrength * FMath::Clamp((25.0f - FMath::Abs(SignedSpeedKmh)) / 5.0f, 0.0f, 1.0f);
 		}
 	}
 	else

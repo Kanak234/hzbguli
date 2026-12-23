@@ -11,6 +11,7 @@
 #include "HGPedestrianNPC.h"
 #include "HGPlayerCharacter.h"
 #include "HGRadioSubsystem.h"
+#include "HGReelDirector.h"
 #include "HGStorySubsystem.h"
 #include "HGUISystem.h"
 #include "HGVehicleBase.h"
@@ -87,6 +88,11 @@ void AHGPlayerController::BeginPlay()
 		SetControlRotation(FRotator(-8.0f, 21.3f, 0.0f));
 		FTimerHandle ShotTimer;
 		GetWorldTimerManager().SetTimer(ShotTimer, this, &AHGPlayerController::TriggerVisualTestScreenshot, 10.0f, false);
+	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("ReelShots")))
+	{
+		StartFreeRoamSimulator();
+		GetWorld()->SpawnActor<AHGReelDirector>();   // dev tool: films trailer shots, then quits
 	}
 	else
 	{
@@ -1078,27 +1084,71 @@ bool AHGPlayerController::TryFastTravelToLandmark(const FString& LandmarkName, c
 		ShowToastBanner(TEXT("Cannot Fast Travel during an active Story Mission."));
 		return false;
 	}
-	if (APawn* P = GetPawn())
+	APawn* P = GetPawn();
+	UHGCityDataSubsystem* City = World->GetSubsystem<UHGCityDataSubsystem>();
+	if (!P || !City) return false;
+
+	// v1.2.1 FIX: landmarks are often in the middle of a block (1-110 m from a road), so arriving exactly there
+	// put the player between buildings. Now: nearest road, standing at its edge and facing along it.
+	const TArray<FHGRoadNode>& Nodes = City->GetRoadNodes();
+	const TArray<FHGRoadEdge>& Edges = City->GetRoadEdges();
+	const int32 NodeIdx = City->FindNearestRoadNode(WorldLoc);
+	if (!Nodes.IsValidIndex(NodeIdx)) return false;
+	const FVector RoadLoc = Nodes[NodeIdx].Location;
+
+	// Build the destination blocks FIRST, so the free-space test below sees the real walls and poles
+	if (AHGCityLoader* Loader = Cast<AHGCityLoader>(UGameplayStatics::GetActorOfClass(World, AHGCityLoader::StaticClass())))
 	{
-		const FVector Dest(WorldLoc.X, WorldLoc.Y, 96.0f);
-		if (AHGVehicleBase* V = Cast<AHGVehicleBase>(P))
-		{
-			V->ResetPhysicsUprightZeroVelocity(FVector(WorldLoc.X, WorldLoc.Y, 6.0f), P->GetActorRotation().Yaw);
-			V->SetPlayerControls(0.0f, 0.0f, false);
-		}
-		else
-		{
-			P->SetActorLocationAndRotation(Dest, P->GetActorRotation(), false, nullptr, ETeleportType::TeleportPhysics);
-		}
-		if (AHGCityLoader* Loader = Cast<AHGCityLoader>(UGameplayStatics::GetActorOfClass(World, AHGCityLoader::StaticClass())))
-		{
-			Loader->ForceStreamAroundLocation(Dest);
-		}
-		if (bWorldMapOpen) ToggleWorldMap();
-		ShowToastBanner(FString::Printf(TEXT("Fast Traveled to %s!"), *LandmarkName));
-		return true;
+		Loader->ForceStreamAroundLocation(RoadLoc);
 	}
-	return false;
+
+	AHGVehicleBase* V = Cast<AHGVehicleBase>(P);
+	const float ClearRadius = V ? 230.0f : 60.0f;
+	FCollisionQueryParams QP(SCENE_QUERY_STAT(HGFastTravelSpot), false, P);
+	FVector Dest(RoadLoc.X, RoadLoc.Y, 0.0f);
+	float DestYaw = P->GetActorRotation().Yaw;
+	bool bFoundSpot = false;
+	for (int32 EIdx : Nodes[NodeIdx].OutgoingEdgeIndices)
+	{
+		if (bFoundSpot) break;
+		if (!Edges.IsValidIndex(EIdx) || !Nodes.IsValidIndex(Edges[EIdx].ToNodeIdx)) continue;
+		const FVector Dir = (Nodes[Edges[EIdx].ToNodeIdx].Location - RoadLoc).GetSafeNormal2D();
+		if (Dir.IsNearlyZero()) continue;
+		const FVector Left(Dir.Y, -Dir.X, 0.0f);
+		// Car: left lane. On foot: footpath beside the road.
+		const float Side = V ? 165.0f : (Edges[EIdx].WidthCm * 0.5f + 110.0f);
+		for (float Along : { 150.0f, 500.0f, 900.0f })
+		{
+			if (Along > Edges[EIdx].LengthCm) break;
+			const FVector Cand = RoadLoc + Dir * Along + Left * Side;
+			const FVector Center(Cand.X, Cand.Y, ClearRadius + 25.0f);
+			if (!World->OverlapBlockingTestByChannel(Center, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeSphere(ClearRadius), QP))
+			{
+				Dest = FVector(Cand.X, Cand.Y, 0.0f);
+				DestYaw = Dir.Rotation().Yaw;
+				bFoundSpot = true;
+				break;
+			}
+		}
+	}
+
+	if (V)
+	{
+		V->ResetPhysicsUprightZeroVelocity(FVector(Dest.X, Dest.Y, 6.0f), DestYaw);
+		V->SetPlayerControls(0.0f, 0.0f, false);
+	}
+	else
+	{
+		P->SetActorLocationAndRotation(FVector(Dest.X, Dest.Y, 96.0f), FRotator(0.0f, DestYaw, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	SetControlRotation(FRotator(-10.0f, DestYaw, 0.0f));
+	// Short fade from black hides the first frames while textures and shadows settle
+	if (PlayerCameraManager) PlayerCameraManager->StartCameraFade(1.0f, 0.0f, 1.0f, FLinearColor::Black, false, false);
+
+	if (bWorldMapOpen) ToggleWorldMap();
+	ClearCustomGpsTarget(); // we have arrived
+	ShowToastBanner(FString::Printf(TEXT("Fast Traveled to %s!"), *LandmarkName));
+	return true;
 }
 
 void AHGPlayerController::OnToggleWorldMap() { ToggleWorldMap(); }

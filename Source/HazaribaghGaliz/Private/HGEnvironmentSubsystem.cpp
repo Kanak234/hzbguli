@@ -138,6 +138,8 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 	const float NormalizedDay = TimeOfDayHours / 24.0f;
 	const float SunPitch = (NormalizedDay * 360.0f) - 90.0f;
 	const bool bIsDaytime = (TimeOfDayHours >= 6.0f && TimeOfDayHours <= 18.5f);
+	// v1.2.1: neon sunset. 1.0 at 18:10, fading out by about 16:30 and 19:50 -> pink/orange sky haze.
+	const float Dusk = FMath::Clamp(1.0f - FMath::Abs(TimeOfDayHours - 18.17f) / 1.67f, 0.0f, 1.0f);
 
 	if (SunLightActor.IsValid())
 	{
@@ -174,6 +176,7 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 				Color = FMath::Lerp(Color, FLinearColor(0.82f, 0.85f, 0.90f), 0.50f);
 			}
 
+			Color = FMath::Lerp(Color, FLinearColor(1.0f, 0.42f, 0.36f), bIsDaytime ? Dusk * 0.7f : 0.0f);
 			LightComp->SetIntensity(Intensity);
 			LightComp->SetLightColor(Color);
 		}
@@ -198,6 +201,8 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 				FogColor = FLinearColor(0.16f, 0.05f, 0.26f);
 				Density = 0.0016f;
 			}
+			FogColor = FMath::Lerp(FogColor, FLinearColor(0.95f, 0.30f, 0.46f), Dusk * 0.8f);
+			Density = FMath::Lerp(Density, 0.0020f, Dusk);
 			if (CurrentWeather == EHGWeatherType::Rain)
 			{
 				Density = 0.018f;
@@ -235,7 +240,7 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 		if (USkyLightComponent* SC = SkyLightActor->GetLightComponent())
 		{
 			// Crisp daylight sky fill without whiteout; deep indigo night matching HG 2172 logo
-			SC->SetIntensity(FMath::Lerp(1.85f, 0.55f, NightGlow));
+			SC->SetIntensity(FMath::Lerp(2.60f, 0.95f, NightGlow)); // v1.2.1: 1.85/0.55 left shadows black
 		}
 	}
 
@@ -243,7 +248,7 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 	{
 		// v1.2 anti-flicker + exposure fix: raise DayMid to 9.35 EV so daylight grass/roads/buildings
 		// stop washing out white; keep narrow +-0.45 EV window so auto-exposure never pumps.
-		const float DayMid = 9.35f, NightMid = 7.95f;
+		const float DayMid = 9.35f, NightMid = 7.5f; // v1.2.1: night/dusk ~0.45 EV brighter, streets were too dark
 		const float Mid = FMath::Lerp(DayMid, NightMid, NightGlow);
 		FPostProcessSettings& PP = PostProcessVol->Settings;
 		PP.AutoExposureMinBrightness = Mid - 0.45f;
