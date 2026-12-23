@@ -25,4 +25,6 @@ Store/*.cer
 Store/*.pfx
 Store/AppxContent/
 Data/hazaribagh_osm_raw.json
+Content/ThirdParty/
+Art/ThirdParty/
 
