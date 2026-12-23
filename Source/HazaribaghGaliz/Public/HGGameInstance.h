@@ -24,6 +24,19 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "Save")
 	FString SaveTimestamp;
 
+	// v2.0 §6A: Versioned save format (1 = legacy single-hero, 2 = dual-hero Rishi & Kishu)
+	UPROPERTY(VisibleAnywhere, Category = "Save")
+	int32 SaveVersion = 2;
+
+	UPROPERTY(VisibleAnywhere, Category = "Save")
+	EHGHeroId ActiveHeroId = EHGHeroId::Rishi;
+
+	UPROPERTY(VisibleAnywhere, Category = "Save")
+	FHGHeroSaveData RishiState;
+
+	UPROPERTY(VisibleAnywhere, Category = "Save")
+	FHGHeroSaveData KishuState;
+
 	UPROPERTY(VisibleAnywhere, Category = "Save")
 	int32 CurrentMissionIndex = 0;
 

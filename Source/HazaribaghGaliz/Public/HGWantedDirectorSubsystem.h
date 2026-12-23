@@ -85,6 +85,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|AI|Wanted")
 	void ClearWantedLevel();
 
+	void SetWantedStarsForHeroSwitch(int32 NewStars) { WantedStars = FMath::Clamp(NewStars, 0, 5); if (WantedStars == 0) ClearWantedLevel(); else ForceWantedStars(WantedStars); }
+
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|AI|Wanted")
 	int32 GetWantedStars() const { return WantedStars; }
 

@@ -278,6 +278,50 @@ struct FHGMissionDef
 
 	UPROPERTY(BlueprintReadOnly)
 	TArray<FHGMissionStage> Stages;
+
+	// v2.0 §6A: Hero requirement parsed from Data/missions.json ("rishi", "kishu", "both", "any")
+	UPROPERTY(BlueprintReadOnly)
+	FString HeroTag = TEXT("any");
+};
+
+/**
+ * Playable hero identity (v2.0 §6A: equal partners Rishi and Kishu).
+ */
+UENUM(BlueprintType)
+enum class EHGHeroId : uint8
+{
+	Rishi UMETA(DisplayName = "Rishi"),
+	Kishu UMETA(DisplayName = "Kishu")
+};
+
+/**
+ * Per-hero persistent state saved in SaveVersion >= 2.
+ */
+USTRUCT(BlueprintType)
+struct FHGHeroSaveData
+{
+	GENERATED_BODY()
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadWrite)
+	float Health = 100.0f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadWrite)
+	float Armor = 50.0f;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadWrite)
+	FVector Location = FVector::ZeroVector;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadWrite)
+	FRotator Rotation = FRotator::ZeroRotator;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadWrite)
+	bool bWeaponDrawn = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadWrite)
+	int32 WantedStars = 0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadWrite)
+	bool bValid = false;
 };
 
 /**

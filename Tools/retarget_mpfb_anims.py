@@ -137,7 +137,7 @@ def main():
     unreal.log(f"[BATCH] Found {len(src_assets)} source animations")
 
     # Retarget for Rana, Kurta & Saree (each has its own skeleton currently)
-    for cname in ("SK_Rana_Verma", "SK_NPC_Kurta", "SK_NPC_Saree"):
+    for cname in ("SK_Rana_Verma", "SK_Kishu", "SK_NPC_Kurta", "SK_NPC_Saree"):
         tgt_sm = EAL.load_asset(f"/Game/Real3D/Characters/{cname}/{cname}")
         src_sm = EAL.load_asset("/Game/ThirdParty/Mannequins/Meshes/SKM_Manny_Simple")
         out_dir = f"{pkg}/{cname}"

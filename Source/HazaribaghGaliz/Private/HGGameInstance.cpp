@@ -3,7 +3,9 @@
 #include "HGGameInstance.h"
 #include "HazaribaghGaliz.h"
 #include "HGStorySubsystem.h"
+#include "HGPartySubsystem.h"
 #include "HGPlayerCharacter.h"
+#include "HGPlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/GameUserSettings.h"
 #include "IImageWrapper.h"
@@ -117,15 +119,24 @@ bool UHGGameInstance::SaveGameToSlotIndex(int32 SlotIndex)
 		}
 	}
 
+	SaveObj->SaveVersion = 2;
 	SaveObj->SaveTimestamp = FDateTime::Now().ToString(TEXT("%Y-%m-%d %H:%M"));
 	SaveObj->CurrentMissionIndex = PendingMissionIndex;
 	SaveObj->CurrentStageIndex = PendingStageIndex;
 	SaveObj->CompletedMissionIds = CompletedMissionIds;
 	SaveObj->PlayerCashINR = PlayerCashINR;
 	SaveObj->Settings = UserSettings;
+	if (UWorld* W = GetWorld())
+	{
+		if (UHGPartySubsystem* Party = W->GetSubsystem<UHGPartySubsystem>())
+		{
+			Party->SavePartyStateTo(SaveObj->ActiveHeroId, SaveObj->RishiState, SaveObj->KishuState);
+		}
+	}
 
 	const bool bSaved = UGameplayStatics::SaveGameToSlot(SaveObj, GetSlotName(SlotIndex), 0);
-	UE_LOG(LogHG, Log, TEXT("SaveGame slot %d -> %s (Mission %d)"), SlotIndex, bSaved ? TEXT("OK") : TEXT("FAIL"), PendingMissionIndex + 1);
+	UE_LOG(LogHG, Log, TEXT("SaveGame v2 slot %d -> %s (Mission %d, ActiveHero=%d)"),
+		SlotIndex, bSaved ? TEXT("OK") : TEXT("FAIL"), PendingMissionIndex + 1, (int32)SaveObj->ActiveHeroId);
 	return bSaved;
 }
 
@@ -152,6 +163,19 @@ bool UHGGameInstance::LoadGameFromSlotIndex(int32 SlotIndex)
 	bHasPendingLoadTransform = true;
 	bHasStartedGame = true;
 
+	// Legacy v1 save compatibility: if RishiState wasn't populated, seed it from PlayerLocation/Rotation!
+	FHGHeroSaveData RishiLoad = Loaded->RishiState;
+	FHGHeroSaveData KishuLoad = Loaded->KishuState;
+	EHGHeroId TargetActive = (Loaded->SaveVersion >= 2) ? Loaded->ActiveHeroId : EHGHeroId::Rishi;
+	if (!RishiLoad.bValid)
+	{
+		RishiLoad.bValid = true;
+		RishiLoad.Location = Loaded->PlayerLocation;
+		RishiLoad.Rotation = Loaded->PlayerRotation;
+		RishiLoad.Health = 100.0f;
+		RishiLoad.Armor = 50.0f;
+	}
+
 	// Apply immediately if already inside active gameplay world
 	if (UWorld* World = GetWorld())
 	{
@@ -159,7 +183,16 @@ bool UHGGameInstance::LoadGameFromSlotIndex(int32 SlotIndex)
 		{
 			Story->StartMissionByIndex(PendingMissionIndex, PendingStageIndex);
 		}
-		if (APawn* Pawn = UGameplayStatics::GetPlayerPawn(World, 0))
+		if (UHGPartySubsystem* Party = World->GetSubsystem<UHGPartySubsystem>())
+		{
+			AHGPlayerController* PC = Cast<AHGPlayerController>(UGameplayStatics::GetPlayerController(World, 0));
+			Party->ApplyPartyStateFrom(TargetActive, RishiLoad, KishuLoad, PC);
+			if (AHGPlayerCharacter* ActiveH = Party->GetActiveHero())
+			{
+				ActiveH->SetCashINR(PlayerCashINR);
+			}
+		}
+		else if (APawn* Pawn = UGameplayStatics::GetPlayerPawn(World, 0))
 		{
 			Pawn->SetActorLocationAndRotation(PendingLoadLocation, PendingLoadRotation, false, nullptr, ETeleportType::TeleportPhysics);
 			if (AHGPlayerCharacter* HGPlayer = Cast<AHGPlayerCharacter>(Pawn))

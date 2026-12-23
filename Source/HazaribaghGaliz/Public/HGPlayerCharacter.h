@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "HGTypes.h"
 #include "HGPlayerCharacter.generated.h"
 
 class USpringArmComponent;
@@ -77,11 +78,27 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Player")
 	AHGVehicleBase* GetCurrentVehicle() const { return CurrentVehicle.Get(); }
 
+	// v2.0 §6A: Dual-hero profile (single class driving both Rishi and Kishu)
+	void ApplyHeroProfile(EHGHeroId InHeroId);
+	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Player")
+	EHGHeroId GetHeroId() const { return HeroId; }
+	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Player")
+	FString GetHeroDisplayName() const { return (HeroId == EHGHeroId::Kishu) ? TEXT("Kishu") : TEXT("Rishi"); }
+	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Player")
+	bool IsKnockedOut() const { return bIsKnockedOut; }
+	void ReviveHero(float NewHealth = 70.0f);
+	void SetVitals(float NewHealth, float NewArmor);
+	void AttachToVehicleAsPassenger(AHGVehicleBase* Vehicle);
+	void DetachFromVehicleAsPassenger(const FVector& ExitLocation);
+
 	// v2.0 Real3D: Returns true when the character uses a real skeletal mesh with ZERO visible cube limbs
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Player")
 	bool IsUsingRealSkeletalRig() const;
 
 protected:
+	EHGHeroId HeroId = EHGHeroId::Rishi;
+	bool bIsKnockedOut = false;
+	void LoadHeroSkeletalAppearance(EHGHeroId InHeroId);
 	void BuildCharacterMeshRig();
 	void TintVoxelLimb(UStaticMeshComponent* Comp, const FLinearColor& Color);
 

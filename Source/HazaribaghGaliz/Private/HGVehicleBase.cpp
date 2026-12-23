@@ -1173,6 +1173,17 @@ void AHGVehicleBase::ExitVehicle()
 	}
 }
 
+void AHGVehicleBase::SwapDriverSilent(AHGPlayerCharacter* OldDriver, AHGPlayerCharacter* NewDriver)
+{
+	if (!OldDriver || !NewDriver) return;
+	// Keep vehicle running smoothly with zero handbrake bump while Rishi <-> Kishu swap seats!
+	OldDriver->AttachToVehicleAsPassenger(this);
+	CurrentDriver = NewDriver;
+	NewDriver->AttachToVehicleAsPassenger(this);
+	CachedDriverVisState = -1;
+	UpdateDriverAndLightVisuals();
+}
+
 void AHGVehicleBase::SetPlayerControls(float ForwardBrakeAxis, float SteerAxis, bool bHandbrake)
 {
 	bPlayerDriveActive = true;

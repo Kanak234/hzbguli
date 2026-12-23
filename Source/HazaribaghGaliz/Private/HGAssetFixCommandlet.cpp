@@ -120,6 +120,10 @@ namespace
 			{ TEXT("M_Rana_Jacket"),   TEXT("/Game/Real3D/Materials/M_Char_RanaJacket.M_Char_RanaJacket") },
 			{ TEXT("M_Rana_Tee"),      TEXT("/Game/Real3D/Materials/M_Char_RanaTee.M_Char_RanaTee") },
 			{ TEXT("M_Rana_Jeans"),    TEXT("/Game/Real3D/Materials/M_Char_RanaJeans.M_Char_RanaJeans") },
+			{ TEXT("M_Kishu_Jacket"),  TEXT("/Game/Real3D/Materials/M_Char_KishuJacket.M_Char_KishuJacket") },
+			{ TEXT("M_Kishu_Tee"),     TEXT("/Game/Real3D/Materials/M_Char_KishuTee.M_Char_KishuTee") },
+			{ TEXT("M_Kishu_Cargo"),   TEXT("/Game/Real3D/Materials/M_Char_KishuCargo.M_Char_KishuCargo") },
+			{ TEXT("M_Kishu_Wrist"),   TEXT("/Game/Real3D/Materials/M_Char_KishuWrist.M_Char_KishuWrist") },
 			{ TEXT("M_Char_Belt"),     TEXT("/Game/Real3D/Materials/M_Char_Belt.M_Char_Belt") },
 			{ TEXT("M_Char_Shoe"),     TEXT("/Game/Real3D/Materials/M_Char_Shoe.M_Char_Shoe") },
 			{ TEXT("M_Char_Sole"),     TEXT("/Game/Real3D/Materials/M_Char_Sole.M_Char_Sole") },
@@ -399,9 +403,11 @@ int32 UHGAssetFixCommandlet::Main(const FString& Params)
 	bool bAllOk = true;
 	bAllOk &= FixAutoRickshawPhysicsAsset();
 	bAllOk &= FixCharacterMaterials(TEXT("/Game/Real3D/Characters/SK_Rana_Verma/SK_Rana_Verma.SK_Rana_Verma"));
+	bAllOk &= FixCharacterMaterials(TEXT("/Game/Real3D/Characters/SK_Kishu/SK_Kishu.SK_Kishu"));
 	bAllOk &= FixCharacterMaterials(TEXT("/Game/Real3D/Characters/SK_NPC_Kurta/SK_NPC_Kurta.SK_NPC_Kurta"));
 	bAllOk &= FixCharacterMaterials(TEXT("/Game/Real3D/Characters/SK_NPC_Saree/SK_NPC_Saree.SK_NPC_Saree"));
 	bAllOk &= FixCharacterAnimBoneLengths(TEXT("/Game/Real3D/Characters/SK_Rana_Verma/SK_Rana_Verma.SK_Rana_Verma"), TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma"));
+	bAllOk &= FixCharacterAnimBoneLengths(TEXT("/Game/Real3D/Characters/SK_Kishu/SK_Kishu.SK_Kishu"), TEXT("/Game/Real3D/Characters/Anims/SK_Kishu"));
 	bAllOk &= FixCharacterAnimBoneLengths(TEXT("/Game/Real3D/Characters/SK_NPC_Kurta/SK_NPC_Kurta.SK_NPC_Kurta"), TEXT("/Game/Real3D/Characters/Anims/SK_NPC_Kurta"));
 	bAllOk &= FixCharacterAnimBoneLengths(TEXT("/Game/Real3D/Characters/SK_NPC_Saree/SK_NPC_Saree.SK_NPC_Saree"), TEXT("/Game/Real3D/Characters/Anims/SK_NPC_Saree"));
 	UE_LOG(LogHG, Display, TEXT("=== HGAssetFixCommandlet DONE ok=%d ==="), bAllOk ? 1 : 0);

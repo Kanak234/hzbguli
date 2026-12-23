@@ -43,7 +43,10 @@ public:
 
 	void PossessVehicle(AHGVehicleBase* Vehicle);
 	void PossessPlayerCharacter(AHGPlayerCharacter* PlayerChar);
+	void SetCachedHeroPawn(AHGPlayerCharacter* HeroPawn) { CachedPlayerChar = HeroPawn; }
 	AHGPlayerCharacter* GetPlayerCharacterRef() const { return CachedPlayerChar.Get(); }
+	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|Party")
+	void OnSwitchHero();
 
 	// UI Screen Navigation
 	UFUNCTION(BlueprintCallable, Category = "Hazaribagh|UI")
@@ -253,6 +256,17 @@ protected:
 	bool P1VideoEnteredAuto = false;
 	UPROPERTY(Transient) TObjectPtr<AHGVehicleBase> P1VideoAuto;
 
+	// Step (D) Dual-hero showcase, 200-switch stress test & switching video (-HeroSwitchTest)
+	void StartHeroSwitchTest();
+	void TickHeroSwitchTest(float DeltaTime);
+	void OnHeroSwitchFrameCaptured(int32 Width, int32 Height, const TArray<FColor>& Bitmap);
+	bool bRunHeroSwitchTest = false;
+	int32 HeroSwitchStep = 0;
+	float HeroSwitchTimer = 0.0f;
+	int32 SwitchVidFrame = 0;
+	bool bSwitchVidPending = false;
+	FString PendingHeroShot;
+
 	// Step 1 live vehicle driving test harness state (-Step1DriveTest)
 	bool bRunStep1DriveTest = false;
 	int32 Step1VehIdx = 0;
@@ -301,6 +315,7 @@ protected:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_Pause;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_DemoPanel;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_CameraView; // v1.1 [V]
+	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_SwitchHero; // v2.0 [Tab] Rishi <-> Kishu
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_ReplayCall; // v1.1 [T]
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_WorldMap;   // v1.2 [M]
 	UPROPERTY(Transient) TObjectPtr<UInputAction> IA_MapZoomIn;

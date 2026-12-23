@@ -69,7 +69,8 @@
       "call": [
         "Rishi beta! Bhola bol raha hoon. 2172 ka Hazaribagh pehchaan mein nahi aayega — har gali neon aur drones se bhar gayi hai.",
         "Bus Stand ke bahar Bhaukal e-Auto khadi hai. Usme baitho [F] aur Jhanda Chowk aao, chai pe baat karte hain."
-      ]
+      ],
+      "hero": "rishi"
     },
     {
       "id": "M02",
@@ -103,7 +104,8 @@
       "call": [
         "Bhai! Guddu here. Papa ka garage abhi bhi zinda hai, bas power-core mar gaya hai.",
         "Pehle Boddom Bazar garage aa, phir Bara Bazar se parts uthayenge."
-      ]
+      ],
+      "hero": "kishu"
     },
     {
       "id": "M03",
@@ -136,7 +138,8 @@
       "call": [
         "Rishi... Combine ke log phir aaye the. Har hafte 'protection credits' maangte hain.",
         "Stall pe aao, baat karo [E]. Phir Bara Bazar mein un teeno ko EMP se sula dena."
-      ]
+      ],
+      "hero": "both"
     },
     {
       "id": "M04",
@@ -172,7 +175,8 @@
       "call": [
         "Bhai garbar! Cartel ka runner garage ka ownership-chip le ke Jheel ki taraf bhaaga!",
         "Jheel promenade jaa, unko roko aur chip wapas la."
-      ]
+      ],
+      "hero": "kishu"
     },
     {
       "id": "M05",
@@ -209,7 +213,8 @@
       "call": [
         "Chai-net se khabar aayi hai: Korrah yard mein Combine ka AI ledger rakha hai.",
         "Guard hatao, ledger uthao, aur police se bach ke garage wapas aao. Gully-gully bhaagna — DRISHTI cameras deewaron ke peeche nahi dekh paate."
-      ]
+      ],
+      "hero": "both"
     },
     {
       "id": "M06",
@@ -242,7 +247,8 @@
       "call": [
         "Rishi ji, Ramesh Bhaiya. Bazaar ke saare dukaandar ek ho rahe hain, par Combine ke enforcers ghoom rahe hain.",
         "Bara Bazar aaiye, pehle mujhse milo [E]."
-      ]
+      ],
+      "hero": "rishi"
     },
     {
       "id": "M07",
@@ -277,7 +283,8 @@
       "call": [
         "Matwari lockup mein Combine ki ek Gali 150 e-bike padi hai — rocket hai bhai.",
         "Utha le [F] aur Bara Bazar tak le aa, peeche log aayenge."
-      ]
+      ],
+      "hero": "kishu"
     },
     {
       "id": "M08",
@@ -316,7 +323,8 @@
       "call": [
         "Naina here, Jheel NeuroFM. Aaj raat main Combine ka kaccha chittha on-air kholungi.",
         "Unke jammers Jhanda Chowk pe lage hain. Studio aao pehle [E]."
-      ]
+      ],
+      "hero": "kishu"
     },
     {
       "id": "M09",
@@ -346,7 +354,8 @@
       "call": [
         "Mere sources keh rahe hain Canary Hill ke relay tower pe Combine ki secret meeting hai.",
         "Jaldi pahuncho, lookouts ko hatao."
-      ]
+      ],
+      "hero": "both"
     },
     {
       "id": "M10",
@@ -382,7 +391,8 @@
       "call": [
         "Vikram 'Munshi' — tumhara purana ustaad — Combine ka fixer hai. Uske Korrah servers pe rishwat ka hisaab hai.",
         "Ledger nikaalo aur mujhe studio pe do."
-      ]
+      ],
+      "hero": "kishu"
     },
     {
       "id": "M11",
@@ -413,7 +423,8 @@
       "call": [
         "Rishi! Kaala Heera ne apni poori squad Jhanda Chowk bhej di hai!",
         "Chowk bachao, phir police se bach ke garage mein chhup jao."
-      ]
+      ],
+      "hero": "rishi"
     },
     {
       "id": "M12",
@@ -456,7 +467,8 @@
       "call": [
         "Rishi... Munshi bol raha hoon. Purani baatein bhool jaate hain. Matwari aao, settlement karte hain.",
         "Akele aana."
-      ]
+      ],
+      "hero": "both"
     },
     {
       "id": "M13",
@@ -491,7 +503,8 @@
       "call": [
         "Bhai hum Bus Stand pe phas gaye hain, chaaron taraf Combine ki gaadiyan!",
         "Jheel Express bus utha [F] aur blockade tod ke garage le chal!"
-      ]
+      ],
+      "hero": "rishi"
     },
     {
       "id": "M14",
@@ -534,7 +547,8 @@
       "call": [
         "Munshi gaayab hai. Chai-net ke teen log jaante hain woh kahan hai.",
         "Pappu Auto-Wala, Kalu Boatman, phir mujhse milo."
-      ]
+      ],
+      "hero": "kishu"
     },
     {
       "id": "M15",
@@ -571,7 +585,8 @@
       "call": [
         "Munshi ka courier data-core le ke ring road pe ud raha hai!",
         "Damodar SUV lo aur Korrah pe rok lo."
-      ]
+      ],
+      "hero": "rishi"
     },
     {
       "id": "M16",
@@ -607,7 +622,8 @@
       "call": [
         "Backup drives Jheel ke northern embankment pe phenke gaye hain.",
         "Cartel ke divers wahan hain — drives lao, studio pe milo."
-      ]
+      ],
+      "hero": "kishu"
     },
     {
       "id": "M17",
@@ -644,7 +660,8 @@
       "call": [
         "Munshi Matwari mein dikha hai. Yeh aakhri mauka hai beta.",
         "Par sambhal ke — woh police bula lega."
-      ]
+      ],
+      "hero": "both"
     },
     {
       "id": "M18",
@@ -667,7 +684,8 @@
       "call": [
         "Rishi, SP Toofan ne DRISHTI grid on kar diya hai — poora Bara Bazar lockdown!",
         "Galiyon se nikal ke Jheel pahuncho. Seedhi sadak pe mat rehna."
-      ]
+      ],
+      "hero": "kishu"
     },
     {
       "id": "M19",
@@ -703,7 +721,8 @@
       "call": [
         "Mera transmitter Bus Stand tak pahunchana hai, par Main Road pe AI naka laga hai.",
         "Armoured Damodar lo aur tod do."
-      ]
+      ],
+      "hero": "rishi"
     },
     {
       "id": "M20",
@@ -740,7 +759,8 @@
       "call": [
         "Police ne humare evidence drives PTC Police Line mein seize kiye hain — aur Combine ke log unhe mitaane ghuse hain.",
         "Unhe roko aur drives studio lao."
-      ]
+      ],
+      "hero": "kishu"
     },
     {
       "id": "M21",
@@ -775,7 +795,8 @@
       "call": [
         "Bhai curfew lag gaya hai. Chacha aur main Jhanda Chowk pe phase hain.",
         "Shaant e-Auto lo — radar pe kam dikhti hai — aur hume Canary Hill le chalo."
-      ]
+      ],
+      "hero": "any"
     },
     {
       "id": "M22",
@@ -806,7 +827,8 @@
       "call": [
         "Upload 60% pe hai... aur Combine ke mercenaries pahaad chadh rahe hain!",
         "Tower bachao, phir neeche utar ke police se bacho."
-      ]
+      ],
+      "hero": "both"
     },
     {
       "id": "M23",
@@ -835,7 +857,8 @@
       "call": [
         "Bazaar walon ko nikalne ke liye police ka dhyaan bhatkana hoga.",
         "PTC Police Line pe alarm bajao, phir poore sheher ki police se bacho."
-      ]
+      ],
+      "hero": "both"
     },
     {
       "id": "M24",
@@ -878,7 +901,8 @@
       "call": [
         "Aaj sheher ek saath bolega. Pehle studio aao, broadcast plan karte hain.",
         "Phir Chacha aur Guddu se milna."
-      ]
+      ],
+      "hero": "both"
     },
     {
       "id": "M25",
@@ -908,7 +932,8 @@
       "call": [
         "Kaala Heera ka convoy Korrah se nikal raha hai — saara kaala-quartz le ke!",
         "Korrah pahunch aur escort gaadiyon ko rok."
-      ]
+      ],
+      "hero": "rishi"
     },
     {
       "id": "M26",
@@ -938,7 +963,8 @@
       "call": [
         "Combine ne Jhanda Chowk pe kabza kar liya hai. Aaj faisla hoga.",
         "Chowk aao beta."
-      ]
+      ],
+      "hero": "both"
     },
     {
       "id": "M27",
@@ -968,7 +994,8 @@
       "call": [
         "Kaala Heera Canary Hill tower pe hai, apne elite guards ke saath.",
         "Yeh aakhri ladai hai, Rishi."
-      ]
+      ],
+      "hero": "both"
     },
     {
       "id": "M28",
@@ -996,7 +1023,8 @@
       "call": [
         "Sheher azaad hai, beta! Jheel pe suraj nikal raha hai.",
         "Ek round maaro, phir chowk pe chai pe milte hain."
-      ]
+      ],
+      "hero": "any"
     },
     {
       "id": "M29",
@@ -1033,7 +1061,8 @@
       "call": [
         "Combine ke bache-khuche log Sindur highway pe illegal toll-grid chala rahe hain.",
         "Damodar lo aur VBU ke aage Sindur tak jao."
-      ]
+      ],
+      "hero": "rishi"
     },
     {
       "id": "M30",
@@ -1069,7 +1098,8 @@
       "call": [
         "Chharwa Dam pe Cartel ki hover-boats maal utaar rahi hain.",
         "Jungle road se jao, lookouts hatao, manifest Town Station pahunchao."
-      ]
+      ],
+      "hero": "kishu"
     },
     {
       "id": "M31",
@@ -1106,7 +1136,8 @@
       "call": [
         "Network relay ka saaman Katkamsandi ke jungle mein gaayab hua hai.",
         "21 km door hai — highway pakdo."
-      ]
+      ],
+      "hero": "both"
     },
     {
       "id": "M32",
@@ -1142,7 +1173,8 @@
       "call": [
         "Barkagaon ki mining road pe Combine ne phir kabza kar liya.",
         "Damodar valley road se jao aur bonds wapas lao."
-      ]
+      ],
+      "hero": "rishi"
     },
     {
       "id": "M33",
@@ -1178,7 +1210,8 @@
       "call": [
         "Gaon ke clinics ke liye med-supplies le jaani hain — Ichak, phir Padma Gate.",
         "Raaste mein ambush ho sakta hai."
-      ]
+      ],
+      "hero": "any"
     },
     {
       "id": "M34",
@@ -1214,7 +1247,8 @@
       "call": [
         "Daru aur Churchu ke jungle mein poachers ne camp bana liya hai.",
         "Daru More se south jao."
-      ]
+      ],
+      "hero": "any"
     },
     {
       "id": "M35",
@@ -1251,7 +1285,8 @@
       "call": [
         "Mandu Crossing pe poori district ki police ka jaal bichh raha hai.",
         "Naka todo aur Jheel tak bach ke aao."
-      ]
+      ],
+      "hero": "both"
     },
     {
       "id": "M36",
@@ -1291,7 +1326,8 @@
       "call": [
         "Bhai ab victory lap! Poore jile ka chakkar — Sindur, Katkamsandi, Barkagaon, Jheel.",
         "GPS follow kar aur race kar!"
-      ]
+      ],
+      "hero": "rishi"
     }
   ],
   "setting": "Neo-Hazaribagh, 2172"

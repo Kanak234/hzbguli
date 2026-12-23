@@ -5,6 +5,7 @@
 #include "HGCityDataSubsystem.h"
 #include "HGEnvironmentSubsystem.h"
 #include "HGGameInstance.h"
+#include "HGPartySubsystem.h"
 #include "HGOllamaDialogueSubsystem.h"
 #include "HGPedestrianNPC.h"
 #include "HGPedestrianSubsystem.h"
@@ -654,17 +655,31 @@ void AHGPlayerCharacter::ApplyPlayerDamage(float Amount)
 
 	if (Health <= 0.0f)
 	{
-		// Respawn cleanly at Jhanda Chowk / Boddom Bazar clinic without gore
+		bIsKnockedOut = true;
+		UWorld* W = GetWorld();
+		UHGPartySubsystem* Party = W ? W->GetSubsystem<UHGPartySubsystem>() : nullptr;
+		AHGPlayerController* PC = W ? Cast<AHGPlayerController>(UGameplayStatics::GetPlayerController(W, 0)) : nullptr;
+		if (Party && PC && !Party->AreBothHeroesDown())
+		{
+			Party->HandleHeroKnockedOut(this, PC);
+			return;
+		}
+		// Both down (or single-hero mode): respawn cleanly at Jhanda Chowk clinic without gore
+		bIsKnockedOut = false;
 		RestoreFullHealth();
-		if (UHGWantedDirectorSubsystem* Wanted = GetWorld()->GetSubsystem<UHGWantedDirectorSubsystem>())
+		if (Party)
+		{
+			if (AHGPlayerCharacter* Other = Party->GetInactiveHero()) Other->ReviveHero(100.0f);
+		}
+		if (UHGWantedDirectorSubsystem* Wanted = W ? W->GetSubsystem<UHGWantedDirectorSubsystem>() : nullptr)
 		{
 			Wanted->ClearWantedLevel();
 		}
-		if (UHGStorySubsystem* Story = GetWorld()->GetSubsystem<UHGStorySubsystem>())
+		if (UHGStorySubsystem* Story = W ? W->GetSubsystem<UHGStorySubsystem>() : nullptr)
 		{
 			Story->NotifyPlayerKnockedOut();
 		}
-		if (UHGCityDataSubsystem* City = GetWorld()->GetSubsystem<UHGCityDataSubsystem>())
+		if (UHGCityDataSubsystem* City = W ? W->GetSubsystem<UHGCityDataSubsystem>() : nullptr)
 		{
 			bool bFound = false;
 			FVector SafeLoc = City->GetLandmarkLocation(TEXT("Jhanda Chowk"), bFound);
@@ -673,6 +688,122 @@ void AHGPlayerCharacter::ApplyPlayerDamage(float Amount)
 				SetActorLocation(SafeLoc + FVector(0, 0, 120), false, nullptr, ETeleportType::TeleportPhysics);
 			}
 		}
+	}
+}
+
+void AHGPlayerCharacter::ReviveHero(float NewHealth)
+{
+	bIsKnockedOut = false;
+	Health = FMath::Clamp(NewHealth, 1.0f, MaxHealth);
+	Armor = FMath::Max(Armor, 25.0f);
+}
+
+void AHGPlayerCharacter::SetVitals(float NewHealth, float NewArmor)
+{
+	Health = FMath::Clamp(NewHealth, 0.0f, MaxHealth);
+	Armor = FMath::Clamp(NewArmor, 0.0f, 100.0f);
+	bIsKnockedOut = (Health <= 0.0f);
+}
+
+void AHGPlayerCharacter::AttachToVehicleAsPassenger(AHGVehicleBase* Vehicle)
+{
+	if (!Vehicle) return;
+	CurrentVehicle = Vehicle;
+	HolsterWeapon();
+	SetActorHiddenInGame(true);
+	SetActorEnableCollision(false);
+	GetCharacterMovement()->DisableMovement();
+	AttachToActor(Vehicle, FAttachmentTransformRules::KeepWorldTransform);
+}
+
+void AHGPlayerCharacter::DetachFromVehicleAsPassenger(const FVector& ExitLocation)
+{
+	DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
+	CurrentVehicle.Reset();
+	SetActorLocation(ExitLocation, false, nullptr, ETeleportType::TeleportPhysics);
+	SetActorHiddenInGame(false);
+	SetActorEnableCollision(true);
+	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+}
+
+void AHGPlayerCharacter::ApplyHeroProfile(EHGHeroId InHeroId)
+{
+	HeroId = InHeroId;
+	LoadHeroSkeletalAppearance(InHeroId);
+}
+
+void AHGPlayerCharacter::LoadHeroSkeletalAppearance(EHGHeroId InHeroId)
+{
+	USkeletalMeshComponent* Skel = GetMesh();
+	if (!Skel) return;
+	const bool bIsKishu = (InHeroId == EHGHeroId::Kishu);
+	const TCHAR* MeshPath = bIsKishu
+		? TEXT("/Game/Real3D/Characters/SK_Kishu/SK_Kishu.SK_Kishu")
+		: TEXT("/Game/Real3D/Characters/SK_Rana_Verma/SK_Rana_Verma.SK_Rana_Verma");
+	const TCHAR* AnimBase = bIsKishu
+		? TEXT("/Game/Real3D/Characters/Anims/SK_Kishu")
+		: TEXT("/Game/Real3D/Characters/Anims/SK_Rana_Verma");
+
+	if (USkeletalMesh* SM = LoadObject<USkeletalMesh>(nullptr, MeshPath))
+	{
+		Skel->SetSkeletalMesh(SM);
+		Skel->SetRelativeLocation(FVector(0.0f, 0.0f, bIsKishu ? -88.0f : -92.0f));
+		Skel->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
+		Skel->SetVisibility(true);
+		Skel->SetCastShadow(true);
+
+		static const TPair<const TCHAR*, const TCHAR*> SlotMats[] = {
+			{ TEXT("M_Char_Skin"),     TEXT("/Game/Real3D/Materials/M_Char_Skin.M_Char_Skin") },
+			{ TEXT("M_Char_Lips"),     TEXT("/Game/Real3D/Materials/M_Char_Lips.M_Char_Lips") },
+			{ TEXT("M_Char_EyeDark"),  TEXT("/Game/Real3D/Materials/M_Char_EyeDark.M_Char_EyeDark") },
+			{ TEXT("M_Char_EyeWhite"), TEXT("/Game/Real3D/Materials/M_Char_EyeWhite.M_Char_EyeWhite") },
+			{ TEXT("M_Char_Hair"),     TEXT("/Game/Real3D/Materials/M_Char_Hair.M_Char_Hair") },
+			{ TEXT("M_Rana_Jacket"),   TEXT("/Game/Real3D/Materials/M_Char_RanaJacket.M_Char_RanaJacket") },
+			{ TEXT("M_Rana_Tee"),      TEXT("/Game/Real3D/Materials/M_Char_RanaTee.M_Char_RanaTee") },
+			{ TEXT("M_Rana_Jeans"),    TEXT("/Game/Real3D/Materials/M_Char_RanaJeans.M_Char_RanaJeans") },
+			{ TEXT("M_Kishu_Jacket"),  TEXT("/Game/Real3D/Materials/M_Char_KishuJacket.M_Char_KishuJacket") },
+			{ TEXT("M_Kishu_Tee"),     TEXT("/Game/Real3D/Materials/M_Char_KishuTee.M_Char_KishuTee") },
+			{ TEXT("M_Kishu_Cargo"),   TEXT("/Game/Real3D/Materials/M_Char_KishuCargo.M_Char_KishuCargo") },
+			{ TEXT("M_Kishu_Wrist"),   TEXT("/Game/Real3D/Materials/M_Char_KishuWrist.M_Char_KishuWrist") },
+			{ TEXT("M_Char_Belt"),     TEXT("/Game/Real3D/Materials/M_Char_Belt.M_Char_Belt") },
+			{ TEXT("M_Char_Shoe"),     TEXT("/Game/Real3D/Materials/M_Char_Shoe.M_Char_Shoe") },
+			{ TEXT("M_Char_Sole"),     TEXT("/Game/Real3D/Materials/M_Char_Sole.M_Char_Sole") },
+		};
+		const TArray<FName> SlotNames = Skel->GetMaterialSlotNames();
+		for (int32 i = 0; i < SlotNames.Num(); ++i)
+		{
+			const FString SN = SlotNames[i].ToString();
+			for (const auto& KV : SlotMats)
+			{
+				if (SN.Contains(KV.Key))
+				{
+					if (UMaterialInterface* MI = LoadObject<UMaterialInterface>(nullptr, KV.Value))
+					{
+						Skel->SetMaterial(i, MI);
+					}
+					break;
+				}
+			}
+		}
+
+		AnimIdle  = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MM_Idle.RTG_MM_Idle"), AnimBase));
+		AnimWalk  = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MF_Unarmed_Walk_Fwd.RTG_MF_Unarmed_Walk_Fwd"), AnimBase));
+		AnimJog   = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MF_Unarmed_Jog_Fwd.RTG_MF_Unarmed_Jog_Fwd"), AnimBase));
+		AnimJump  = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MM_Jump.RTG_MM_Jump"), AnimBase));
+		AnimFall  = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MM_Fall_Loop.RTG_MM_Fall_Loop"), AnimBase));
+		AnimDeath = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("%s/RTG_MM_Death_Front_01.RTG_MM_Death_Front_01"), AnimBase));
+		if (AnimIdle)
+		{
+			Skel->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+			Skel->PlayAnimation(AnimIdle, true);
+			CurrentPlayedAnim = AnimIdle;
+		}
+		UStaticMeshComponent* CubeParts[] = {
+			JacketTorsoMesh, HeadMesh, HairCapMesh, LeftArmMesh, RightArmMesh, LeftLegMesh, RightLegMesh,
+			FaceEyeWhiteL, FaceEyeWhiteR, FacePupilL, FacePupilR, FaceBrowL, FaceBrowR, FaceNoseMesh,
+			FaceMouthMesh, LeftShoeMesh, RightShoeMesh
+		};
+		for (UStaticMeshComponent* C : CubeParts) { if (C) C->SetVisibility(false, false); }
 	}
 }
 

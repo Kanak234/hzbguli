@@ -7,6 +7,7 @@
 #include "HGEnvironmentSubsystem.h"
 #include "HGFreeRoamActivitySubsystem.h"
 #include "HGGameInstance.h"
+#include "HGPartySubsystem.h"
 #include "HGOllamaDialogueSubsystem.h"
 #include "HGPedestrianNPC.h"
 #include "HGPlayerCharacter.h"
@@ -86,6 +87,12 @@ void AHGPlayerController::BeginPlay()
 		StartFreeRoamSimulator();
 		FTimerHandle StartTimer;
 		GetWorldTimerManager().SetTimer(StartTimer, this, &AHGPlayerController::StartP1VideoCapture, 4.5f, false);
+	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("HeroSwitchTest")))
+	{
+		StartFreeRoamSimulator();
+		FTimerHandle StartTimer;
+		GetWorldTimerManager().SetTimer(StartTimer, this, &AHGPlayerController::StartHeroSwitchTest, 4.5f, false);
 	}
 	else if (FParse::Param(FCommandLine::Get(), TEXT("VoxelVisualTest")) || FParse::Param(FCommandLine::Get(), TEXT("Phase1Real3DTest")))
 	{
@@ -547,6 +554,7 @@ void AHGPlayerController::BuildRuntimeEnhancedInput()
 	IA_Pause = MakeAction(EInputActionValueType::Boolean);
 	IA_DemoPanel = MakeAction(EInputActionValueType::Boolean);
 	IA_CameraView = MakeAction(EInputActionValueType::Boolean);
+	IA_SwitchHero = MakeAction(EInputActionValueType::Boolean);
 	IA_ReplayCall = MakeAction(EInputActionValueType::Boolean);
 	IA_WorldMap = MakeAction(EInputActionValueType::Boolean);
 	IA_MapZoomIn = MakeAction(EInputActionValueType::Boolean);
@@ -614,6 +622,7 @@ void AHGPlayerController::BuildRuntimeEnhancedInput()
 	IMC_Global->MapKey(IA_Pause, EKeys::Escape);
 	IMC_Global->MapKey(IA_DemoPanel, EKeys::F8);
 	IMC_Global->MapKey(IA_CameraView, EKeys::V); // v1.1: FPP / TPP toggle works on foot AND in vehicles
+	IMC_Global->MapKey(IA_SwitchHero, EKeys::Tab); // v2.0 §6A: switch Rishi <-> Kishu
 	IMC_Global->MapKey(IA_ReplayCall, EKeys::T); // v1.1: replay last phone call / briefing
 	IMC_Global->MapKey(IA_WorldMap, EKeys::M);   // v1.2: full interactive Hazaribagh map
 	IMC_Global->MapKey(IA_MapZoomIn, EKeys::MouseScrollUp);
@@ -660,6 +669,7 @@ void AHGPlayerController::SetupInputComponent()
 		EIC->BindAction(IA_Pause, ETriggerEvent::Started, this, &AHGPlayerController::OnPausePressed);
 		EIC->BindAction(IA_DemoPanel, ETriggerEvent::Started, this, &AHGPlayerController::OnDemoPanelToggle);
 		EIC->BindAction(IA_CameraView, ETriggerEvent::Started, this, &AHGPlayerController::OnToggleCameraView);
+		EIC->BindAction(IA_SwitchHero, ETriggerEvent::Started, this, &AHGPlayerController::OnSwitchHero);
 		EIC->BindAction(IA_ReplayCall, ETriggerEvent::Started, this, &AHGPlayerController::OnReplayCall);
 		EIC->BindAction(IA_WorldMap, ETriggerEvent::Started, this, &AHGPlayerController::OnToggleWorldMap);
 		EIC->BindAction(IA_MapZoomIn, ETriggerEvent::Started, this, &AHGPlayerController::OnMapZoomIn);
@@ -801,6 +811,10 @@ void AHGPlayerController::StartFreeRoamSimulator()
 	HideAllMenus();
 	if (OverlayWidget) OverlayWidget->SetVisibility(ESlateVisibility::Visible);
 	ApplyMenuInputMode(false);
+	if (UHGPartySubsystem* Party = GetWorld() ? GetWorld()->GetSubsystem<UHGPartySubsystem>() : nullptr)
+	{
+		Party->EnsurePartyInitialized(this, CachedPlayerChar.Get());
+	}
 }
 
 void AHGPlayerController::StartStoryMode(int32 MissionIndex)
@@ -825,6 +839,10 @@ void AHGPlayerController::StartStoryMode(int32 MissionIndex)
 	HideAllMenus();
 	if (OverlayWidget) OverlayWidget->SetVisibility(ESlateVisibility::Visible);
 	ApplyMenuInputMode(false);
+	if (UHGPartySubsystem* Party = GetWorld() ? GetWorld()->GetSubsystem<UHGPartySubsystem>() : nullptr)
+	{
+		Party->EnsurePartyInitialized(this, CachedPlayerChar.Get());
+	}
 }
 
 void AHGPlayerController::TogglePauseMenu()
@@ -1479,6 +1497,10 @@ void AHGPlayerController::PlayerTick(float DeltaTime)
 	if (bRunP1Video)
 	{
 		TickP1VideoCapture(DeltaTime);
+	}
+	if (bRunHeroSwitchTest)
+	{
+		TickHeroSwitchTest(DeltaTime);
 	}
 }
 
@@ -2168,4 +2190,192 @@ void AHGPlayerController::OnVideoFrameCaptured(int32 Width, int32 Height, const 
 		UE_LOG(LogHG, Display, TEXT("[P1 VIDEO] Finished capturing %d frames."), P1VideoFrameIdx);
 		FPlatformMisc::RequestExit(false);
 	}
+}
+
+void AHGPlayerController::OnSwitchHero()
+{
+	if (!bIsInGameplay || bIsPaused || bWorldMapOpen) return;
+	UHGPartySubsystem* Party = GetWorld() ? GetWorld()->GetSubsystem<UHGPartySubsystem>() : nullptr;
+	if (!Party) return;
+	FString BlockedReason;
+	if (!Party->TrySwitchHero(this, BlockedReason, false))
+	{
+		ShowToastBanner(FString::Printf(TEXT("Switch blocked: %s"), *BlockedReason));
+	}
+	else if (AHGPlayerCharacter* H = Party->GetActiveHero())
+	{
+		ShowToastBanner(FString::Printf(TEXT("Active hero: %s"), *H->GetHeroDisplayName()));
+	}
+}
+
+void AHGPlayerController::StartHeroSwitchTest()
+{
+	UWorld* World = GetWorld();
+	UHGPartySubsystem* Party = World ? World->GetSubsystem<UHGPartySubsystem>() : nullptr;
+	if (!World || !Party) { FPlatformMisc::RequestExitWithStatus(false, 1); return; }
+
+	Party->EnsurePartyInitialized(this, CachedPlayerChar.Get());
+	const FVector Chowk(-33561.0f, 14398.0f, 0.0f);
+	const FVector RishiPos(-34580.0f, 14160.0f, 98.0f);
+	const FVector KishuPos(-34480.0f, 14320.0f, 98.0f);
+
+	if (UHGEnvironmentSubsystem* Env = World->GetSubsystem<UHGEnvironmentSubsystem>())
+	{
+		Env->SetTimePaused(true);
+		Env->SetWeather(EHGWeatherType::Clear);
+		Env->SetTimeOfDay(17.75f); // Sunset glow showcasing magenta & cyan dual-hero HUD!
+	}
+	if (AHGCityLoader* Loader = Cast<AHGCityLoader>(UGameplayStatics::GetActorOfClass(World, AHGCityLoader::StaticClass())))
+	{
+		Loader->ForceStreamAroundLocation(Chowk);
+	}
+	if (AHGPlayerCharacter* R = Party->GetHeroPawn(EHGHeroId::Rishi))
+	{
+		R->SetFirstPersonView(false);
+		R->SetActorLocationAndRotation(RishiPos, FRotator(0.0f, 15.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	if (AHGPlayerCharacter* K = Party->GetHeroPawn(EHGHeroId::Kishu))
+	{
+		K->SetFirstPersonView(false);
+		K->SetActorLocationAndRotation(KishuPos, FRotator(0.0f, -15.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+	}
+	SetControlRotation(FRotator(-8.0f, 15.0f, 0.0f));
+	IFileManager::Get().MakeDirectory(TEXT("F:/Projects/HazaribaghGaliz/Temp/switch_video_frames"), true);
+	IFileManager::Get().MakeDirectory(TEXT("F:/Projects/HazaribaghGaliz/Docs/screenshots"), true);
+	bRunHeroSwitchTest = true;
+	HeroSwitchStep = 0;
+	HeroSwitchTimer = 0.0f;
+	SwitchVidFrame = 0;
+	bSwitchVidPending = false;
+	UE_LOG(LogHG, Display, TEXT("[HERO SWITCH TEST] Starting dual-hero showcase + 200-switch stress + save/load test!"));
+}
+
+void AHGPlayerController::TickHeroSwitchTest(float DeltaTime)
+{
+	if (!bRunHeroSwitchTest || bSwitchVidPending) return;
+	UWorld* World = GetWorld();
+	UHGPartySubsystem* Party = World ? World->GetSubsystem<UHGPartySubsystem>() : nullptr;
+	if (!World || !Party) return;
+	HeroSwitchTimer += FMath::Min(DeltaTime, 0.05f);
+
+	auto TakeShot = [this](const FString& Path)
+	{
+		if (GEngine && GEngine->GameViewport)
+		{
+			bSwitchVidPending = true;
+			PendingHeroShot = Path;
+			GEngine->GameViewport->OnScreenshotCaptured().RemoveAll(this);
+			GEngine->GameViewport->OnScreenshotCaptured().AddUObject(this, &AHGPlayerController::OnHeroSwitchFrameCaptured);
+			FScreenshotRequest::RequestScreenshot(TEXT("hero_switch_shot"), true, false);
+		}
+	};
+
+	if (HeroSwitchStep == 0 && HeroSwitchTimer >= 2.0f)
+	{
+		TakeShot(TEXT("F:/Projects/HazaribaghGaliz/Docs/screenshots/heroes_rishi_and_kishu.png"));
+		HeroSwitchStep = 1; HeroSwitchTimer = 0.0f;
+	}
+	else if (HeroSwitchStep == 1 && HeroSwitchTimer >= 0.4f)
+	{
+		OnSwitchHero(); // Switch to Kishu!
+		HeroSwitchStep = 2; HeroSwitchTimer = 0.0f;
+	}
+	else if (HeroSwitchStep == 2 && HeroSwitchTimer >= 1.2f)
+	{
+		TakeShot(TEXT("F:/Projects/HazaribaghGaliz/Docs/screenshots/hero_kishu_active.png"));
+		HeroSwitchStep = 3; HeroSwitchTimer = 0.0f;
+	}
+	else if (HeroSwitchStep == 3)
+	{
+		// Record 60 short-video frames (6s @ 10fps) switching Rishi <-> Kishu every 15 frames!
+		if (SwitchVidFrame < 60 && HeroSwitchTimer >= 0.10f)
+		{
+			HeroSwitchTimer = 0.0f;
+			if (SwitchVidFrame == 15 || SwitchVidFrame == 30 || SwitchVidFrame == 45)
+			{
+				OnSwitchHero();
+			}
+			TakeShot(FString::Printf(TEXT("F:/Projects/HazaribaghGaliz/Temp/switch_video_frames/sw_%04d.png"), SwitchVidFrame));
+			SwitchVidFrame++;
+		}
+		else if (SwitchVidFrame >= 60)
+		{
+			HeroSwitchStep = 4; HeroSwitchTimer = 0.0f;
+		}
+	}
+	else if (HeroSwitchStep == 4)
+	{
+		// Run 200-switch stress test across on-foot, auto, night, rain, and wanted chase!
+		UHGEnvironmentSubsystem* Env = World->GetSubsystem<UHGEnvironmentSubsystem>();
+		UHGWantedDirectorSubsystem* Wanted = World->GetSubsystem<UHGWantedDirectorSubsystem>();
+		AHGVehicleBase* TestAuto = AHGVehicleBase::SpawnConfiguredVehicle(
+			World, FTransform(FRotator(0.0f, 15.0f, 0.0f), FVector(-34300.0f, 14100.0f, 6.0f)), EHGVehicleKind::AutoRickshaw);
+
+		int32 OkCount = 0;
+		bool bLostHero = false, bFellThrough = false;
+		for (int32 i = 0; i < 200; ++i)
+		{
+			if (i == 40 && Env) { Env->SetTimeOfDay(22.5f); Env->SetWeather(EHGWeatherType::Rain); }
+			if (i == 80 && Wanted) { Wanted->ForceWantedStars(3); }
+			if (i == 120 && TestAuto && Party->GetActiveHero()) { TestAuto->TryEnterVehicle(Party->GetActiveHero()); }
+			if (i == 160 && TestAuto) { TestAuto->ExitVehicle(); }
+
+			FString Reason;
+			if (Party->TrySwitchHero(this, Reason, true)) OkCount++;
+			AHGPlayerCharacter* R = Party->GetHeroPawn(EHGHeroId::Rishi);
+			AHGPlayerCharacter* K = Party->GetHeroPawn(EHGHeroId::Kishu);
+			if (!R || !K) { bLostHero = true; break; }
+			if (!R->GetCurrentVehicle() && R->GetActorLocation().Z < -50.0f) bFellThrough = true;
+			if (!K->GetCurrentVehicle() && K->GetActorLocation().Z < -50.0f) bFellThrough = true;
+		}
+
+		// Test v2 save/load as Rishi, then as Kishu, plus legacy v1 save migration!
+		bool bSaveRishiOk = false, bSaveKishuOk = false, bLegacyMigOk = false;
+		if (UHGGameInstance* GI = Cast<UHGGameInstance>(GetGameInstance()))
+		{
+			FString Ign;
+			if (Party->GetActiveHeroId() != EHGHeroId::Rishi) Party->TrySwitchHero(this, Ign, true);
+			bSaveRishiOk = GI->SaveGameToSlotIndex(1) && GI->LoadGameFromSlotIndex(1) && (Party->GetActiveHeroId() == EHGHeroId::Rishi);
+
+			if (Party->GetActiveHeroId() != EHGHeroId::Kishu) Party->TrySwitchHero(this, Ign, true);
+			bSaveKishuOk = GI->SaveGameToSlotIndex(2) && GI->LoadGameFromSlotIndex(2) && (Party->GetActiveHeroId() == EHGHeroId::Kishu);
+
+			// Simulate legacy v1 save with invalid KishuState
+			if (UHGSaveGame* OldSave = Cast<UHGSaveGame>(UGameplayStatics::CreateSaveGameObject(UHGSaveGame::StaticClass())))
+			{
+				OldSave->SaveVersion = 1;
+				OldSave->PlayerLocation = FVector(-34580.0f, 14160.0f, 100.0f);
+				OldSave->KishuState.bValid = false;
+				OldSave->RishiState.bValid = false;
+				UGameplayStatics::SaveGameToSlot(OldSave, TEXT("HG_SaveSlot_0"), 0);
+				bLegacyMigOk = GI->LoadGameFromSlotIndex(0) && (Party->GetHeroPawn(EHGHeroId::Kishu) != nullptr)
+					&& FVector::Dist2D(Party->GetHeroPawn(EHGHeroId::Rishi)->GetActorLocation(), Party->GetHeroPawn(EHGHeroId::Kishu)->GetActorLocation()) < 600.0f;
+			}
+		}
+
+		const bool bAllPass = (OkCount == 200) && !bLostHero && !bFellThrough && bSaveRishiOk && bSaveKishuOk && bLegacyMigOk;
+		const FString Report = FString::Printf(
+			TEXT("{\n  \"pass\": %s,\n  \"switches_ok\": %d,\n  \"lost_hero\": %s,\n  \"fell_through\": %s,\n  \"save_load_rishi\": %s,\n  \"save_load_kishu\": %s,\n  \"legacy_v1_migration\": %s,\n  \"switch_video_frames\": %d\n}\n"),
+			bAllPass ? TEXT("true") : TEXT("false"), OkCount,
+			bLostHero ? TEXT("true") : TEXT("false"), bFellThrough ? TEXT("true") : TEXT("false"),
+			bSaveRishiOk ? TEXT("true") : TEXT("false"), bSaveKishuOk ? TEXT("true") : TEXT("false"),
+			bLegacyMigOk ? TEXT("true") : TEXT("false"), SwitchVidFrame);
+		FFileHelper::SaveStringToFile(Report, TEXT("F:/Projects/HazaribaghGaliz/Docs/hero_switch_report.json"));
+		UE_LOG(LogHG, Display, TEXT("[HERO SWITCH TEST DONE]\n%s"), *Report);
+		if (TestAuto) TestAuto->Destroy();
+		bRunHeroSwitchTest = false;
+		FPlatformMisc::RequestExitWithStatus(false, bAllPass ? 0 : 1);
+	}
+}
+
+void AHGPlayerController::OnHeroSwitchFrameCaptured(int32 Width, int32 Height, const TArray<FColor>& Bitmap)
+{
+	if (GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->OnScreenshotCaptured().RemoveAll(this);
+	}
+	TArray64<uint8> PngBytes;
+	FImageUtils::PNGCompressImageArray(Width, Height, Bitmap, PngBytes);
+	FFileHelper::SaveArrayToFile(PngBytes, *PendingHeroShot);
+	bSwitchVidPending = false;
 }

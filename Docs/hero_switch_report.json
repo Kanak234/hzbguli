@@ -1,0 +1,10 @@
+{
+  "pass": true,
+  "switches_ok": 200,
+  "lost_hero": false,
+  "fell_through": false,
+  "save_load_rishi": true,
+  "save_load_kishu": true,
+  "legacy_v1_migration": true,
+  "switch_video_frames": 60
+}

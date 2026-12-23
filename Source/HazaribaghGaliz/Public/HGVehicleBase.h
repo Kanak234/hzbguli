@@ -123,6 +123,7 @@ public:
 	// Player enter/exit vehicle lifecycle
 	bool TryEnterVehicle(AHGPlayerCharacter* Driver);
 	void ExitVehicle();
+	void SwapDriverSilent(AHGPlayerCharacter* OldDriver, AHGPlayerCharacter* NewDriver);
 	bool HasPlayerDriver() const { return CurrentDriver.IsValid(); }
 
 	// Player control API: ForwardBrakeAxis in [-1 (S brake/rev), +1 (W throttle)],

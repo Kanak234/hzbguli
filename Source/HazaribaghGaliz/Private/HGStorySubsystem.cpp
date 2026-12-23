@@ -75,6 +75,7 @@ void UHGStorySubsystem::LoadMissionsJson()
 			const TSharedPtr<FJsonObject>& O = V->AsObject();
 			FHGMissionDef M;
 			M.Id = O->GetStringField(TEXT("id"));
+			M.HeroTag = O->HasField(TEXT("hero")) ? O->GetStringField(TEXT("hero")) : TEXT("any");
 			M.Chapter = O->GetIntegerField(TEXT("chapter"));
 			M.Title = O->GetStringField(TEXT("title"));
 			M.EstimatedMinutes = O->GetIntegerField(TEXT("estimated_minutes"));

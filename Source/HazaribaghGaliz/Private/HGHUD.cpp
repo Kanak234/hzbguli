@@ -14,6 +14,7 @@
 #include "HGTrafficSubsystem.h"
 #include "HGVehicleBase.h"
 #include "HGWantedDirectorSubsystem.h"
+#include "HGPartySubsystem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Font.h"
 #include "Kismet/GameplayStatics.h"
@@ -551,6 +552,36 @@ void AHGHUD::DrawVitalsAndWanted(float ScreenW, float ScreenH)
 
 	DrawText(FString::Printf(TEXT("Rs %d"), Cash), FLinearColor(0.4f, 0.95f, 0.55f), X + 12, Y + 68, nullptr, 1.2f);
 	DrawText(Weapon, FLinearColor(0.85f, 0.9f, 0.96f), X + 12, Y + 90, nullptr, 0.95f);
+
+	// v2.0 §6A: Dual-Hero Party Status (Rishi & Kishu) with magenta/cyan active highlight + [Tab] hint
+	if (UHGPartySubsystem* Party = GetWorld() ? GetWorld()->GetSubsystem<UHGPartySubsystem>() : nullptr)
+	{
+		const float PY = Y + 126.0f;
+		const float CardW = (BoxW - 6.0f) * 0.5f;
+		const float CardH = 44.0f;
+		auto DrawHeroMini = [&](int32 Idx, EHGHeroId HId, const TCHAR* Name, const FLinearColor& Accent)
+		{
+			const float CX = X + Idx * (CardW + 6.0f);
+			const bool bActive = (Party->GetActiveHeroId() == HId);
+			const AHGPlayerCharacter* Hero = Party->GetHeroPawn(HId);
+			const float Hhp = Hero ? Hero->GetHealth() : 100.0f;
+			const bool bDown = Hero && Hero->IsKnockedOut();
+
+			DrawRect(FLinearColor(0.05f, 0.06f, 0.10f, bActive ? 0.94f : 0.68f), CX, PY, CardW, CardH);
+			// Active accent border bar
+			DrawRect(bActive ? Accent : FLinearColor(0.28f, 0.32f, 0.40f, 0.7f), CX, PY, CardW, bActive ? 3.5f : 1.5f);
+			const FLinearColor PortraitCol = bDown ? FLinearColor(0.75f, 0.18f, 0.18f) : Accent;
+			DrawRect(PortraitCol * 0.85f, CX + 6, PY + 8, 26, 26);
+			DrawText(HId == EHGHeroId::Rishi ? TEXT("R") : TEXT("K"), FLinearColor::White, CX + 13, PY + 11, nullptr, 1.15f);
+			DrawText(Name, bActive ? FLinearColor::White : FLinearColor(0.72f, 0.76f, 0.84f), CX + 38, PY + 6, nullptr, 0.98f);
+			// Mini health bar
+			DrawRect(FLinearColor(0.16f, 0.18f, 0.24f), CX + 38, PY + 25, CardW - 46, 6);
+			DrawRect(bDown ? FLinearColor(0.95f, 0.22f, 0.22f) : Accent, CX + 38, PY + 25, (CardW - 46) * FMath::Clamp(Hhp / 100.0f, 0.0f, 1.0f), 6);
+		};
+		DrawHeroMini(0, EHGHeroId::Rishi, TEXT("RISHI"), FLinearColor(0.96f, 0.24f, 0.68f)); // Magenta
+		DrawHeroMini(1, EHGHeroId::Kishu, TEXT("KISHU"), FLinearColor(0.14f, 0.88f, 0.98f)); // Cyan
+		DrawText(TEXT("[Tab] Switch Hero"), FLinearColor(0.84f, 0.88f, 0.96f, 0.9f), X + 58, PY + CardH + 4, nullptr, 0.85f);
+	}
 }
 
 void AHGHUD::DrawObjectiveAndTime(float ScreenW, float ScreenH)
