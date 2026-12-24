@@ -132,6 +132,12 @@ bool FHazaribaghSimulatorAndStoryTest::RunTest(const FString& Parameters)
 				*V->GetVehicleDisplayName(), UpZ, Loc.Z, Rot.Roll, Rot.Pitch, V->GetSpeedKmh());
 			TestTrue(FString::Printf(TEXT("%s stayed upright (UpZ=%.2f, Z=%.1f)"), *V->GetVehicleDisplayName(), UpZ, Loc.Z),
 				UpZ >= 0.88f && Loc.Z >= -25.0f && Loc.Z <= 120.0f);
+			// v2.0.1 regression: an AI auto must never drive around empty.
+			if (V->GetVehicleKind() == EHGVehicleKind::AutoRickshaw)
+			{
+				TestTrue(TEXT("AI auto-rickshaw shows its driver"), V->IsSeatedDriverVisible());
+				TestTrue(TEXT("AI auto-rickshaw carries at least one passenger"), V->GetVisiblePassengerCount() >= 1);
+			}
 			V->Destroy();
 		}
 	}

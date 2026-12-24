@@ -318,7 +318,181 @@ void AHGVehicleBase::BeginPlay()
 	Super::BeginPlay();
 	// Only configures physics once: if spawned via SpawnConfiguredVehicle(), VehicleKind is already set.
 	ConfigureVehicleKind(VehicleKind);
+	BuildAutoOccupants();
 	UpdateDriverAndLightVisuals();
+}
+
+// WHAT: One colour helper for every seated-person block.
+// WHY:  The driver, his limbs and the passengers all use the same voxel character material.
+// FLOW: BuildAutoOccupants() + UpdateDriverAndLightVisuals() -> here -> "BlockTint" parameter.
+static void HGTintOccupantBlock(UStaticMeshComponent* Comp, const FLinearColor& Col)
+{
+	if (!Comp) return;
+	if (UMaterialInterface* BaseMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/City/Voxel/Materials/MV_CharacterBlock.MV_CharacterBlock")))
+	{
+		if (UMaterialInstanceDynamic* Dyn = Comp->CreateAndSetMaterialInstanceDynamicFromMaterial(0, BaseMat))
+		{
+			Dyn->SetVectorParameterValue(TEXT("BlockTint"), Col);
+		}
+	}
+}
+
+// Box = centre + size in cm. No collision and no weld, so the occupants cannot disturb vehicle physics.
+static UStaticMeshComponent* HGAddOccupantBox(USceneComponent* Parent, UStaticMesh* Cube, const FVector& Center, const FVector& SizeCm,
+	const FLinearColor& Col, const FRotator& Rot = FRotator::ZeroRotator)
+{
+	UStaticMeshComponent* Comp = NewObject<UStaticMeshComponent>(Parent->GetOwner());
+	Comp->SetupAttachment(Parent);
+	Comp->BodyInstance.bAutoWeld = false;
+	Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Comp->SetGenerateOverlapEvents(false);
+	Comp->SetCanEverAffectNavigation(false);
+	Comp->SetCastShadow(false); // small parts sit under the canopy; saves shadow draw calls
+	Comp->SetStaticMesh(Cube);
+	Comp->SetRelativeLocationAndRotation(Center, Rot);
+	Comp->SetRelativeScale3D(SizeCm / 100.0f);
+	Comp->RegisterComponent();
+	HGTintOccupantBlock(Comp, Col);
+	return Comp;
+}
+
+// Limb = a box stretched between two joints (shoulder->hand, hip->knee, knee->foot).
+static UStaticMeshComponent* HGAddOccupantLimb(USceneComponent* Parent, UStaticMesh* Cube, const FVector& From, const FVector& To,
+	float Thick, const FLinearColor& Col)
+{
+	const FVector Dir = To - From;
+	return HGAddOccupantBox(Parent, Cube, (From + To) * 0.5f, FVector(Dir.Size(), Thick, Thick), Col, Dir.Rotation());
+}
+
+USceneComponent* AHGVehicleBase::AddSeatedPerson(float SideY, const FLinearColor& Shirt, const FLinearColor& Pant)
+{
+	UStaticMesh* Cube = DriverTorsoMesh ? DriverTorsoMesh->GetStaticMesh() : nullptr;
+	if (!Cube) return nullptr;
+	const FLinearColor Skin(0.42f, 0.25f, 0.16f); // same skin tone as the playable heroes
+	const FLinearColor Hair(0.04f, 0.03f, 0.03f);
+
+	// Root = hips on the rear bench (seat top Z=69), facing forward.
+	USceneComponent* Seat = NewObject<USceneComponent>(this);
+	Seat->SetupAttachment(RootComponent);
+	Seat->SetRelativeLocation(FVector(-64.0f, SideY, 69.0f));
+	Seat->RegisterComponent();
+
+	HGAddOccupantBox(Seat, Cube, FVector(0.0f, 0.0f, 24.0f), FVector(22.0f, 34.0f, 48.0f), Shirt);
+	HGAddOccupantBox(Seat, Cube, FVector(0.0f, 0.0f, 61.0f), FVector(26.0f, 26.0f, 26.0f), Skin);
+	HGAddOccupantBox(Seat, Cube, FVector(-2.0f, 0.0f, 76.0f), FVector(28.0f, 28.0f, 7.0f), Hair);
+	for (const float Side : { -1.0f, 1.0f })
+	{
+		HGAddOccupantLimb(Seat, Cube, FVector(2.0f, Side * 21.0f, 43.0f), FVector(26.0f, Side * 14.0f, 17.0f), 8.0f, Shirt);
+		HGAddOccupantLimb(Seat, Cube, FVector(4.0f, Side * 9.0f, 7.0f), FVector(44.0f, Side * 9.0f, 7.0f), 13.0f, Pant);
+		HGAddOccupantLimb(Seat, Cube, FVector(40.0f, Side * 9.0f, 8.0f), FVector(40.0f, Side * 9.0f, -35.0f), 12.0f, Pant);
+	}
+	return Seat;
+}
+
+AHGPlayerCharacter* AHGVehicleBase::FindRidingPartner() const
+{
+	// FLOW: AHGPartnerAIController attaches the partner (hidden) to the leader's vehicle -> found here.
+	if (!CurrentDriver.IsValid()) return nullptr;
+	TArray<AActor*> Riders;
+	GetAttachedActors(Riders);
+	for (AActor* Rider : Riders)
+	{
+		AHGPlayerCharacter* Hero = Cast<AHGPlayerCharacter>(Rider);
+		if (Hero && Hero != CurrentDriver.Get() && Hero->GetCurrentVehicle() == this) return Hero;
+	}
+	return nullptr;
+}
+
+void AHGVehicleBase::ShowPartnerInRearSeat(const AHGPlayerCharacter* Partner)
+{
+	const bool bRishi = Partner && Partner->GetHeroId() == EHGHeroId::Rishi;
+	const bool bKishu = Partner && Partner->GetHeroId() == EHGHeroId::Kishu;
+	UStaticMesh* Cube = DriverTorsoMesh ? DriverTorsoMesh->GetStaticMesh() : nullptr;
+
+	// Same outfit colours as AHGPlayerCharacter::LoadHeroSkeletalAppearance(), so the hero is recognisable.
+	if (bRishi && !PartnerRishiRoot)
+	{
+		PartnerRishiRoot = AddSeatedPerson(-28.0f, FLinearColor(0.03f, 0.14f, 0.62f), FLinearColor(0.05f, 0.07f, 0.13f));
+		if (PartnerRishiRoot && Cube)
+		{
+			HGAddOccupantBox(PartnerRishiRoot, Cube, FVector(11.5f, 0.0f, 24.0f), FVector(2.0f, 6.0f, 46.0f), FLinearColor(0.88f, 0.92f, 0.98f)); // jacket stripe
+		}
+	}
+	if (bKishu && !PartnerKishuRoot)
+	{
+		PartnerKishuRoot = AddSeatedPerson(-28.0f, FLinearColor(0.02f, 0.34f, 0.38f), FLinearColor(0.11f, 0.14f, 0.09f));
+		if (PartnerKishuRoot && Cube)
+		{
+			HGAddOccupantBox(PartnerKishuRoot, Cube, FVector(11.5f, 0.0f, 24.0f), FVector(2.0f, 6.0f, 46.0f), FLinearColor(0.08f, 0.85f, 0.90f)); // jacket stripe
+			HGAddOccupantBox(PartnerKishuRoot, Cube, FVector(-15.0f, 0.0f, 56.0f), FVector(6.0f, 9.0f, 34.0f), FLinearColor(0.04f, 0.03f, 0.03f)); // ponytail
+			HGAddOccupantLimb(PartnerKishuRoot, Cube, FVector(12.5f, -14.0f, 46.0f), FVector(12.5f, 14.0f, 6.0f), 4.0f, FLinearColor(0.14f, 0.07f, 0.03f)); // bag strap
+		}
+	}
+	if (PartnerRishiRoot) PartnerRishiRoot->SetVisibility(bRishi, true);
+	if (PartnerKishuRoot) PartnerKishuRoot->SetVisibility(bKishu, true);
+}
+
+void AHGVehicleBase::BuildAutoOccupants()
+{
+	// WHY: v2.0 swapped the auto body to a real 3D mesh and hid every old cube, including the driver.
+	//      So every auto drove around empty. This seats voxel people on the seats of the 3D model.
+	if (VehicleKind != EHGVehicleKind::AutoRickshaw || !DriverRoot || !DriverTorsoMesh || AutoPassengerRoots.Num() > 0)
+	{
+		return;
+	}
+	UStaticMesh* Cube = DriverTorsoMesh->GetStaticMesh();
+	if (!Cube) return;
+
+	// Seat heights come from Tools/blender/upgrade_auto_rickshaw_v2.py: driver seat top Z=72, rear seat top
+	// Z=69, handlebar grips X=65 Y=+-33 Z=102, canopy ribs Z=165. DriverRoot (18,0,72) = driver's hips.
+	DriverTorsoMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 24.0f));
+	DriverHeadMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 61.0f));
+	DriverHeadMesh->SetRelativeScale3D(FVector(0.26f, 0.26f, 0.26f));
+	DriverCapMesh->SetRelativeLocation(FVector(-1.0f, 0.0f, 77.0f));
+	DriverCapMesh->SetRelativeScale3D(FVector(0.28f, 0.28f, 0.07f));
+
+	const FLinearColor DriverShirt(0.50f, 0.38f, 0.18f);
+	const FLinearColor DriverPant(0.10f, 0.11f, 0.15f);
+	for (const float Side : { -1.0f, 1.0f })
+	{
+		AutoDriverArmParts.Add(HGAddOccupantLimb(DriverRoot, Cube, FVector(4.0f, Side * 25.0f, 42.0f), FVector(47.0f, Side * 33.0f, 31.0f), 9.0f, DriverShirt));
+		AutoDriverLegParts.Add(HGAddOccupantLimb(DriverRoot, Cube, FVector(4.0f, Side * 12.0f, 7.0f), FVector(42.0f, Side * 14.0f, 7.0f), 13.0f, DriverPant));
+		AutoDriverLegParts.Add(HGAddOccupantLimb(DriverRoot, Cube, FVector(38.0f, Side * 14.0f, 8.0f), FVector(38.0f, Side * 14.0f, -38.0f), 12.0f, DriverPant));
+	}
+
+	// Every auto carries one or two sawari. Seeded per actor so clothes and seats vary from auto to auto.
+	FRandomStream Rand(static_cast<int32>(GetUniqueID()) * 7919 + 17);
+	const FLinearColor Shirts[] = {
+		FLinearColor(0.62f, 0.16f, 0.12f), FLinearColor(0.80f, 0.76f, 0.66f), FLinearColor(0.12f, 0.30f, 0.52f),
+		FLinearColor(0.74f, 0.42f, 0.08f), FLinearColor(0.36f, 0.12f, 0.36f), FLinearColor(0.10f, 0.40f, 0.34f) };
+	const FLinearColor Pants[] = {
+		FLinearColor(0.08f, 0.10f, 0.18f), FLinearColor(0.30f, 0.24f, 0.16f), FLinearColor(0.12f, 0.12f, 0.12f) };
+	const int32 PassengerCount = Rand.RandRange(1, 2);
+	const float FirstSide = Rand.RandRange(0, 1) == 0 ? -1.0f : 1.0f;
+	for (int32 i = 0; i < PassengerCount; ++i)
+	{
+		const FLinearColor Shirt = Shirts[Rand.RandRange(0, UE_ARRAY_COUNT(Shirts) - 1)];
+		const FLinearColor Pant = Pants[Rand.RandRange(0, UE_ARRAY_COUNT(Pants) - 1)];
+		if (USceneComponent* Seat = AddSeatedPerson((i == 0 ? FirstSide : -FirstSide) * 28.0f, Shirt, Pant))
+		{
+			AutoPassengerRoots.Add(Seat);
+		}
+	}
+}
+
+bool AHGVehicleBase::IsSeatedDriverVisible() const
+{
+	return DriverRoot && DriverRoot->IsVisible() && DriverTorsoMesh && DriverTorsoMesh->IsVisible();
+}
+
+int32 AHGVehicleBase::GetVisiblePassengerCount() const
+{
+	int32 Count = 0;
+	for (const USceneComponent* Seat : AutoPassengerRoots)
+	{
+		if (Seat && Seat->IsVisible()) ++Count;
+	}
+	return Count;
 }
 
 AHGVehicleBase* AHGVehicleBase::SpawnConfiguredVehicle(UWorld* World, const FTransform& Transform, EHGVehicleKind InKind,
@@ -350,12 +524,16 @@ void AHGVehicleBase::UpdateDriverAndLightVisuals()
 		else if (H > 17.0f) NightFactor = (H - 17.0f);
 	}
 	const int32 LightState = (DriverState > 0 && NightFactor > 0.1f) ? 1 : 0;
-	if (DriverState == CachedDriverVisState && LightState == CachedNightLightState)
+	// v2.0.1: only the auto shows its riding partner; the lookup runs only while the player is driving one.
+	const AHGPlayerCharacter* Partner = (DriverState == 2 && VehicleKind == EHGVehicleKind::AutoRickshaw) ? FindRidingPartner() : nullptr;
+	const int32 PartnerState = !Partner ? 0 : (Partner->GetHeroId() == EHGHeroId::Kishu ? 2 : 1);
+	if (DriverState == CachedDriverVisState && LightState == CachedNightLightState && PartnerState == CachedPartnerState)
 	{
 		return;
 	}
 	CachedDriverVisState = DriverState;
 	CachedNightLightState = LightState;
+	CachedPartnerState = PartnerState;
 
 	if (VehicleKind == EHGVehicleKind::AutoRickshaw)
 	{
@@ -366,8 +544,41 @@ void AHGVehicleBase::UpdateDriverAndLightVisuals()
 		if (SteeringControlMesh) SteeringControlMesh->SetVisibility(false);
 		if (HeadlightBarMesh) HeadlightBarMesh->SetVisibility(false);
 		if (TaillightBarMesh) TaillightBarMesh->SetVisibility(false);
-		if (DriverRoot) DriverRoot->SetVisibility(false, true);
 		if (HeadlightSpot) HeadlightSpot->SetIntensity(LightState ? 14000.0f : 0.0f);
+
+		// v2.0.1 FIX: people must NOT be hidden with the old vehicle cubes (that left every auto empty).
+		// DriverState: 0 = parked/empty, 1 = AI auto-wala, 2 = player is driving.
+		if (DriverRoot)
+		{
+			DriverRoot->SetVisibility(DriverState > 0, true);
+			if (DriverArmsMesh) DriverArmsMesh->SetVisibility(false); // replaced by two arms on the handlebar
+			if (bFirstPersonView && DriverState == 2)
+			{
+				if (DriverHeadMesh) DriverHeadMesh->SetVisibility(false);
+				if (DriverCapMesh) DriverCapMesh->SetVisibility(false);
+			}
+		}
+		// Sawari ride only with an AI auto-wala; if the player takes the auto, the rear seat is free.
+		for (USceneComponent* Seat : AutoPassengerRoots)
+		{
+			if (Seat) Seat->SetVisibility(DriverState == 1, true);
+		}
+		// Kishu (or Rishi, after a hero switch) sits in the back while the other one drives.
+		ShowPartnerInRearSeat(Partner);
+		if (DriverState > 0)
+		{
+			// AI auto-wala wears khaki; the player wears the active hero's own jacket (Rishi blue, Kishu teal).
+			FLinearColor AutoShirt(0.50f, 0.38f, 0.18f);
+			if (DriverState == 2)
+			{
+				const bool bKishuDrives = CurrentDriver.IsValid() && CurrentDriver->GetHeroId() == EHGHeroId::Kishu;
+				AutoShirt = bKishuDrives ? FLinearColor(0.02f, 0.34f, 0.38f) : FLinearColor(0.03f, 0.14f, 0.62f);
+			}
+			HGTintOccupantBlock(DriverTorsoMesh, AutoShirt);
+			for (UStaticMeshComponent* Arm : AutoDriverArmParts) HGTintOccupantBlock(Arm, AutoShirt);
+			HGTintOccupantBlock(DriverHeadMesh, FLinearColor(0.42f, 0.25f, 0.16f));
+			HGTintOccupantBlock(DriverCapMesh, FLinearColor(0.08f, 0.07f, 0.06f));
+		}
 		return;
 	}
 
@@ -914,7 +1125,7 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 	switch (VehicleKind)
 	{
 	case EHGVehicleKind::AutoRickshaw:
-		SetupSeatAndLights(FVector(36, 0, 56), FVector(-54, 0, 56), true, FVector(64, 0, 82), FVector(34, 0, 68), FVector(118, 0, 58), FVector(-118, 0, 58), 0.62f);
+		SetupSeatAndLights(FVector(36, 0, 56), FVector(-54, 0, 56), true, FVector(64, 0, 82), FVector(18, 0, 72), FVector(118, 0, 58), FVector(-118, 0, 58), 0.62f);
 		break;
 	case EHGVehicleKind::Bike:
 		SetupSeatAndLights(FVector(-16, 0, 74), FVector(-52, 0, 74), false, FVector(38, 0, 96), FVector(-12, 0, 82), FVector(92, 0, 80), FVector(-94, 0, 76), 0.22f);
@@ -932,6 +1143,8 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 	if (CockpitCamera && DriverRoot)
 	{
 		CockpitCamera->SetRelativeLocation(DriverRoot->GetRelativeLocation() + FVector(12.0f, 0.0f, 60.0f));
+		// v2.0.1: the auto driver moved back onto the real seat; keep the FPP view exactly where it was in v2.0.
+		if (VehicleKind == EHGVehicleKind::AutoRickshaw) CockpitCamera->SetRelativeLocation(FVector(46.0f, 0.0f, 128.0f));
 	}
 
 	if (USkeletalMesh* LoadedSkel = LoadObject<USkeletalMesh>(nullptr, *AssetPath))

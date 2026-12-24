@@ -169,8 +169,23 @@ public:
 	UPROPERTY(BlueprintReadWrite, Category = "Hazaribagh|Vehicle|AI")
 	bool bIsPassengerAuto = false;
 
+	// v2.0.1: Read-only occupant checks, used by the automation test so an "empty auto" can never ship again.
+	bool IsSeatedDriverVisible() const;
+	int32 GetVisiblePassengerCount() const;
+
 protected:
 	void UpdateDriverAndLightVisuals();
+
+	// v2.0.1: Builds the seated voxel driver limbs + rear-seat passengers for the real-3D auto-rickshaw.
+	// Flow: BeginPlay() calls it once -> UpdateDriverAndLightVisuals() shows/hides and colours the parts.
+	void BuildAutoOccupants();
+
+	// v2.0.1: Seats one voxel person on the rear bench (SideY = left/right offset in cm) and returns the root.
+	USceneComponent* AddSeatedPerson(float SideY, const FLinearColor& Shirt, const FLinearColor& Pant);
+
+	// v2.0.1: The partner hero riding along while the player drives (Kishu with Rishi, or Rishi with Kishu).
+	AHGPlayerCharacter* FindRidingPartner() const;
+	void ShowPartnerInRearSeat(const AHGPlayerCharacter* Partner);
 
 	// v1.1: Finds a recovery spot on the nearest road lane that is NOT occupied by the player or another
 	// vehicle. Returns false when every candidate is blocked (caller retries next second instead of
@@ -237,6 +252,23 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Driver")
 	TObjectPtr<UStaticMeshComponent> DriverArmsMesh;
 
+	// v2.0.1: Auto-rickshaw only. Driver arms/legs hang under DriverRoot, each passenger under its own root.
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> AutoDriverArmParts;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UStaticMeshComponent>> AutoDriverLegParts;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<USceneComponent>> AutoPassengerRoots;
+
+	// Built only when first needed, so ordinary traffic autos carry no extra components.
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> PartnerRishiRoot;
+
+	UPROPERTY(Transient)
+	TObjectPtr<USceneComponent> PartnerKishuRoot;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Lights")
 	TObjectPtr<UStaticMeshComponent> HeadlightBarMesh;
 
@@ -258,6 +290,7 @@ protected:
 	float FlipAccumSec = 0.0f;
 	int32 CachedDriverVisState = -1;
 	int32 CachedNightLightState = -1;
+	int32 CachedPartnerState = -1; // 0 = nobody, 1 = Rishi, 2 = Kishu on the rear seat
 
 	// v1.2: Single-configure guard so Chaos physics is built exactly once per spawned vehicle.
 	bool bHasConfiguredPhysics = false;
