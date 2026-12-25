@@ -569,6 +569,8 @@ AHGVehicleBase* AHGVehicleBase::SpawnConfiguredVehicle(UWorld* World, const FTra
 		Veh->VehicleKind = InKind;
 		Veh->FinishSpawning(Transform);
 		Veh->ConfigureVehicleKind(InKind);
+		Veh->BuildAutoOccupants();
+		Veh->UpdateDriverAndLightVisuals();
 	}
 	return Veh;
 }
@@ -597,6 +599,10 @@ void AHGVehicleBase::UpdateDriverAndLightVisuals()
 
 	if (VehicleKind == EHGVehicleKind::AutoRickshaw)
 	{
+		if (AutoPassengerRoots.Num() == 0)
+		{
+			BuildAutoOccupants();
+		}
 		// v2.0 Real3D: Hero Auto-Rickshaw has real pleated seats, handlebar, headlights, taillights,
 		// and neon trim baked into SK_AutoRickshaw_V2. Hide ALL legacy cube vehicle overlay blocks!
 		if (DriverSeatMesh) DriverSeatMesh->SetVisibility(false);
