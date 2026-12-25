@@ -2580,7 +2580,6 @@ void AHGPlayerController::StartCity8Test()
 	{
 		if (UHGEnvironmentSubsystem* Env = W->GetSubsystem<UHGEnvironmentSubsystem>())
 		{
-			Env->SetTimeOfDay(13.0f);
 			Env->SetWeather(EHGWeatherType::Clear);
 		}
 		City8Cam = W->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), FVector(-34400.0f, 13400.0f, 340.0f), FRotator(-10.0f, 50.0f, 0.0f));

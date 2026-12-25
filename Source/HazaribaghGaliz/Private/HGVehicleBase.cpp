@@ -1644,6 +1644,11 @@ void AHGVehicleBase::SetKinematicAIMode(bool bEnable)
 	}
 	bKinematicAIMode = bEnable;
 	KinematicSpeedKmh = 0.0f;
+	if (bEnable && VehicleKind == EHGVehicleKind::AutoRickshaw)
+	{
+		BuildAutoOccupants();
+	}
+	UpdateDriverAndLightVisuals();
 
 	if (USkeletalMeshComponent* Skel = GetMesh())
 	{
