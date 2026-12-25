@@ -78,7 +78,12 @@ def make_comic_postprocess_material():
         mat = asset_tools.create_asset("M_ComicPostProcess", DEST_PP, unreal.Material, unreal.MaterialFactoryNew())
     mel.delete_all_material_expressions(mat)
     mat.set_editor_property("material_domain", unreal.MaterialDomain.MD_POST_PROCESS)
-    mat.set_editor_property("blendable_location", unreal.BlendableLocation.BL_AFTER_TONEMAPPING)
+    for attr in ("BL_SCENE_COLOR_AFTER_TONEMAPPING", "BL_AFTER_TONEMAPPING", "BL_SCENE_COLOR_BEFORE_BLOOM"):
+        if hasattr(unreal.BlendableLocation, attr):
+            mat.set_editor_property("blendable_location", getattr(unreal.BlendableLocation, attr))
+            break
+    else:
+        unreal.log(f"[COMIC PP] Using default blendable_location; available={[x for x in dir(unreal.BlendableLocation) if x.startswith('BL_')]}")
 
     # Scalar toggle: ComicEnabled (0 = raw scene, 1 = cel steps + ink outlines)
     enabled = mel.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, -520, -180)
