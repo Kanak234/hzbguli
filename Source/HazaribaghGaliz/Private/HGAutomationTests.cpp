@@ -582,4 +582,53 @@ bool FHazaribaghAll36LifecycleTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FHazaribaghAutoOccupantsTest,
+	"HazaribaghGaliz.Vehicles.AutoOccupants",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FHazaribaghAutoOccupantsTest::RunTest(const FString& Parameters)
+{
+	UWorld* TestWorld = UWorld::CreateWorld(EWorldType::Game, false, TEXT("HGAutoOccTestWorld"));
+	TestNotNull(TEXT("TestWorld created"), TestWorld);
+	if (!TestWorld) return false;
+
+	FWorldContext& WorldCtx = GEngine->CreateNewWorldContext(EWorldType::Game);
+	WorldCtx.SetCurrentWorld(TestWorld);
+	TestWorld->InitializeActorsForPlay(FURL());
+	TestWorld->BeginPlay();
+
+	// 1. Spawn AI traffic auto-rickshaw and verify driver + 1..2 passengers are visible
+	AHGVehicleBase* AutoVeh = AHGVehicleBase::SpawnConfiguredVehicle(
+		TestWorld, FTransform(FRotator::ZeroRotator, FVector(0.0f, 0.0f, 120.0f)), EHGVehicleKind::AutoRickshaw);
+	TestNotNull(TEXT("Auto-rickshaw spawned"), AutoVeh);
+	if (AutoVeh)
+	{
+		AutoVeh->bIsTrafficAI = true;
+		AutoVeh->Tick(0.05f);
+		TestTrue(TEXT("AI auto has visible seated driver"), AutoVeh->IsSeatedDriverVisible());
+		const int32 PassCnt = AutoVeh->GetVisiblePassengerCount();
+		TestTrue(TEXT("AI auto carries 1..2 visible passengers"), PassCnt >= 1 && PassCnt <= 2);
+		UE_LOG(LogTemp, Display, TEXT("[AUTO OCCUPANT TEST] DriverVisible=%d Passengers=%d"), AutoVeh->IsSeatedDriverVisible() ? 1 : 0, PassCnt);
+	}
+
+	// 2. Verify all 5 vehicle kinds configure cleanly with SkeletalMesh
+	const EHGVehicleKind Kinds[] = { EHGVehicleKind::AutoRickshaw, EHGVehicleKind::Bike, EHGVehicleKind::SUV, EHGVehicleKind::PoliceCruiser, EHGVehicleKind::Bus };
+	for (int32 i = 0; i < UE_ARRAY_COUNT(Kinds); ++i)
+	{
+		AHGVehicleBase* V = AHGVehicleBase::SpawnConfiguredVehicle(
+			TestWorld, FTransform(FRotator::ZeroRotator, FVector(0.0f, (i + 1) * 900.0f, 120.0f)), Kinds[i]);
+		TestNotNull(TEXT("Vehicle kind spawned"), V);
+		if (V)
+		{
+			V->bIsTrafficAI = true;
+			V->Tick(0.05f);
+			TestNotNull(TEXT("Vehicle SkeletalMesh present"), V->GetMesh() ? V->GetMesh()->GetSkeletalMeshAsset() : nullptr);
+		}
+	}
+
+	GEngine->DestroyWorldContext(TestWorld);
+	TestWorld->DestroyWorld(false);
+	return true;
+}
+
 #endif
