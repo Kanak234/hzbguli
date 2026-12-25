@@ -365,7 +365,21 @@ void AHGPlayerCharacter::SetFirstPersonView(bool bFirstPerson)
 	bUseControllerRotationYaw = bFirstPerson;
 	GetCharacterMovement()->bOrientRotationToMovement = !bFirstPerson;
 
-	// v2.0 HYBRID: Show voxel head parts in TPP, hide them in FPP
+	// If low-poly hero rig is active, keep ALL legacy voxel head/hair/face blocks hidden and toggle only LowPolyRig.HeadRoot.
+	if (LowPolyRig.IsValid())
+	{
+		UStaticMeshComponent* LegacyHeadParts[] = { HeadMesh, HairCapMesh, HairSideLMesh, HairSideRMesh, HairBackMesh, KishuPonytailMesh,
+			FaceEyeWhiteL, FaceEyeWhiteR, FacePupilL, FacePupilR,
+			FaceBrowL, FaceBrowR, FaceNoseMesh, FaceMouthMesh };
+		for (UStaticMeshComponent* Part : LegacyHeadParts)
+		{
+			if (Part) Part->SetVisibility(false);
+		}
+		if (LowPolyRig.HeadRoot) LowPolyRig.HeadRoot->SetVisibility(!bFirstPerson, true);
+		return;
+	}
+
+	// v2.0 fallback: Show voxel head parts in TPP, hide them in FPP
 	UStaticMeshComponent* HeadParts[] = { HeadMesh, HairCapMesh, HairSideLMesh, HairSideRMesh, HairBackMesh, KishuPonytailMesh,
 		FaceEyeWhiteL, FaceEyeWhiteR, FacePupilL, FacePupilR,
 		FaceBrowL, FaceBrowR, FaceNoseMesh, FaceMouthMesh };

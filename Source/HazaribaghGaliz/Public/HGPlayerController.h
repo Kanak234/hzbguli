@@ -307,12 +307,28 @@ protected:
 	TArray<FVector> PlayRoutePts;
 	FString PendingPlayShot;
 	TArray<FString> PlayLogLines;
+	TArray<FString> PlayMissionList;
 	int32 PlayPassCount = 0;
 	int32 PlayFailCount = 0;
 
-	// Step 1 live vehicle driving test harness state (-Step1DriveTest)
+	// v2.1-characters close-up verification harness (-CharOnlyCloseups)
+	void StartCharOnlyCloseups();
+	void TickCharOnlyCloseups(float DeltaTime);
+	bool bRunCharOnlyCloseups = false;
+	int32 CloseupsStep = 0;
+	float CloseupsTimer = 0.0f;
+	bool bCloseupsShotPending = false;
+	FString PendingCloseupShot;
+	UPROPERTY(Transient) TObjectPtr<class ACameraActor> CloseupsCam;
+	UPROPERTY(Transient) TObjectPtr<AHGVehicleBase> CloseupsBike;
+	UPROPERTY(Transient) TObjectPtr<AHGVehicleBase> CloseupsAuto;
+	UPROPERTY(Transient) TObjectPtr<class AHGPedestrianNPC> CloseupsWoman;
+	UPROPERTY(Transient) TObjectPtr<class AHGPedestrianNPC> CloseupsMan;
+
+	// Step 1 live vehicle driving test harness state (-Step1DriveTest, optional -Step1Vehicle=0..4)
 	bool bRunStep1DriveTest = false;
 	int32 Step1VehIdx = 0;
+	int32 Step1OnlyVehIdx = -1;
 	int32 Step1Phase = 0;
 	float Step1PhaseTimer = 0.0f;
 	float Step1PrevYaw = 0.0f;

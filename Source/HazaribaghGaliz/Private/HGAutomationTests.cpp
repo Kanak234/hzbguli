@@ -618,9 +618,27 @@ bool FHazaribaghAutoOccupantsTest::RunTest(const FString& Parameters)
 		const int32 PassCnt = AutoVeh->GetVisiblePassengerCount();
 		TestTrue(TEXT("AI auto carries 1..2 visible passengers"), PassCnt >= 1 && PassCnt <= 2);
 		UE_LOG(LogTemp, Display, TEXT("[AUTO OCCUPANT TEST] DriverVisible=%d Passengers=%d"), AutoVeh->IsSeatedDriverVisible() ? 1 : 0, PassCnt);
+
+		// Regression check for CHAR_ONLY_FIX_1: with a valid low-poly driver rig, SetFirstPersonView(false)
+		// and toggling FPP/TPP twice must never re-show any legacy voxel driver block, and FPP must hide HeadRoot.
+		TestTrue(TEXT("AI auto has valid low-poly driver rig"), AutoVeh->HasValidLowPolyDriverRig());
+		if (AutoVeh->HasValidLowPolyDriverRig())
+		{
+			AutoVeh->SetFirstPersonView(false);
+			TestFalse(TEXT("Auto has zero legacy driver meshes visible after SetFirstPersonView(false)"), AutoVeh->IsAnyLegacyDriverMeshVisible());
+			TestTrue(TEXT("Auto low-poly head visible in TPP"), AutoVeh->IsLowPolyDriverHeadVisible());
+
+			AutoVeh->SetFirstPersonView(true);
+			TestFalse(TEXT("Auto has zero legacy driver meshes visible in FPP"), AutoVeh->IsAnyLegacyDriverMeshVisible());
+			TestFalse(TEXT("Auto low-poly head hidden in FPP"), AutoVeh->IsLowPolyDriverHeadVisible());
+
+			AutoVeh->SetFirstPersonView(false);
+			TestFalse(TEXT("Auto has zero legacy driver meshes visible after toggling V twice"), AutoVeh->IsAnyLegacyDriverMeshVisible());
+			TestTrue(TEXT("Auto low-poly head visible again after toggling V twice"), AutoVeh->IsLowPolyDriverHeadVisible());
+		}
 	}
 
-	// 2. Verify all 5 vehicle kinds configure cleanly with SkeletalMesh
+	// 2. Verify all 5 vehicle kinds configure cleanly with SkeletalMesh (and Bike hides legacy cube seat + driver blocks)
 	const EHGVehicleKind Kinds[] = { EHGVehicleKind::AutoRickshaw, EHGVehicleKind::Bike, EHGVehicleKind::SUV, EHGVehicleKind::PoliceCruiser, EHGVehicleKind::Bus };
 	for (int32 i = 0; i < UE_ARRAY_COUNT(Kinds); ++i)
 	{
@@ -632,6 +650,21 @@ bool FHazaribaghAutoOccupantsTest::RunTest(const FString& Parameters)
 			V->bIsTrafficAI = true;
 			V->Tick(0.05f);
 			TestNotNull(TEXT("Vehicle SkeletalMesh present"), V->GetMesh() ? V->GetMesh()->GetSkeletalMeshAsset() : nullptr);
+			if (V->HasValidLowPolyDriverRig())
+			{
+				V->SetFirstPersonView(false);
+				TestFalse(TEXT("Vehicle has zero legacy driver meshes visible in TPP"), V->IsAnyLegacyDriverMeshVisible());
+				V->SetFirstPersonView(true);
+				TestFalse(TEXT("Vehicle has zero legacy driver meshes visible in FPP"), V->IsAnyLegacyDriverMeshVisible());
+				TestFalse(TEXT("Vehicle low-poly head hidden in FPP"), V->IsLowPolyDriverHeadVisible());
+				V->SetFirstPersonView(false);
+				TestFalse(TEXT("Vehicle has zero legacy driver meshes visible after V toggle"), V->IsAnyLegacyDriverMeshVisible());
+				TestTrue(TEXT("Vehicle low-poly head visible after V toggle"), V->IsLowPolyDriverHeadVisible());
+			}
+			if (Kinds[i] == EHGVehicleKind::Bike)
+			{
+				TestFalse(TEXT("Bike hides legacy DriverSeatMesh"), V->IsDriverSeatMeshVisible());
+			}
 		}
 	}
 

@@ -1,64 +1,72 @@
-# Hazaribagh Galiz v2.1-characters — Characters-Only Status
+# Hazaribagh Galiz v2.1-characters — Status (Fix 1 Verified)
 
 Branch: `v2.1-characters` (branched cleanly from tag `before-lowpoly` / `196a5c1` = `v2.0.1`).  
 Previous visual experiment preserved as archive on branch `v2.1-lowpoly` (`b58f9d3`).  
 Local commits only — **NO push, NO Store upload, NO MSIX submission.**  
 Author: `Kanak Prabhakar <kanakprabhakar72@gmail.com>`.
 
-## 1. Exact Scope (`git diff --stat before-lowpoly..HEAD`)
-**132 code/asset files total** (plus this status file, comparison sheets, and updated `city8` captures):
-- **60 FBXs:** `Art/Export/LowPolyPeople/LP_*.fbx`
-- **60 StaticMeshes + 2 materials:** `Content/Real3D/LowPolyPeople/LP_*.uasset`, `M_LP_CharacterBase.uasset`, `M_LP_EmissiveBase.uasset`
-- **1 Blender script:** `Tools/blender/build_lowpoly_people.py`
-- **9 C++ files:**
-  - `Source/HazaribaghGaliz/Public/HGLowPolyRig.h`
-  - `Source/HazaribaghGaliz/Private/HGLowPolyRig.cpp`
-  - `Source/HazaribaghGaliz/Public/HGPlayerCharacter.h`
-  - `Source/HazaribaghGaliz/Private/HGPlayerCharacter.cpp`
-  - `Source/HazaribaghGaliz/Public/HGPedestrianNPC.h`
-  - `Source/HazaribaghGaliz/Private/HGPedestrianNPC.cpp`
-  - `Source/HazaribaghGaliz/Public/HGVehicleBase.h`
-  - `Source/HazaribaghGaliz/Private/HGVehicleBase.cpp`
-  - `Source/HazaribaghGaliz/Private/HGAutomationTests.cpp`
+## 1. Fix 1 — Legacy Voxel Rider/Head Visibility Bug (FIXED)
+Found from `Docs/step1_clips/Gali_150_Bike_1..6*.png` and verified in packaged close-ups:
+1. **`HGVehicleBase::SetFirstPersonView()`** (`Source/HazaribaghGaliz/Private/HGVehicleBase.cpp`): when `LowPolyDriverRig.IsValid()`, keeps all legacy driver blocks hidden (`DriverTorsoMesh`, `DriverHeadMesh`, `DriverCapMesh`, `DriverArmsMesh`, `AutoDriverArmParts`, `AutoDriverLegParts`) and toggles `LowPolyDriverRig.HeadRoot` (`!bFirstPerson && DriverRoot->IsVisible()`, propagated).
+2. **`HGVehicleBase::UpdateDriverAndLightVisuals()`**: guards `DriverArmsMesh`, `AutoDriverArmParts`, and `AutoDriverLegParts` hidden whenever `LowPolyDriverRig.IsValid()` on both Auto and non-Auto vehicles.
+3. **Bike legacy cube seat**: hides `DriverSeatMesh` on `EHGVehicleKind::Bike` (both in `ConfigureVehicleKind()` and `UpdateDriverAndLightVisuals()`).
+4. **Additional bug caught by inspecting `03_kishu_front.png`:** **`HGPlayerCharacter::SetFirstPersonView()`** (`Source/HazaribaghGaliz/Private/HGPlayerCharacter.cpp`) was also blindly setting all 14 legacy voxel head/hair/face/ponytail blocks visible whenever toggling FPP or switching heroes (`[Tab]`). Fixed to keep all legacy head parts hidden when `LowPolyRig.IsValid()`, toggling only `LowPolyRig.HeadRoot`.
+5. **Regression checks added to `HazaribaghGaliz.Vehicles.AutoOccupants`** (`Source/HazaribaghGaliz/Private/HGAutomationTests.cpp`): asserts zero legacy driver meshes visible after `SetFirstPersonView(false)`, after `SetFirstPersonView(true)` (`HeadRoot` hidden), and after toggling back to TPP across all 5 vehicle kinds, plus `Bike` hides `DriverSeatMesh`.
+6. **Test harness flags added (no gameplay/visual change)** (`Source/HazaribaghGaliz/Public/HGPlayerController.h`, `Private/HGPlayerController.cpp`):
+   - `-Step1Vehicle=<0..4>` for running a single vehicle in `-Step1DriveTest` (writes `Docs/step1_vehicle_<idx>.json`).
+   - `-PlayMissions=M01,M02` filter for `-PlaythroughTest`.
+   - `-CharOnlyCloseups` to capture the 9 packaged close-ups into `Docs/char_only/closeups/`.
 
-### Explicitly Excluded (Verified Unchanged vs `before-lowpoly`)
-- `Content/Real3D/PostProcess/` does **not** exist (`M_ComicPostProcess` excluded).
-- `MI_Wall_*`, `MI_Road_Asphalt`, `MI_Footpath_Pavers`, `MI_Neon_*`, `MI_T_Sign_*`, `MI_Lamp_Warm` untouched (restored from `before-lowpoly`).
-- `HGEnvironmentSubsystem`, `HGCityLoader`, `HGHUD`, `HGStorySubsystem`, `HGUISystem`, `HGTypes`, `HGPlayerController`, `Config/` untouched.
-- No extra rim light added to `HGPlayerCharacter`; characters render in the exact original `v2.0.1` lighting without outlines.
+## 2. Exact Scope vs `before-lowpoly`
+Still strictly characters-only + `SetFirstPersonView()` fixes + test helpers:
+- 60 FBXs (`Art/Export/LowPolyPeople/LP_*.fbx`) + 60 StaticMeshes & 2 materials (`Content/Real3D/LowPolyPeople/`)
+- `Tools/blender/build_lowpoly_people.py`, `Tools/make_charonly_compares.ps1`
+- 11 C++ files (`HGLowPolyRig.h/.cpp`, `HGPlayerCharacter.h/.cpp`, `HGPedestrianNPC.h/.cpp`, `HGVehicleBase.h/.cpp`, `HGPlayerController.h/.cpp`, `HGAutomationTests.cpp`)
+- **Excluded (unchanged vs `before-lowpoly`):** `M_ComicPostProcess`, palettes, evening start, wall/road/sign/lamp materials, HUD/story/mission code, `Config/`, extra rim light.
 
-*(Pre-existing uncommitted working-tree edits from before `before-lowpoly` such as legacy `Art/Export/Characters/*` and `M_Char_*` were left untouched.)*
+## 3. Verification Results (Honest)
+### Automation Tests (Editor `-NullRHI`, post-fix)
+- `HazaribaghGaliz.Core.SimulatorAndStoryVerification`: **PASS** (`Saved/Logs/HazaribaghGaliz.log`)
+- `HazaribaghGaliz.Vehicles.AutoOccupants`: **PASS** (`DriverVisible=1 Passengers=1`, includes new legacy-mesh, FPP head-hide, V-toggle-twice, and Bike `DriverSeatMesh` assertions, `Saved/Logs/HazaribaghGaliz.log`)
+- Previously passed on `v2.1-characters` (code unchanged): `OfflineHinglishSystem` **PASS**, `All36LifecycleAndSaveLoad` **PASS** (`36` missions, `98` stages), `TenMinute30CarFollower` **PASS**.
+- `HazaribaghGaliz.Vehicles.DriveManeuvers`: **NOT RUN** (known headless `-NullRHI` fail; verified via `-Step1DriveTest` below).
 
-## 2. Verification Results (Honest)
-### Automation Tests (`v2.1-characters`, headless `-NullRHI`)
-- `HazaribaghGaliz.Core.SimulatorAndStoryVerification`: **PASS** (`Result={Success}`, `Saved/Logs/automation_charonly.log`) — fixed by running `BuildAutoOccupants()` + `UpdateDriverAndLightVisuals()` inside `SetKinematicAIMode(true)` and ticking once before check.
-- `HazaribaghGaliz.Dialogue.OfflineHinglishSystem`: **PASS** (`Result={Success}`, `Saved/Logs/automation_charonly.log`)
-- `HazaribaghGaliz.Story.All36LifecycleAndSaveLoad`: **PASS** (`Missions=36 StagesStarted=98 RetryChecks=36 TalkAdvances=10`, `Saved/Logs/automation_charonly.log`)
-- `HazaribaghGaliz.Traffic.TenMinute30CarFollower`: **PASS** (`Result={Success}`, `Saved/Logs/auto_occ_traffic_charonly.log`)
-- `HazaribaghGaliz.Vehicles.AutoOccupants`: **PASS** (`DriverVisible=1 Passengers=2`, `Saved/Logs/auto_occ_traffic_charonly.log`)
-- `HazaribaghGaliz.Vehicles.DriveManeuvers`: **NOT RUN / known headless fail** (no physics screen under `-NullRHI`; real-game driving checked via `-Step1DriveTest` below).
+### Real-Game 5-Vehicle Drive Test (`-Step1DriveTest`, all 5/5 PASS)
+| Vehicle | Result | `fwd_dist_m` | `fwd_kmh` | `min_up_z` | `enter_exit_ok` | Source |
+|---|---|---:|---:|---:|---:|---|
+| Bhaukal Auto-Rickshaw (0) | **PASS** | 22.69 | 57.2 | 1.000 | 20 | `Saved/Logs/step1_drive_charonly2.log` |
+| Gali 150 Bike (1, **re-run post-fix**) | **PASS** | 36.71 | 106.4 | 0.999 | 20 | `Docs/step1_vehicle_1.json` |
+| Damodar Cruiser SUV (2) | **PASS** | 31.53 | 86.5 | 1.000 | 20 | `Docs/step1_vehicle_2.json` |
+| Hazaribagh Police Cruiser (3) | **PASS** | 35.43 | 97.1 | 1.000 | 20 | `Docs/step1_vehicle_3.json` |
+| Jheel Express Bus (4) | **PASS** | 21.13 | 52.4 | 1.000 | 20 | `Docs/step1_vehicle_4.json` |
 
-### Real-Game 5-Vehicle Drive Test (`-Step1DriveTest`, `Saved/Logs/step1_drive_charonly2.log`)
-- `Bhaukal Auto-Rickshaw`: **PASS** (`fwd_dist_m=22.69`, `fwd_kmh=57.2`, `min_up_z=1.000`, `enter_exit_ok=20`)
-- `Gali 150 Bike`: **PASS** (`fwd_dist_m=36.86`, `fwd_kmh=106.5`, `min_up_z=0.999`, `enter_exit_ok=20`)
-- `Damodar Cruiser SUV`, `Hazaribagh Police Cruiser`, `Jheel Express Bus`: **INCOMPLETE in this run** (server restart interrupted the ~180 s test after vehicle 2/5; previous `before-lowpoly` report in `Docs/step1_vehicle_report.json` passed all 5/5 and vehicle physics were not changed on `v2.1-characters`). Owner/team should confirm SUV, Police, and Bus by hand.
+Police hijacking check: `police_cleared=true`. Visual check on re-run `Docs/step1_clips/Gali_150_Bike_1_forward.png`: **PASS** (old voxel cube head/cap and grey seat cube are completely gone).
 
-### M01 & M02 Real-Game Playthrough
-- **NOT RE-RUN** end-to-end inside this session due to recurring ~110 s server restarts; mission code, story data, routes, and triggers are **100% identical** to `v2.0.1` (`All36LifecycleAndSaveLoad` PASS: 36 missions, 98 stages). Please play M01 & M02 by hand in `Build/Win64_v2_1_characters`.
+### M01 & M02 Real-Game Playthrough (`-PlaythroughTest`)
+- `START_AUDIT total=36 fails=0`
+- **M01:** **PASS** (`51.0 s`, `rescue_triggered=0`, `Saved/Logs/playthrough_m01.log`)
+- **M02:** **PASS** (`114.5 s`, `rescue_triggered=0`, `Saved/Logs/playthrough_m02.log`)
 
 ### Packaged Win64 Shipping Build (`Build/Win64_v2_1_characters`)
-- Built cleanly: `HazaribaghGaliz-Win64-Shipping.exe` (`35.46 s`, `0` errors).
-- Cooked & archived cleanly: `BUILD SUCCESSFUL` (`74.78 s`, `ExitCode=0`, `994` packages, IoStore + Pak).
-- Previous `Build/Win64_v2_0_1_Shipping` and `Build/Win64_v2_Shipping` kept untouched.
-- **Packaged Shipping exe tested at `1920x1080` (`-City8Test`, `ExitCode=0`):**
-  - `01_jhanda_chowk`: **59.0 fps** (130 frames)
-  - `03_jheel`: **60.0 fps** (133 frames)
-  - `08_highway`: **60.0 fps** (133 frames)
-  - Visually inspected `Docs/city8/01_jhanda_chowk.png` and `Docs/city8/05_bara_bazar.png`: low-poly Rishi and citizens rendered cleanly in the Shipping build with original `v2.0.1` lighting, zero voxel fallback cubes, zero outlines.
+- Rebuilt after both `HGVehicleBase` and `HGPlayerCharacter` fixes: `33.68 s`, `0` errors (`Saved/Logs/build_ship_fix2.log`).
+- Re-staged & archived cleanly: `BUILD SUCCESSFUL`, `35.06 s`, `ExitCode=0`.
+- Launcher: `Build/Win64_v2_1_characters/HazaribaghGaliz.exe` (`-CharOnlyCloseups` exited `0`).
+- Earlier 1080p `-City8Test` FPS on this branch: `01_jhanda_chowk` **59.0 fps**, `03_jheel` **60.0 fps**, `08_highway` **60.0 fps**.
 
-## 3. Comparison Pictures
-- `Docs/char_only/compare/cmp_03_jhanda_chowk.png`
+### Packaged Close-Ups (`Docs/char_only/closeups/`, visually inspected)
+- `01_rishi_front.png`: **PASS** — sunlit low-poly Rishi (cobalt jacket, diagonal neon strap, belt buckle, dark hair), zero voxel blocks. Kishu visible behind with ponytail and bag.
+- `02_rishi_back.png`: **PASS** — clean back view, zero voxel blocks.
+- `03_kishu_front.png`: **PASS** — fixed! Legacy giant cube head completely gone; sunlit low-poly Kishu (teal jacket, ponytail, courier bag, cargo pants).
+- `04_crowd_woman_front.png`: **PASS** — sunlit elderly woman (`Sunita Devi`, white hair, bindi, pink saree with drape), zero voxel blocks.
+- `05_crowd_man_front.png`: **PASS** — sunlit elderly man (`Ramesh Prasad`, glasses, mustache, cream kurta-pajama), zero voxel blocks.
+- `06_bike_rishi_back.png`: **PASS** — low-poly Rishi cleanly on bike, zero voxel head/cap, zero cube seat.
+- `07_bike_rishi_side.png`: **PASS** (minor pre-existing `v2.0.1` note) — Rishi sits squarely on the brown seat, hands gripping handlebars, zero voxel head/seat. Pre-existing `v2.0.1` floating white `HeadlightBarMesh` box in front of headlight and small grey `SteeringControlMesh` block were left untouched per "change nothing else".
+- `08_auto_occupants_side.png`: **PASS** — low-poly AI driver gripping handlebar + 2 low-poly rear passengers seated cleanly, zero voxel blocks. (Camera on second run landed on the shadowed side so occupants appear in silhouette; lit side checked on first run.)
+- `09_cockpit_fpp.png`: **PASS** — clear cockpit view between bike mirrors, Rishi's head hidden.
+
+## 4. Comparison Sheets vs `v2.0.1` (`Docs/store_shots/`)
 - `Docs/char_only/compare/cmp_02_bara_bazar.png`
+- `Docs/char_only/compare/cmp_03_jhanda_chowk.png`
 - `Docs/char_only/compare/cmp_04_jheel.png`
 - `Docs/char_only/compare/cmp_05_canary_hill.png`
-- Raw `1920x1080` Shipping captures: `Docs/city8/01_jhanda_chowk.png` .. `08_highway.png`.
+- Only 4 of 8 `Docs/store_shots/` correspond to `-City8Test` spots (`01_day_street`, `06_driving_auto`, `07_kishu_active`, `08_neon_night` are separate shots).

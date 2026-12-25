@@ -103,6 +103,12 @@ void AHGPlayerController::BeginPlay()
 		FTimerHandle StartTimer;
 		GetWorldTimerManager().SetTimer(StartTimer, this, &AHGPlayerController::StartCity8Test, 4.5f, false);
 	}
+	else if (FParse::Param(FCommandLine::Get(), TEXT("CharOnlyCloseups")))
+	{
+		StartFreeRoamSimulator();
+		FTimerHandle StartTimer;
+		GetWorldTimerManager().SetTimer(StartTimer, this, &AHGPlayerController::StartCharOnlyCloseups, 4.5f, false);
+	}
 	else if (FParse::Param(FCommandLine::Get(), TEXT("PlaythroughTest")))
 	{
 		StartFreeRoamSimulator();
@@ -1543,6 +1549,10 @@ void AHGPlayerController::PlayerTick(float DeltaTime)
 	{
 		TickCity8Test(DeltaTime);
 	}
+	if (bRunCharOnlyCloseups)
+	{
+		TickCharOnlyCloseups(DeltaTime);
+	}
 	if (bRunPlaythroughTest)
 	{
 		TickPlaythroughTest(DeltaTime);
@@ -1560,7 +1570,10 @@ void AHGPlayerController::StartStep1DriveTest()
 	Step1PadActor = nullptr;
 
 	bRunStep1DriveTest = true;
-	Step1VehIdx = 0;
+	Step1OnlyVehIdx = -1;
+	FParse::Value(FCommandLine::Get(), TEXT("Step1Vehicle="), Step1OnlyVehIdx);
+	if (Step1OnlyVehIdx < -1 || Step1OnlyVehIdx > 4) Step1OnlyVehIdx = -1;
+	Step1VehIdx = (Step1OnlyVehIdx >= 0) ? Step1OnlyVehIdx : 0;
 	Step1AllPassed = true;
 	Step1JsonLines.Reset();
 	IFileManager::Get().MakeDirectory(TEXT("F:/Projects/HazaribaghGaliz/Docs/step1_clips"), true);
@@ -1572,7 +1585,7 @@ void AHGPlayerController::StartStep1DriveTest()
 		Env->SetTimeOfDay(11.5f);
 	}
 
-	BeginStep1Vehicle(0);
+	BeginStep1Vehicle(Step1VehIdx);
 }
 
 void AHGPlayerController::BeginStep1Vehicle(int32 VehIdx)
@@ -1584,7 +1597,7 @@ void AHGPlayerController::BeginStep1Vehicle(int32 VehIdx)
 		EHGVehicleKind::PoliceCruiser,
 		EHGVehicleKind::Bus
 	};
-	if (VehIdx >= 5)
+	if (VehIdx >= 5 || (Step1OnlyVehIdx >= 0 && VehIdx != Step1OnlyVehIdx))
 	{
 		FinishStep1DriveTest();
 		return;
@@ -1861,8 +1874,11 @@ void AHGPlayerController::FinishStep1DriveTest()
 	bRunStep1DriveTest = false;
 	const FString Report = FString::Printf(TEXT("{\n  \"all_passed\": %s,\n  \"vehicles\": [\n%s\n  ]\n}\n"),
 		Step1AllPassed ? TEXT("true") : TEXT("false"), *FString::Join(Step1JsonLines, TEXT(",\n")));
-	FFileHelper::SaveStringToFile(Report, TEXT("F:/Projects/HazaribaghGaliz/Docs/step1_vehicle_report.json"));
-	UE_LOG(LogHG, Display, TEXT("STEP1 COMPLETE all_passed=%s"), Step1AllPassed ? TEXT("true") : TEXT("false"));
+	const FString ReportPath = (Step1OnlyVehIdx >= 0)
+		? FString::Printf(TEXT("F:/Projects/HazaribaghGaliz/Docs/step1_vehicle_%d.json"), Step1OnlyVehIdx)
+		: FString(TEXT("F:/Projects/HazaribaghGaliz/Docs/step1_vehicle_report.json"));
+	FFileHelper::SaveStringToFile(Report, *ReportPath);
+	UE_LOG(LogHG, Display, TEXT("STEP1 COMPLETE all_passed=%s saved=%s"), Step1AllPassed ? TEXT("true") : TEXT("false"), *ReportPath);
 	if (Step1ActiveVeh) { Step1ActiveVeh->Destroy(); Step1ActiveVeh = nullptr; }
 	if (Step1PadActor) { Step1PadActor->Destroy(); Step1PadActor = nullptr; }
 	FPlatformMisc::RequestExit(false);
@@ -2535,10 +2551,12 @@ void AHGPlayerController::OnHeroSwitchFrameCaptured(int32 Width, int32 Height, c
 	}
 	TArray64<uint8> PngBytes;
 	FImageUtils::PNGCompressImageArray(Width, Height, Bitmap, PngBytes);
-	const FString OutPath = bPlayShotPending ? PendingPlayShot : (bCity8ShotPending ? PendingCity8Shot : PendingHeroShot);
+	const FString OutPath = bCloseupsShotPending ? PendingCloseupShot
+		: (bPlayShotPending ? PendingPlayShot : (bCity8ShotPending ? PendingCity8Shot : PendingHeroShot));
 	FFileHelper::SaveArrayToFile(PngBytes, *OutPath);
 	bSwitchVidPending = false;
 	bCity8ShotPending = false;
+	bCloseupsShotPending = false;
 	bPlayShotPending = false;
 }
 
@@ -2632,10 +2650,233 @@ void AHGPlayerController::TickCity8Test(float DeltaTime)
 	}
 }
 
+void AHGPlayerController::StartCharOnlyCloseups()
+{
+	IFileManager::Get().MakeDirectory(TEXT("F:/Projects/HazaribaghGaliz/Docs/char_only/closeups"), true);
+	bRunCharOnlyCloseups = true;
+	CloseupsStep = 0;
+	CloseupsTimer = 0.0f;
+	bCloseupsShotPending = false;
+	if (UWorld* W = GetWorld())
+	{
+		if (UHGEnvironmentSubsystem* Env = W->GetSubsystem<UHGEnvironmentSubsystem>())
+		{
+			Env->SetTimePaused(true);
+			Env->SetTimeOfDay(11.5f);
+			Env->SetWeather(EHGWeatherType::Clear);
+		}
+		const FVector Base(2550000.0f, 0.0f, 0.0f);
+		CloseupsCam = W->SpawnActor<ACameraActor>(ACameraActor::StaticClass(), Base + FVector(300.0f, 0.0f, 120.0f), FRotator(0.0f, 180.0f, 0.0f));
+
+		// Spawn crowd woman & man cleanly offset to the side on the open pad, facing sun (-X = Yaw 180).
+		FActorSpawnParameters SP;
+		SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		CloseupsWoman = W->SpawnActor<AHGPedestrianNPC>(AHGPedestrianNPC::StaticClass(), Base + FVector(0.0f, 1000.0f, 100.0f), FRotator(0.0f, 180.0f, 0.0f), SP);
+		if (CloseupsWoman)
+		{
+			CloseupsWoman->InitializeNPC(EHGFaction::Civilian, TEXT("civ_woman_saree_0"), TEXT("Sunita Devi"), TEXT("Citizen"));
+			CloseupsWoman->SetActorTickEnabled(false);
+		}
+		CloseupsMan = W->SpawnActor<AHGPedestrianNPC>(AHGPedestrianNPC::StaticClass(), Base + FVector(0.0f, 1500.0f, 100.0f), FRotator(0.0f, 180.0f, 0.0f), SP);
+		if (CloseupsMan)
+		{
+			CloseupsMan->InitializeNPC(EHGFaction::Civilian, TEXT("civ_man_0"), TEXT("Ramesh Prasad"), TEXT("Citizen"));
+			if (CloseupsMan->IsFemaleCharacter())
+			{
+				CloseupsMan->InitializeNPC(EHGFaction::Civilian, TEXT("civ_man_1"), TEXT("Ramesh Prasad"), TEXT("Citizen"));
+			}
+			CloseupsMan->SetActorTickEnabled(false);
+		}
+
+		CloseupsBike = AHGVehicleBase::SpawnConfiguredVehicle(W, FTransform(FRotator(0.0f, 0.0f, 0.0f), Base + FVector(0.0f, 2200.0f, 6.0f)), EHGVehicleKind::Bike);
+		if (CloseupsBike)
+		{
+			CloseupsBike->SetKinematicAIMode(true);
+		}
+
+		CloseupsAuto = AHGVehicleBase::SpawnConfiguredVehicle(W, FTransform(FRotator(0.0f, 0.0f, 0.0f), Base + FVector(0.0f, 3000.0f, 6.0f)), EHGVehicleKind::AutoRickshaw);
+		if (CloseupsAuto)
+		{
+			CloseupsAuto->bIsTrafficAI = true;
+			CloseupsAuto->SetKinematicAIMode(true);
+		}
+	}
+}
+
+void AHGPlayerController::TickCharOnlyCloseups(float DeltaTime)
+{
+	if (!bRunCharOnlyCloseups || bCloseupsShotPending) return;
+	UWorld* W = GetWorld();
+	if (!W) return;
+
+	const FVector Base(2550000.0f, 0.0f, 0.0f);
+	auto AimCam = [this](const FVector& CamLoc, const FVector& TargetLoc)
+	{
+		if (!CloseupsCam) return;
+		CloseupsCam->SetActorLocationAndRotation(CamLoc, (TargetLoc - CamLoc).Rotation());
+		SetViewTargetWithBlend(CloseupsCam, 0.0f);
+	};
+	auto Shoot = [this](const TCHAR* Name)
+	{
+		if (GEngine && GEngine->GameViewport)
+		{
+			PendingCloseupShot = FString::Printf(TEXT("F:/Projects/HazaribaghGaliz/Docs/char_only/closeups/%s.png"), Name);
+			bCloseupsShotPending = true;
+			GEngine->GameViewport->OnScreenshotCaptured().RemoveAll(this);
+			GEngine->GameViewport->OnScreenshotCaptured().AddUObject(this, &AHGPlayerController::OnHeroSwitchFrameCaptured);
+			FScreenshotRequest::RequestScreenshot(false);
+			UE_LOG(LogHG, Display, TEXT("[CHARONLY CLOSEUP] Captured %s"), *PendingCloseupShot);
+		}
+	};
+
+	if (CloseupsStep >= 9)
+	{
+		UE_LOG(LogHG, Display, TEXT("[CHARONLY CLOSEUPS DONE] 9 shots saved"));
+		bRunCharOnlyCloseups = false;
+		FPlatformMisc::RequestExitWithStatus(false, 0);
+		return;
+	}
+
+	if (CloseupsTimer == 0.0f)
+	{
+		UHGPartySubsystem* Party = W->GetSubsystem<UHGPartySubsystem>();
+		switch (CloseupsStep)
+		{
+		case 0: // 01_rishi_front (sunlit face facing -X)
+			if (Party && Party->GetActiveHeroId() != EHGHeroId::Rishi)
+			{
+				FString Err;
+				Party->TrySwitchHero(this, Err, true);
+			}
+			if (APawn* P = GetPawn())
+			{
+				P->SetActorLocationAndRotation(Base + FVector(0.0f, 0.0f, 100.0f), FRotator(0.0f, 180.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+				AimCam(P->GetActorLocation() + FVector(-215.0f, 35.0f, 18.0f), P->GetActorLocation() + FVector(0.0f, 0.0f, 8.0f));
+			}
+			break;
+		case 1: // 02_rishi_back
+			if (APawn* P = GetPawn())
+			{
+				P->SetActorLocationAndRotation(Base + FVector(0.0f, 0.0f, 100.0f), FRotator(0.0f, 0.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+				AimCam(P->GetActorLocation() + FVector(-215.0f, -35.0f, 18.0f), P->GetActorLocation() + FVector(0.0f, 0.0f, 8.0f));
+			}
+			break;
+		case 2: // 03_kishu_front (sunlit face facing -X — proves zero legacy cube head!)
+			if (Party && Party->GetActiveHeroId() != EHGHeroId::Kishu)
+			{
+				FString Err;
+				Party->TrySwitchHero(this, Err, true);
+			}
+			if (APawn* P = GetPawn())
+			{
+				P->SetActorLocationAndRotation(Base + FVector(0.0f, 450.0f, 100.0f), FRotator(0.0f, 180.0f, 0.0f), false, nullptr, ETeleportType::TeleportPhysics);
+				AimCam(P->GetActorLocation() + FVector(-215.0f, 35.0f, 18.0f), P->GetActorLocation() + FVector(0.0f, 0.0f, 8.0f));
+			}
+			break;
+		case 3: // 04_crowd_woman_front
+			if (CloseupsWoman)
+			{
+				const FVector Loc = CloseupsWoman->GetActorLocation();
+				AimCam(Loc + FVector(-215.0f, 35.0f, 15.0f), Loc + FVector(0.0f, 0.0f, 5.0f));
+			}
+			break;
+		case 4: // 05_crowd_man_front
+			if (CloseupsMan)
+			{
+				const FVector Loc = CloseupsMan->GetActorLocation();
+				AimCam(Loc + FVector(-215.0f, 35.0f, 15.0f), Loc + FVector(0.0f, 0.0f, 5.0f));
+			}
+			break;
+		case 5: // 06_bike_rishi_back
+			if (Party && Party->GetActiveHeroId() != EHGHeroId::Rishi)
+			{
+				FString Err;
+				Party->TrySwitchHero(this, Err, true);
+			}
+			if (CloseupsBike)
+			{
+				AHGPlayerCharacter* Rishi = Party ? Party->GetHeroPawn(EHGHeroId::Rishi) : CachedPlayerChar.Get();
+				CloseupsBike->SetKinematicAIMode(false);
+				CloseupsBike->ResetPhysicsUprightZeroVelocity(Base + FVector(0.0f, 2200.0f, 6.0f), 0.0f);
+				if (Rishi) CloseupsBike->TryEnterVehicle(Rishi);
+				CloseupsBike->SetFirstPersonView(false);
+				CloseupsBike->SetKinematicAIMode(true);
+				const FVector Loc = CloseupsBike->GetActorLocation();
+				AimCam(Loc + FVector(-260.0f, -45.0f, 130.0f), Loc + FVector(0.0f, 0.0f, 92.0f));
+			}
+			break;
+		case 6: // 07_bike_rishi_side
+			if (CloseupsBike)
+			{
+				const FVector Loc = CloseupsBike->GetActorLocation();
+				AimCam(Loc + FVector(10.0f, 240.0f, 108.0f), Loc + FVector(0.0f, 0.0f, 88.0f));
+			}
+			break;
+		case 7: // 08_auto_occupants_side (sunlit side)
+			if (CloseupsBike && GetPawn() == CloseupsBike)
+			{
+				CloseupsBike->ExitVehicle();
+			}
+			if (CloseupsAuto)
+			{
+				const FVector Loc = CloseupsAuto->GetActorLocation();
+				AimCam(Loc + FVector(20.0f, -260.0f, 118.0f), Loc + FVector(-15.0f, 0.0f, 92.0f));
+			}
+			break;
+		case 8: // 09_cockpit_fpp (Rishi inside bike in FPP [V] — verify head is hidden!)
+			if (CloseupsBike)
+			{
+				AHGPlayerCharacter* Rishi = Party ? Party->GetHeroPawn(EHGHeroId::Rishi) : CachedPlayerChar.Get();
+				CloseupsBike->SetKinematicAIMode(false);
+				if (Rishi) CloseupsBike->TryEnterVehicle(Rishi);
+				CloseupsBike->SetFirstPersonView(true);
+				CloseupsBike->SnapChaseCameraBehind(this);
+				SetViewTargetWithBlend(CloseupsBike, 0.0f);
+				UE_LOG(LogHG, Display, TEXT("[CHARONLY FPP] LegacyVisible=%d LowPolyHeadVisible=%d BikeSeatVisible=%d"),
+					CloseupsBike->IsAnyLegacyDriverMeshVisible() ? 1 : 0,
+					CloseupsBike->IsLowPolyDriverHeadVisible() ? 1 : 0,
+					CloseupsBike->IsDriverSeatMeshVisible() ? 1 : 0);
+			}
+			break;
+		}
+	}
+
+	CloseupsTimer += DeltaTime;
+	if (CloseupsTimer >= 1.4f)
+	{
+		static const TCHAR* Names[9] = {
+			TEXT("01_rishi_front"),
+			TEXT("02_rishi_back"),
+			TEXT("03_kishu_front"),
+			TEXT("04_crowd_woman_front"),
+			TEXT("05_crowd_man_front"),
+			TEXT("06_bike_rishi_back"),
+			TEXT("07_bike_rishi_side"),
+			TEXT("08_auto_occupants_side"),
+			TEXT("09_cockpit_fpp")
+		};
+		Shoot(Names[CloseupsStep]);
+		CloseupsStep++;
+		CloseupsTimer = 0.0f;
+	}
+}
+
 void AHGPlayerController::StartPlaythroughTest()
 {
 	IFileManager::Get().MakeDirectory(TEXT("F:/Projects/HazaribaghGaliz/Docs/playthrough"), true);
 	bRunPlaythroughTest = true;
+	PlayMissionList.Reset();
+	FString CustomMissions;
+	if (FParse::Value(FCommandLine::Get(), TEXT("PlayMissions="), CustomMissions) && !CustomMissions.IsEmpty())
+	{
+		CustomMissions.ParseIntoArray(PlayMissionList, TEXT(","), true);
+		bPlayNightShotTaken = true;
+	}
+	else
+	{
+		PlayMissionList = { TEXT("M01"), TEXT("M12"), TEXT("M22"), TEXT("M26") };
+		bPlayNightShotTaken = false;
+	}
 	PlayMissionIdx = 0;
 	PlayPhase = 0;
 	PlayLastStage = -1;
@@ -2647,7 +2888,6 @@ void AHGPlayerController::StartPlaythroughTest()
 	PlayRecoverSide = 1;
 	PlayWalkCheckTimer = 0.0f;
 	PlayLastCheckPos = FVector::ZeroVector;
-	bPlayNightShotTaken = false;
 	bPlayStartShotTaken = false;
 	bPlayMidShotTaken = false;
 	bPlaySawRescue = false;
@@ -2688,9 +2928,11 @@ void AHGPlayerController::TickPlaythroughTest(float DeltaTime)
 	UHGCityDataSubsystem* City = W ? W->GetSubsystem<UHGCityDataSubsystem>() : nullptr;
 	if (!Story || !City) return;
 
-	static const TCHAR* MissionIds[] = { TEXT("M01"), TEXT("M12"), TEXT("M22"), TEXT("M26") };
-	constexpr int32 NumM = UE_ARRAY_COUNT(MissionIds);
-	if (PlayMissionIdx >= NumM)
+	if (PlayMissionList.Num() == 0)
+	{
+		PlayMissionList = { TEXT("M01"), TEXT("M12"), TEXT("M22"), TEXT("M26") };
+	}
+	if (PlayMissionIdx >= PlayMissionList.Num())
 	{
 		PlayLogLines.Add(FString::Printf(TEXT("SUMMARY pass=%d fail=%d"), PlayPassCount, PlayFailCount));
 		FString Report;
@@ -2702,7 +2944,7 @@ void AHGPlayerController::TickPlaythroughTest(float DeltaTime)
 		return;
 	}
 
-	const FString MId = MissionIds[PlayMissionIdx];
+	const FString MId = PlayMissionList[PlayMissionIdx];
 	auto Capture = [&](const TCHAR* Tag)
 	{
 		if (GEngine && GEngine->GameViewport)

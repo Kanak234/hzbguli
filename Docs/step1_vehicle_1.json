@@ -1,0 +1,6 @@
+{
+  "all_passed": true,
+  "vehicles": [
+  {"vehicle":"Gali 150 Bike","pass":true,"cfg_count":1,"fwd_dist_m":36.71,"fwd_kmh":106.4,"right90_yaw":90.2,"left90_yaw":-90.3,"circle360_yaw":360.4,"brake_sec":1.30,"brake_kmh":2.2,"rev_disp_m":-13.73,"rev_kmh":-24.7,"rev_turn_yaw":-348.1,"hold_drift_m":0.00,"hold_kmh":0.0,"min_up_z":0.999,"enter_exit_ok":20,"police_cleared":true}
+  ]
+}

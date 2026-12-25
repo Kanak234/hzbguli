@@ -555,6 +555,38 @@ int32 AHGVehicleBase::GetVisiblePassengerCount() const
 	return Count;
 }
 
+bool AHGVehicleBase::HasValidLowPolyDriverRig() const
+{
+	return LowPolyDriverRig.IsValid();
+}
+
+bool AHGVehicleBase::IsAnyLegacyDriverMeshVisible() const
+{
+	if (DriverTorsoMesh && DriverTorsoMesh->IsVisible()) return true;
+	if (DriverHeadMesh && DriverHeadMesh->IsVisible()) return true;
+	if (DriverCapMesh && DriverCapMesh->IsVisible()) return true;
+	if (DriverArmsMesh && DriverArmsMesh->IsVisible()) return true;
+	for (const UStaticMeshComponent* Arm : AutoDriverArmParts)
+	{
+		if (Arm && Arm->IsVisible()) return true;
+	}
+	for (const UStaticMeshComponent* Leg : AutoDriverLegParts)
+	{
+		if (Leg && Leg->IsVisible()) return true;
+	}
+	return false;
+}
+
+bool AHGVehicleBase::IsLowPolyDriverHeadVisible() const
+{
+	return LowPolyDriverRig.IsValid() && LowPolyDriverRig.HeadRoot && LowPolyDriverRig.HeadRoot->IsVisible();
+}
+
+bool AHGVehicleBase::IsDriverSeatMeshVisible() const
+{
+	return DriverSeatMesh && DriverSeatMesh->IsVisible();
+}
+
 AHGVehicleBase* AHGVehicleBase::SpawnConfiguredVehicle(UWorld* World, const FTransform& Transform, EHGVehicleKind InKind,
 	ESpawnActorCollisionHandlingMethod Handling)
 {
@@ -641,6 +673,9 @@ void AHGVehicleBase::UpdateDriverAndLightVisuals()
 				if (DriverTorsoMesh) DriverTorsoMesh->SetVisibility(false);
 				if (DriverHeadMesh) DriverHeadMesh->SetVisibility(false);
 				if (DriverCapMesh) DriverCapMesh->SetVisibility(false);
+				if (DriverArmsMesh) DriverArmsMesh->SetVisibility(false);
+				for (UStaticMeshComponent* Arm : AutoDriverArmParts) if (Arm) Arm->SetVisibility(false);
+				for (UStaticMeshComponent* Leg : AutoDriverLegParts) if (Leg) Leg->SetVisibility(false);
 				LowPolyDriverRig.SetVisibility(DriverState > 0);
 				if (LowPolyDriverRig.HeadRoot) LowPolyDriverRig.HeadRoot->SetVisibility(!(bFirstPersonView && DriverState == 2), true);
 			}
@@ -674,6 +709,12 @@ void AHGVehicleBase::UpdateDriverAndLightVisuals()
 		return;
 	}
 
+	if (VehicleKind == EHGVehicleKind::Bike && DriverSeatMesh)
+	{
+		// Real3D bike already has its own moulded seat; never show the legacy cube seat.
+		DriverSeatMesh->SetVisibility(false);
+	}
+
 	if (DriverRoot)
 	{
 		DriverRoot->SetVisibility(DriverState > 0, true);
@@ -699,6 +740,8 @@ void AHGVehicleBase::UpdateDriverAndLightVisuals()
 			if (DriverHeadMesh) DriverHeadMesh->SetVisibility(false);
 			if (DriverCapMesh) DriverCapMesh->SetVisibility(false);
 			if (DriverArmsMesh) DriverArmsMesh->SetVisibility(false);
+			for (UStaticMeshComponent* Arm : AutoDriverArmParts) if (Arm) Arm->SetVisibility(false);
+			for (UStaticMeshComponent* Leg : AutoDriverLegParts) if (Leg) Leg->SetVisibility(false);
 			LowPolyDriverRig.SetVisibility(DriverState > 0);
 			if (LowPolyDriverRig.HeadRoot) LowPolyDriverRig.HeadRoot->SetVisibility(!(bFirstPersonView && DriverState == 2), true);
 		}
@@ -1021,10 +1064,25 @@ void AHGVehicleBase::SetFirstPersonView(bool bFirstPerson)
 	if (ChaseCamera) ChaseCamera->SetActive(!bFirstPerson);
 	if (CockpitCamera) CockpitCamera->SetActive(bFirstPerson);
 
-	// Hide the seated driver's head/cap in FPP so the cockpit camera never looks through our own head.
-	const bool bShowHead = !bFirstPerson;
-	if (DriverHeadMesh) DriverHeadMesh->SetVisibility(bShowHead && DriverRoot && DriverRoot->IsVisible());
-	if (DriverCapMesh) DriverCapMesh->SetVisibility(bShowHead && DriverRoot && DriverRoot->IsVisible());
+	// Hide the seated driver's head in FPP so the cockpit camera never looks through our own head,
+	// and never re-show legacy voxel driver blocks when LowPolyDriverRig is active.
+	const bool bDriverVis = DriverRoot && DriverRoot->IsVisible();
+	const bool bShowHead = !bFirstPerson && bDriverVis;
+	if (LowPolyDriverRig.IsValid())
+	{
+		if (DriverTorsoMesh) DriverTorsoMesh->SetVisibility(false);
+		if (DriverHeadMesh) DriverHeadMesh->SetVisibility(false);
+		if (DriverCapMesh) DriverCapMesh->SetVisibility(false);
+		if (DriverArmsMesh) DriverArmsMesh->SetVisibility(false);
+		for (UStaticMeshComponent* Arm : AutoDriverArmParts) if (Arm) Arm->SetVisibility(false);
+		for (UStaticMeshComponent* Leg : AutoDriverLegParts) if (Leg) Leg->SetVisibility(false);
+		if (LowPolyDriverRig.HeadRoot) LowPolyDriverRig.HeadRoot->SetVisibility(bShowHead, true);
+	}
+	else
+	{
+		if (DriverHeadMesh) DriverHeadMesh->SetVisibility(bShowHead);
+		if (DriverCapMesh) DriverCapMesh->SetVisibility(bShowHead);
+	}
 }
 
 void AHGVehicleBase::AddCockpitLook(float YawDelta, float PitchDelta)
@@ -1245,6 +1303,7 @@ void AHGVehicleBase::ConfigureVehicleKind(EHGVehicleKind InKind)
 		break;
 	case EHGVehicleKind::Bike:
 		SetupSeatAndLights(FVector(-16, 0, 74), FVector(-52, 0, 74), false, FVector(38, 0, 96), FVector(-12, 0, 82), FVector(92, 0, 80), FVector(-94, 0, 76), 0.22f);
+		if (DriverSeatMesh) DriverSeatMesh->SetVisibility(false);
 		break;
 	case EHGVehicleKind::Bus:
 		SetupSeatAndLights(FVector(310, 64, 102), FVector(80, 0, 102), true, FVector(342, 64, 128), FVector(310, 64, 114), FVector(388, 0, 92), FVector(-388, 0, 92), 1.35f);

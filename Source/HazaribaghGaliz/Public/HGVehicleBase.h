@@ -173,6 +173,10 @@ public:
 	// v2.0.1: Read-only occupant checks, used by the automation test so an "empty auto" can never ship again.
 	bool IsSeatedDriverVisible() const;
 	int32 GetVisiblePassengerCount() const;
+	bool HasValidLowPolyDriverRig() const;
+	bool IsAnyLegacyDriverMeshVisible() const;
+	bool IsLowPolyDriverHeadVisible() const;
+	bool IsDriverSeatMeshVisible() const;
 
 protected:
 	void UpdateDriverAndLightVisuals();

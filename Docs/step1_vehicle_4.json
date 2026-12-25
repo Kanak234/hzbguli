@@ -1,0 +1,6 @@
+{
+  "all_passed": true,
+  "vehicles": [
+  {"vehicle":"Jheel Express Bus","pass":true,"cfg_count":1,"fwd_dist_m":21.13,"fwd_kmh":52.4,"right90_yaw":90.6,"left90_yaw":-90.6,"circle360_yaw":360.2,"brake_sec":1.23,"brake_kmh":2.5,"rev_disp_m":-11.45,"rev_kmh":-24.4,"rev_turn_yaw":-73.5,"hold_drift_m":0.00,"hold_kmh":0.0,"min_up_z":1.000,"enter_exit_ok":20,"police_cleared":true}
+  ]
+}
