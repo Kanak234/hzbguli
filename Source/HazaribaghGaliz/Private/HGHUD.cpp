@@ -294,18 +294,18 @@ void AHGHUD::DrawPhoneCall(float ScreenW, float ScreenH)
 void AHGHUD::DrawMissionCard(float ScreenW, float ScreenH)
 {
 	UHGStorySubsystem* Story = GetWorld()->GetSubsystem<UHGStorySubsystem>();
-	if (!Story || !Story->IsMissionCardVisible()) return;
+	if (!Story || !Story->IsMissionCardVisible() || Story->IsPhoneCallActive()) return;
 
-	const float CW = 620.0f, CH = 130.0f;
+	const float CW = 680.0f, CH = 136.0f;
 	const float CX = ScreenW * 0.5f - CW * 0.5f;
-	const float CY = ScreenH * 0.22f;
+	const float CY = ScreenH * 0.14f;
 	DrawRect(FLinearColor(0.02f, 0.02f, 0.06f, 0.92f), CX, CY, CW, CH);
 	DrawRect(FLinearColor(1.0f, 0.15f, 0.8f, 0.95f), CX, CY, 6.0f, CH);
-	DrawText(Story->GetMissionCardTitle(), FLinearColor(1.0f, 0.82f, 0.25f), CX + 20, CY + 12, nullptr, 1.5f);
+	DrawText(Story->GetMissionCardTitle(), FLinearColor(1.0f, 0.82f, 0.25f), CX + 22, CY + 12, nullptr, 1.58f);
 
 	TArray<FString> Paras;
 	Story->GetMissionCardBody().ParseIntoArray(Paras, TEXT("\n"));
-	float RowY = CY + 52.0f;
+	float RowY = CY + 54.0f;
 	for (const FString& Para : Paras)
 	{
 		TArray<FString> Words;
@@ -313,15 +313,15 @@ void AHGHUD::DrawMissionCard(float ScreenW, float ScreenH)
 		FString Row;
 		for (const FString& Wd : Words)
 		{
-			if (Row.Len() + Wd.Len() > 70)
+			if (Row.Len() + Wd.Len() > 62)
 			{
-				DrawText(Row, FLinearColor(0.95f, 0.96f, 1.0f), CX + 20, RowY, nullptr, 1.0f);
-				RowY += 22.0f;
+				DrawText(Row, FLinearColor(0.95f, 0.96f, 1.0f), CX + 22, RowY, nullptr, 1.15f);
+				RowY += 26.0f;
 				Row.Reset();
 			}
 			Row += (Row.IsEmpty() ? TEXT("") : TEXT(" ")) + Wd;
 		}
-		if (!Row.IsEmpty()) { DrawText(Row, FLinearColor(0.95f, 0.96f, 1.0f), CX + 20, RowY, nullptr, 1.0f); RowY += 22.0f; }
+		if (!Row.IsEmpty()) { DrawText(Row, FLinearColor(0.95f, 0.96f, 1.0f), CX + 22, RowY, nullptr, 1.15f); RowY += 26.0f; }
 		if (RowY > CY + CH - 10.0f) break;
 	}
 }

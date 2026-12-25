@@ -910,7 +910,9 @@ void UHGStorySubsystem::ShowMissionCard(const FString& Title, const FString& Bod
 {
 	MissionCardTitle = Title;
 	MissionCardBody = Body;
-	MissionCardExpireTime = GetWorld() ? GetWorld()->GetTimeSeconds() + Seconds : Seconds;
+	// v2.1 HUD cleanup: keep mission card concise (max 5 seconds), then rely on the single top line.
+	const float ClampedSec = FMath::Min(Seconds, 5.0f);
+	MissionCardExpireTime = GetWorld() ? GetWorld()->GetTimeSeconds() + ClampedSec : ClampedSec;
 }
 
 bool UHGStorySubsystem::IsMissionCardVisible() const
@@ -989,6 +991,12 @@ void UHGStorySubsystem::UpdateStoryDirector(float DeltaTime, APawn* PlayerPawn)
 
 void UHGStorySubsystem::UpdateObjectiveBeacon(bool bShow, const FVector& Loc)
 {
+#if !UE_BUILD_SHIPPING
+	if (FParse::Param(FCommandLine::Get(), TEXT("ReelCapture")))
+	{
+		bShow = false;
+	}
+#endif
 	UWorld* World = GetWorld();
 	if (!World) return;
 
