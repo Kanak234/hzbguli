@@ -47,4 +47,8 @@ private:
 	FVector GpsRouteTarget = FVector::ZeroVector;
 	float GpsReplanTimer = 0.0f;
 	float LastHudTime = 0.0f;
+
+	// v2.1 HUD cleanup: mission box stays expanded for 5s, then collapses to one clean top line
+	FString LastObjectivePrompt;
+	float ObjectiveChangedTimeSec = -100.0f;
 };

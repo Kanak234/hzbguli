@@ -77,6 +77,7 @@ public:
 
 private:
 	void ApplyLightingAndAtmosphere();
+	void UpdateComicPostProcess();
 	void DrawRainOverlayIfRaining(float DeltaTime);
 
 	float TimeOfDayHours = 18.6f; // v1.1: start at 18:36 dusk so the 2172 neon city is the first impression
@@ -111,4 +112,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialParameterCollection> VoxelWorldMPC;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UMaterialInstanceDynamic> ComicPostProcessMID;
+	bool bComicPPBound = false;
+	bool bLastComicEnabled = true;
 };

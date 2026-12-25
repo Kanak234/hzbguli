@@ -159,6 +159,15 @@ void AHGPlayerCharacter::BuildCharacterMeshRig()
 	MuzzleFlashLight->SetLightColor(FLinearColor(0.25f, 0.85f, 1.0f));
 	MuzzleFlashLight->SetAttenuationRadius(1100.0f);
 	MuzzleFlashLight->SetIntensity(0.0f);
+
+	// v2.1: Soft rim light behind/above the active hero at night so Rishi/Kishu never read as a dark block.
+	NightRimLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("NightRimLight"));
+	NightRimLight->SetupAttachment(RootComponent);
+	NightRimLight->SetRelativeLocation(FVector(-65.0f, 55.0f, 115.0f));
+	NightRimLight->SetLightColor(FLinearColor(0.55f, 0.88f, 1.0f));
+	NightRimLight->SetAttenuationRadius(420.0f);
+	NightRimLight->SetCastShadows(false);
+	NightRimLight->SetIntensity(0.0f);
 }
 
 void AHGPlayerCharacter::TintVoxelLimb(UStaticMeshComponent* Comp, const FLinearColor& Color)
@@ -254,9 +263,39 @@ void AHGPlayerCharacter::Tick(float DeltaTime)
 		if (MuzzleFlashTimer <= 0.0f && EmpBeamMesh) EmpBeamMesh->SetVisibility(false);
 	}
 
-	// v2.0 HYBRID: Code-driven voxel character animation (idle breathe, walk, run, aim, sit, jump)
+	// v2.1: Soft rim light on the hero at night (prevents Rishi/Kishu from turning into a dark blue block).
+	if (NightRimLight)
+	{
+		float RimIntensity = 0.0f;
+		if (const UHGEnvironmentSubsystem* Env = GetWorld() ? GetWorld()->GetSubsystem<UHGEnvironmentSubsystem>() : nullptr)
+		{
+			const float H = Env->GetTimeOfDay();
+			const bool bNight = (H >= 18.2f || H < 6.2f);
+			if (bNight && !CurrentVehicle.IsValid() && !bFirstPersonView)
+			{
+				RimIntensity = 1800.0f;
+				NightRimLight->SetLightColor(HeroId == EHGHeroId::Kishu
+					? FLinearColor(0.45f, 0.96f, 0.98f)
+					: FLinearColor(0.65f, 0.88f, 1.00f));
+			}
+		}
+		NightRimLight->SetIntensity(RimIntensity);
+	}
+
+	// v2.1 LOW-POLY COMIC RIG (code-driven idle/walk/run/aim/sit/jump + natural blinking!)
 	const float Speed2D = GetVelocity().Size2D();
 	const bool bSitting = CurrentVehicle.IsValid();
+	const bool bFalling = GetCharacterMovement() && GetCharacterMovement()->IsFalling();
+	if (LowPolyRig.IsValid())
+	{
+		if (StunnerPropMesh) StunnerPropMesh->SetVisibility(false); // LowPolyRig owns LP_Weapon_Bijli!
+		LowPolyRig.SetHandPose(bUseBijliStunner ? TEXT("LP_Hand_Grip") : TEXT("LP_Hand"));
+		LowPolyRig.UpdatePose(DeltaTime, GetWorld()->GetTimeSeconds(), Speed2D, bSitting, bFalling, bUseBijliStunner, bSitting);
+		if (LowPolyRig.HeadRoot) LowPolyRig.HeadRoot->SetVisibility(!bFirstPersonView, true);
+		return;
+	}
+
+	// Fallback: Code-driven voxel character animation if low-poly assets aren't imported yet
 	float TargetLegL = 0.0f, TargetLegR = 0.0f, TargetArmL = 0.0f, TargetArmR = 0.0f;
 	if (bSitting)
 	{
@@ -682,14 +721,43 @@ void AHGPlayerCharacter::ApplyHeroProfile(EHGHeroId InHeroId)
 	LoadHeroSkeletalAppearance(InHeroId);
 }
 
+void AHGPlayerCharacter::HideAllLegacyCubeParts()
+{
+	UStaticMeshComponent* CubeParts[] = {
+		JacketTorsoMesh, HeadMesh, HairCapMesh, HairSideLMesh, HairSideRMesh, HairBackMesh,
+		JacketCollarMesh, JacketStripeMesh, BeltMesh, BuckleMesh, LeftSoleMesh, RightSoleMesh,
+		LeftArmMesh, RightArmMesh, LeftLegMesh, RightLegMesh,
+		KishuPonytailMesh, KishuBagMesh, KishuBagStrapMesh, StunnerPropMesh,
+		FaceEyeWhiteL, FaceEyeWhiteR, FacePupilL, FacePupilR, FaceBrowL, FaceBrowR, FaceNoseMesh,
+		FaceMouthMesh, LeftShoeMesh, RightShoeMesh
+	};
+	for (UStaticMeshComponent* C : CubeParts) { if (C) C->SetVisibility(false, false); }
+}
+
 void AHGPlayerCharacter::LoadHeroSkeletalAppearance(EHGHeroId InHeroId)
 {
-	// v2.0 HYBRID ART STYLE: Both heroes use crisp, distinct voxel characters (never mix voxel & 3D people!).
 	if (USkeletalMeshComponent* Skel = GetMesh())
 	{
 		Skel->SetVisibility(false, false);
 		Skel->SetHiddenInGame(true, false);
 	}
+
+	// v2.1 LOW-POLY COMIC HERO (Rishi or Kishu)
+	const FHGLowPolySpec Spec = FHGLowPolyRig::MakeHeroSpec(InHeroId);
+	LowPolyRig.Build(this, RootComponent, FVector(0.0f, 0.0f, -92.0f), Spec, /*bCreateWeaponSlot*/true);
+	if (LowPolyRig.IsValid())
+	{
+		HideAllLegacyCubeParts();
+		if (MuzzleFlashLight && LowPolyRig.WeaponMesh)
+		{
+			MuzzleFlashLight->AttachToComponent(LowPolyRig.WeaponMesh, FAttachmentTransformRules::KeepRelativeTransform);
+			MuzzleFlashLight->SetRelativeLocation(FVector(32.0f, 0.0f, 4.0f));
+		}
+		if (LowPolyRig.HeadRoot) LowPolyRig.HeadRoot->SetVisibility(!bFirstPersonView, true);
+		return;
+	}
+
+	// Graceful fallback if low-poly meshes aren't imported yet
 	const bool bIsKishu = (InHeroId == EHGHeroId::Kishu);
 	// Sun-safe saturated colours so noon light keeps Rishi rich cobalt & Kishu deep teal!
 	const FLinearColor JacketCol = bIsKishu ? FLinearColor(0.02f, 0.34f, 0.38f) : FLinearColor(0.03f, 0.14f, 0.62f);

@@ -418,6 +418,10 @@ struct FHGUserSettingsData
 	UPROPERTY(BlueprintReadWrite)
 	bool bInvertY = false;
 
+	// v2.1: Low-poly cel-shading & distance-faded ink outlines post-process toggle
+	UPROPERTY(BlueprintReadWrite)
+	bool bComicLook = true;
+
 	UPROPERTY(BlueprintReadWrite)
 	bool bShowTelemetryOverlay = false;
 

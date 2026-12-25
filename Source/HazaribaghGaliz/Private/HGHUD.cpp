@@ -23,6 +23,13 @@ void AHGHUD::DrawHUD()
 {
 	Super::DrawHUD();
 
+#if !UE_BUILD_SHIPPING
+	if (!bShowHUD)
+	{
+		return;
+	}
+#endif
+
 	AHGPlayerController* PC = Cast<AHGPlayerController>(GetOwningPlayerController());
 	if (!PC || !PC->IsInGameplay() || !Canvas)
 	{
@@ -263,25 +270,25 @@ void AHGHUD::DrawPhoneCall(float ScreenW, float ScreenH)
 	if (!Row.IsEmpty()) WrappedLines.Add(Row);
 	if (WrappedLines.Num() == 0) WrappedLines.Add(TEXT(""));
 
-	// Jugaad-Phone: slim neon phone on the right edge, GTA-IV style (auto-sized height -> zero overlap!)
-	const float PW = 310.0f;
-	const float LineH = 21.0f;
-	const float PH = 64.0f + WrappedLines.Num() * LineH + 34.0f;
+	// Jugaad-Phone: slim neon phone on the right edge, auto-sized height, larger readable text!
+	const float PW = 360.0f;
+	const float LineH = 26.0f;
+	const float PH = 72.0f + WrappedLines.Num() * LineH + 38.0f;
 	const float PX = ScreenW - PW - 24.0f;
 	const float PY = ScreenH * 0.5f - PH * 0.5f;
 	DrawRect(FLinearColor(0.02f, 0.02f, 0.06f, 0.94f), PX, PY, PW, PH);
 	DrawLine(PX, PY, PX + PW, PY, FLinearColor(1.0f, 0.15f, 0.8f), 3.0f);
-	DrawLine(PX, PY + PH, PX + PW, PY + PH, FLinearColor(0.1f, 0.95f, 1.0f), 2.0f);
-	DrawText(TEXT("JUGAAD-PHONE  ·  INCOMING"), FLinearColor(0.1f, 0.95f, 1.0f), PX + 12, PY + 8, nullptr, 0.85f);
-	DrawText(Story->GetPhoneCaller(), FLinearColor(1.0f, 0.3f, 0.85f), PX + 12, PY + 28, nullptr, 1.25f);
+	DrawLine(PX, PY + PH, PX + PW, PY + PH, FLinearColor(0.1f, 0.95f, 1.0f), 2.5f);
+	DrawText(TEXT("JUGAAD-PHONE  ·  INCOMING"), FLinearColor(0.1f, 0.95f, 1.0f), PX + 14, PY + 10, nullptr, 1.02f);
+	DrawText(Story->GetPhoneCaller(), FLinearColor(1.0f, 0.3f, 0.85f), PX + 14, PY + 34, nullptr, 1.42f);
 
-	float RowY = PY + 60.0f;
+	float RowY = PY + 70.0f;
 	for (const FString& WLine : WrappedLines)
 	{
-		DrawText(WLine, FLinearColor(0.95f, 0.96f, 1.0f), PX + 12, RowY, nullptr, 0.92f);
+		DrawText(WLine, FLinearColor(0.95f, 0.96f, 1.0f), PX + 14, RowY, nullptr, 1.12f);
 		RowY += LineH;
 	}
-	DrawText(TEXT("[T] dobara suno"), FLinearColor(0.65f, 0.72f, 0.82f), PX + 12, PY + PH - 24.0f, nullptr, 0.80f);
+	DrawText(TEXT("[T] dobara suno"), FLinearColor(0.75f, 0.82f, 0.92f), PX + 14, PY + PH - 28.0f, nullptr, 0.96f);
 }
 
 void AHGHUD::DrawMissionCard(float ScreenW, float ScreenH)
@@ -624,11 +631,31 @@ void AHGHUD::DrawObjectiveAndTime(float ScreenW, float ScreenH)
 			Env->AreMarketsOpen() ? TEXT("OPEN") : TEXT("CLOSED"));
 	}
 
-	const float BoxW = FMath::Min(ScreenW - 320.0f, FMath::Max(700.0f, static_cast<float>(Objective.Len()) * 8.2f + 44.0f));
-	DrawRect(FLinearColor(0.03f, 0.03f, 0.08f, 0.85f), X, Y, BoxW, 76.0f);
-	DrawRect(FLinearColor(1.0f, 0.15f, 0.8f, 0.95f), X, Y, 4.0f, 76.0f);
-	DrawText(Header + TEXT("   (") + EnvInfo + TEXT(")"), FLinearColor(0.1f, 0.95f, 1.0f), X + 12, Y + 10, nullptr, 1.05f);
-	DrawText(Objective, FLinearColor(0.95f, 0.97f, 1.0f), X + 12, Y + 36, nullptr, 1.0f);
+	// v2.1: Show full mission box for 5 seconds when objective changes, then collapse to ONE crisp line at top!
+	const float Now = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+	if (Objective != LastObjectivePrompt)
+	{
+		LastObjectivePrompt = Objective;
+		ObjectiveChangedTimeSec = Now;
+	}
+	const bool bExpanded = (Now - ObjectiveChangedTimeSec) < 5.0f;
+
+	if (bExpanded)
+	{
+		const float BoxW = FMath::Min(ScreenW - 320.0f, FMath::Max(760.0f, static_cast<float>(Objective.Len()) * 9.6f + 56.0f));
+		DrawRect(FLinearColor(0.03f, 0.03f, 0.08f, 0.88f), X, Y, BoxW, 86.0f);
+		DrawRect(FLinearColor(1.0f, 0.15f, 0.8f, 0.95f), X, Y, 5.0f, 86.0f);
+		DrawText(Header + TEXT("   (") + EnvInfo + TEXT(")"), FLinearColor(0.1f, 0.95f, 1.0f), X + 14, Y + 10, nullptr, 1.18f);
+		DrawText(Objective, FLinearColor(0.95f, 0.97f, 1.0f), X + 14, Y + 42, nullptr, 1.18f);
+	}
+	else
+	{
+		const FString ShortLine = Header + TEXT("  |  ") + Objective;
+		const float BoxW = FMath::Min(ScreenW - 320.0f, FMath::Max(420.0f, static_cast<float>(ShortLine.Len()) * 8.6f + 36.0f));
+		DrawRect(FLinearColor(0.03f, 0.03f, 0.08f, 0.78f), X, Y, BoxW, 38.0f);
+		DrawRect(FLinearColor(1.0f, 0.15f, 0.8f, 0.95f), X, Y, 4.0f, 38.0f);
+		DrawText(ShortLine, FLinearColor(0.94f, 0.97f, 1.0f), X + 12, Y + 9, nullptr, 1.08f);
+	}
 }
 
 void AHGHUD::DrawDialogueAndVehicle(float ScreenW, float ScreenH)
@@ -661,17 +688,21 @@ void AHGHUD::DrawDialogueAndVehicle(float ScreenW, float ScreenH)
 		DrawText(RadioTitle, FLinearColor(1.0f, 0.52f, 0.16f), VX + 14, VY + 36, nullptr, 0.98f);
 	}
 
-	// Built-in Hinglish Dialogue Box above bottom-center (with 4 reply choices!)
-	if (GetWorld()->GetTimeSeconds() <= PC->GetDialogueExpireTime() && !PC->GetDialogueLine().IsEmpty())
+	// v2.1: Phone box and talk box are NEVER shown together!
+	const UHGStorySubsystem* StoryChk = GetWorld() ? GetWorld()->GetSubsystem<UHGStorySubsystem>() : nullptr;
+	const bool bPhoneActive = (StoryChk && StoryChk->IsPhoneCallActive());
+
+	// Built-in Hinglish Dialogue Box above bottom-center (with 4 reply choices, larger readable text!)
+	if (!bPhoneActive && GetWorld()->GetTimeSeconds() <= PC->GetDialogueExpireTime() && !PC->GetDialogueLine().IsEmpty())
 	{
-		const float DX = ScreenW * 0.5f - 360.0f;
-		const float DY = ScreenH - 208.0f;
-		DrawRect(FLinearColor(0.05f, 0.07f, 0.13f, 0.94f), DX, DY, 720.0f, 96.0f);
-		DrawRect(FLinearColor(0.10f, 0.95f, 1.0f, 0.95f), DX, DY, 4.0f, 96.0f);
-		DrawText(PC->GetDialogueSpeaker(), FLinearColor(1.0f, 0.62f, 0.18f), DX + 14, DY + 8, nullptr, 1.05f);
-		DrawText(PC->GetDialogueLine(), FLinearColor(0.95f, 0.96f, 0.98f), DX + 14, DY + 34, nullptr, 0.98f);
+		const float DX = ScreenW * 0.5f - 400.0f;
+		const float DY = ScreenH - 224.0f;
+		DrawRect(FLinearColor(0.05f, 0.07f, 0.13f, 0.95f), DX, DY, 800.0f, 112.0f);
+		DrawRect(FLinearColor(0.10f, 0.95f, 1.0f, 0.95f), DX, DY, 5.0f, 112.0f);
+		DrawText(PC->GetDialogueSpeaker(), FLinearColor(1.0f, 0.62f, 0.18f), DX + 16, DY + 10, nullptr, 1.24f);
+		DrawText(PC->GetDialogueLine(), FLinearColor(0.95f, 0.96f, 0.98f), DX + 16, DY + 40, nullptr, 1.15f);
 		DrawText(TEXT("[1] Greet   [2] Ask Work   [3] Ask Directions (GPS)   [4] Ask News"),
-			FLinearColor(0.15f, 0.92f, 1.0f), DX + 14, DY + 66, nullptr, 0.90f);
+			FLinearColor(0.15f, 0.92f, 1.0f), DX + 16, DY + 76, nullptr, 1.02f);
 	}
 }
 

@@ -116,6 +116,7 @@ protected:
 	UFUNCTION() void OnCycleVolume();
 	UFUNCTION() void OnCycleSens();
 	UFUNCTION() void OnToggleInvertY();
+	UFUNCTION() void OnToggleComicLook();
 	UFUNCTION() void OnClickBack();
 
 	bool bOpenedFromPause = false;

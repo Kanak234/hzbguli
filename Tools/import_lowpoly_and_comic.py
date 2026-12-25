@@ -85,18 +85,26 @@ def make_comic_postprocess_material():
     enabled.set_editor_property("parameter_name", "ComicEnabled")
     enabled.set_editor_property("default_value", 1.0)
 
+    # Wire explicit SceneTexture nodes so PostProcessInput0, SceneDepth & WorldNormal are ALWAYS bound in Shipping!
+    st_color = mel.create_material_expression(mat, unreal.MaterialExpressionSceneTexture, -520, -40)
+    st_color.set_editor_property("scene_texture_id", unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0)
+    st_depth = mel.create_material_expression(mat, unreal.MaterialExpressionSceneTexture, -520, 100)
+    st_depth.set_editor_property("scene_texture_id", unreal.SceneTextureId.PPI_SCENE_DEPTH)
+    st_norm = mel.create_material_expression(mat, unreal.MaterialExpressionSceneTexture, -520, 240)
+    st_norm.set_editor_property("scene_texture_id", unreal.SceneTextureId.PPI_WORLD_NORMAL)
+
     # Custom HLSL node: clean 3-step soft cel shading + distance-faded anti-flicker ink outlines!
     hlsl_code = r"""
-float2 UV = GetDefaultSceneTextureUV(Parameters, 14);
-float3 BaseCol = SceneTextureLookup(UV, 14, false).rgb;
+float3 BaseCol = SceneCol.rgb;
 if (Enabled < 0.01)
 {
     return BaseCol;
 }
 
+float2 UV = GetDefaultSceneTextureUV(Parameters, 14);
 float2 Texel = View.ViewSizeAndInvSize.zw;
-float CenterDepth = SceneTextureLookup(UV, 1, false).r;
-float3 CenterN = SceneTextureLookup(UV, 8, false).rgb;
+float CenterDepth = SceneDepthIn.r;
+float3 CenterN = SceneNormIn.rgb;
 
 // Convert depth (cm) to metres
 float DistM = CenterDepth * 0.01;
@@ -149,11 +157,17 @@ return lerp(BaseCol, FinalCol, saturate(Enabled));
     custom.set_editor_property("description", "ComicCelAndInk")
     custom.set_editor_property("code", hlsl_code)
 
-    inp = unreal.CustomInput()
-    inp.set_editor_property("input_name", "Enabled")
-    custom.set_editor_property("inputs", [inp])
+    inputs = []
+    for nm in ("Enabled", "SceneCol", "SceneDepthIn", "SceneNormIn"):
+        inp = unreal.CustomInput()
+        inp.set_editor_property("input_name", nm)
+        inputs.append(inp)
+    custom.set_editor_property("inputs", inputs)
 
     mel.connect_material_expressions(enabled, "", custom, "Enabled")
+    mel.connect_material_expressions(st_color, "Color", custom, "SceneCol")
+    mel.connect_material_expressions(st_depth, "Color", custom, "SceneDepthIn")
+    mel.connect_material_expressions(st_norm, "Color", custom, "SceneNormIn")
     mel.connect_material_property(custom, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 
     mel.recompile_material(mat)

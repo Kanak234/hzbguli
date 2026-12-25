@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "HGTypes.h"
+#include "HGLowPolyRig.h"
 #include "HGPlayerCharacter.generated.h"
 
 class USpringArmComponent;
@@ -95,7 +96,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Player")
 	bool IsUsingRealSkeletalRig() const;
 
+	// v2.1 Low-Poly Comic rig check
+	UFUNCTION(BlueprintPure, Category = "Hazaribagh|Player")
+	bool IsUsingLowPolyRig() const { return LowPolyRig.IsValid(); }
+
 protected:
+	FHGLowPolyRig LowPolyRig;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|VFX")
+	TObjectPtr<class UPointLightComponent> NightRimLight;
+	void HideAllLegacyCubeParts();
 	EHGHeroId HeroId = EHGHeroId::Rishi;
 	bool bIsKnockedOut = false;
 	void LoadHeroSkeletalAppearance(EHGHeroId InHeroId);

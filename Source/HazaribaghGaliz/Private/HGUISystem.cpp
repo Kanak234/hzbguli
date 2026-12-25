@@ -338,6 +338,7 @@ TSharedRef<SWidget> UHGSettingsWidget::RebuildWidget()
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("CYCLE MASTER & RADIO VOLUME"))->OnClicked.AddDynamic(this, &UHGSettingsWidget::OnCycleVolume);
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("CYCLE MOUSE SENSITIVITY"))->OnClicked.AddDynamic(this, &UHGSettingsWidget::OnCycleSens);
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("TOGGLE INVERT Y"))->OnClicked.AddDynamic(this, &UHGSettingsWidget::OnToggleInvertY);
+	HGUIStyle::MakeStyledButton(this, Box, TEXT("COMIC LOOK: ON / OFF"))->OnClicked.AddDynamic(this, &UHGSettingsWidget::OnToggleComicLook);
 	HGUIStyle::MakeStyledButton(this, Box, TEXT("APPLY & BACK"), FLinearColor(0.92f, 0.40f, 0.08f, 1.0f))->OnClicked.AddDynamic(this, &UHGSettingsWidget::OnClickBack);
 
 	return Super::RebuildWidget();
@@ -355,9 +356,10 @@ void UHGSettingsWidget::LoadFromGameInstance(bool bFromPause)
 			const FString FpsStr = (GI->UserSettings.FrameRateLimit > 0)
 				? FString::Printf(TEXT("%d"), GI->UserSettings.FrameRateLimit) : TEXT("Uncapped");
 			SummaryText->SetText(FText::FromString(FString::Printf(
-				TEXT("Graphics: %s | Scale: %.0f%% | FPS Cap: %s | VSync: %s | Vol: %.0f%% | Sens: %.1fx | InvY: %s"),
+				TEXT("Graphics: %s | Scale: %.0f%% | FPS Cap: %s | VSync: %s | Comic look: %s | Vol: %.0f%% | Sens: %.1fx | InvY: %s"),
 				Names[Q], GI->UserSettings.RenderScalePercent, *FpsStr,
 				GI->UserSettings.bVSync ? TEXT("ON") : TEXT("OFF"),
+				GI->UserSettings.bComicLook ? TEXT("ON") : TEXT("OFF"),
 				GI->UserSettings.MasterVolume * 100.0f,
 				GI->UserSettings.MouseSensitivity,
 				GI->UserSettings.bInvertY ? TEXT("YES") : TEXT("NO"))));
@@ -438,6 +440,16 @@ void UHGSettingsWidget::OnToggleInvertY()
 	{
 		FHGUserSettingsData S = GI->UserSettings;
 		S.bInvertY = !S.bInvertY;
+		GI->ApplyAndSaveSettings(S);
+		LoadFromGameInstance(bOpenedFromPause);
+	}
+}
+void UHGSettingsWidget::OnToggleComicLook()
+{
+	if (auto* GI = Cast<UHGGameInstance>(GetGameInstance()))
+	{
+		FHGUserSettingsData S = GI->UserSettings;
+		S.bComicLook = !S.bComicLook;
 		GI->ApplyAndSaveSettings(S);
 		LoadFromGameInstance(bOpenedFromPause);
 	}

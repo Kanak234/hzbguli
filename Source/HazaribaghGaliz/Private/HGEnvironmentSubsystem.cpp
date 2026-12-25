@@ -2,6 +2,7 @@
 
 #include "HGEnvironmentSubsystem.h"
 #include "HazaribaghGaliz.h"
+#include "HGGameInstance.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/PostProcessVolume.h"
@@ -74,7 +75,44 @@ void UHGEnvironmentSubsystem::Tick(float DeltaTime)
 		}
 	}
 
+	UpdateComicPostProcess();
 	DrawRainOverlayIfRaining(DeltaTime);
+}
+
+void UHGEnvironmentSubsystem::UpdateComicPostProcess()
+{
+	UWorld* World = GetWorld();
+	if (!World || !PostProcessVol.IsValid()) return;
+
+	if (!bComicPPBound)
+	{
+		if (UMaterialInterface* ComicMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Real3D/PostProcess/M_ComicPostProcess.M_ComicPostProcess")))
+		{
+			ComicPostProcessMID = UMaterialInstanceDynamic::Create(ComicMat, this);
+			if (ComicPostProcessMID)
+			{
+				PostProcessVol->Settings.AddBlendable(ComicPostProcessMID, 1.0f);
+				bComicPPBound = true;
+				bLastComicEnabled = !true; // force initial write
+			}
+		}
+		else
+		{
+			bComicPPBound = true; // don't spam LoadObject every frame if asset isn't imported yet
+			return;
+		}
+	}
+
+	bool bWantComic = true;
+	if (const UHGGameInstance* GI = Cast<UHGGameInstance>(World->GetGameInstance()))
+	{
+		bWantComic = GI->UserSettings.bComicLook;
+	}
+	if (ComicPostProcessMID && bWantComic != bLastComicEnabled)
+	{
+		ComicPostProcessMID->SetScalarParameterValue(TEXT("ComicEnabled"), bWantComic ? 1.0f : 0.0f);
+		bLastComicEnabled = bWantComic;
+	}
 }
 
 void UHGEnvironmentSubsystem::SetTimeOfDay(float NewHours)
@@ -241,14 +279,14 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 	{
 		if (USkyLightComponent* SC = SkyLightActor->GetLightComponent())
 		{
-			// v2.0 FINAL_FIX: Keep day shade fix intact; balanced moody night (visible silhouettes & warm lamps, NEVER blown out!)
-			const float BaseSky = FMath::Lerp(7.40f, 1.70f, NightGlow);
+			// v2.1: Slightly lifted moody night sky & bounce so streets, shops & Rishi read clearly (08_neon_night fix!)
+			const float BaseSky = FMath::Lerp(7.40f, 2.35f, NightGlow);
 			SC->SetIntensity(FMath::Lerp(BaseSky, 7.60f, Dusk * (1.0f - NightGlow * 0.10f)));
-			FLinearColor SkyTint = FMath::Lerp(FLinearColor(0.92f, 0.95f, 1.0f), FLinearColor(0.36f, 0.42f, 0.88f), NightGlow);
+			FLinearColor SkyTint = FMath::Lerp(FLinearColor(0.92f, 0.95f, 1.0f), FLinearColor(0.40f, 0.48f, 0.92f), NightGlow);
 			SkyTint = FMath::Lerp(SkyTint, FLinearColor(1.0f, 0.56f, 0.74f), Dusk * 0.82f);
 			SC->SetLightColor(SkyTint);
 			SC->bLowerHemisphereIsBlack = true;
-			FLinearColor BounceCol = FMath::Lerp(FLinearColor(0.50f, 0.52f, 0.56f), FLinearColor(0.06f, 0.08f, 0.20f), NightGlow);
+			FLinearColor BounceCol = FMath::Lerp(FLinearColor(0.50f, 0.52f, 0.56f), FLinearColor(0.11f, 0.14f, 0.28f), NightGlow);
 			BounceCol = FMath::Lerp(BounceCol, FLinearColor(0.36f, 0.24f, 0.34f), Dusk * 0.85f);
 			SC->SetLowerHemisphereColor(BounceCol);
 		}
@@ -257,7 +295,7 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 	if (PostProcessVol.IsValid())
 	{
 		// v2.0 EV100 exposure: tight clamp (+/-0.15 EV) so night stays moody & readable without blowing out white/yellow!
-		const float DayMid = 10.05f, DuskMid = 8.95f, NightMid = 8.10f;
+		const float DayMid = 10.05f, DuskMid = 8.95f, NightMid = 7.75f;
 		const float BaseMid = FMath::Lerp(DayMid, NightMid, NightGlow);
 		const float Mid = FMath::Lerp(BaseMid, DuskMid, Dusk);
 		FPostProcessSettings& PP = PostProcessVol->Settings;
@@ -283,7 +321,7 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 		PP.bOverride_ColorOffsetShadows = true;
 		const FVector4 DayOff(0.068f, 0.070f, 0.082f, 0.0f);
 		const FVector4 DuskOff(0.038f, 0.024f, 0.054f, 0.0f);
-		const FVector4 NightOff(0.028f, 0.032f, 0.058f, 0.0f);
+		const FVector4 NightOff(0.042f, 0.046f, 0.074f, 0.0f);
 		PP.ColorOffsetShadows = FMath::Lerp(FMath::Lerp(DayOff, DuskOff, Dusk), NightOff, NightGlow * (1.0f - Dusk * 0.45f));
 		PP.bOverride_ColorGainHighlights = true;
 		PP.ColorGainHighlights = FMath::Lerp(FVector4(1.02f, 1.00f, 0.97f, 1.0f), FVector4(1.08f, 0.90f, 1.04f, 1.0f), FMath::Max(Dusk * 0.85f, NightGlow));
@@ -305,7 +343,7 @@ void UHGEnvironmentSubsystem::ApplyLightingAndAtmosphere()
 		if (GetWorld())
 		{
 			const float Wetness = (CurrentWeather == EHGWeatherType::Rain) ? 1.0f : (Dusk * 0.15f);
-			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), R3DMpc, TEXT("NightGlow"), FMath::Max(NightGlow, Dusk * 0.65f));
+			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), R3DMpc, TEXT("NightGlow"), FMath::Max(NightGlow * 1.45f, Dusk * 0.75f));
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), R3DMpc, TEXT("Wetness"), Wetness);
 			UKismetMaterialLibrary::SetScalarParameterValue(GetWorld(), R3DMpc, TEXT("SunsetFactor"), Dusk);
 		}

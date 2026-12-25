@@ -409,23 +409,54 @@ void AHGVehicleBase::ShowPartnerInRearSeat(const AHGPlayerCharacter* Partner)
 	const bool bKishu = Partner && Partner->GetHeroId() == EHGHeroId::Kishu;
 	UStaticMesh* Cube = DriverTorsoMesh ? DriverTorsoMesh->GetStaticMesh() : nullptr;
 
-	// Same outfit colours as AHGPlayerCharacter::LoadHeroSkeletalAppearance(), so the hero is recognisable.
 	if (bRishi && !PartnerRishiRoot)
 	{
-		PartnerRishiRoot = AddSeatedPerson(-28.0f, FLinearColor(0.03f, 0.14f, 0.62f), FLinearColor(0.05f, 0.07f, 0.13f));
-		if (PartnerRishiRoot && Cube)
+		PartnerRishiRoot = NewObject<USceneComponent>(this);
+		PartnerRishiRoot->SetupAttachment(RootComponent);
+		PartnerRishiRoot->SetRelativeLocation(FVector(-64.0f, -28.0f, 69.0f));
+		PartnerRishiRoot->RegisterComponent();
+
+		FHGLowPolySpec RSpec = FHGLowPolyRig::MakeHeroSpec(EHGHeroId::Rishi);
+		RSpec.HeightScale = 0.86f;
+		LowPolyPartnerRishiRig.Build(this, PartnerRishiRoot, FVector(0.0f, 0.0f, -64.0f), RSpec, false);
+		if (LowPolyPartnerRishiRig.IsValid())
 		{
-			HGAddOccupantBox(PartnerRishiRoot, Cube, FVector(11.5f, 0.0f, 24.0f), FVector(2.0f, 6.0f, 46.0f), FLinearColor(0.88f, 0.92f, 0.98f)); // jacket stripe
+			LowPolyPartnerRishiRig.ApplyStaticSeatedPose(false);
+		}
+		else if (Cube)
+		{
+			PartnerRishiRoot->DestroyComponent();
+			PartnerRishiRoot = AddSeatedPerson(-28.0f, FLinearColor(0.03f, 0.14f, 0.62f), FLinearColor(0.05f, 0.07f, 0.13f));
+			if (PartnerRishiRoot)
+			{
+				HGAddOccupantBox(PartnerRishiRoot, Cube, FVector(11.5f, 0.0f, 24.0f), FVector(2.0f, 6.0f, 46.0f), FLinearColor(0.88f, 0.92f, 0.98f));
+			}
 		}
 	}
 	if (bKishu && !PartnerKishuRoot)
 	{
-		PartnerKishuRoot = AddSeatedPerson(-28.0f, FLinearColor(0.02f, 0.34f, 0.38f), FLinearColor(0.11f, 0.14f, 0.09f));
-		if (PartnerKishuRoot && Cube)
+		PartnerKishuRoot = NewObject<USceneComponent>(this);
+		PartnerKishuRoot->SetupAttachment(RootComponent);
+		PartnerKishuRoot->SetRelativeLocation(FVector(-64.0f, -28.0f, 69.0f));
+		PartnerKishuRoot->RegisterComponent();
+
+		FHGLowPolySpec KSpec = FHGLowPolyRig::MakeHeroSpec(EHGHeroId::Kishu);
+		KSpec.HeightScale = 0.84f;
+		LowPolyPartnerKishuRig.Build(this, PartnerKishuRoot, FVector(0.0f, 0.0f, -64.0f), KSpec, false);
+		if (LowPolyPartnerKishuRig.IsValid())
 		{
-			HGAddOccupantBox(PartnerKishuRoot, Cube, FVector(11.5f, 0.0f, 24.0f), FVector(2.0f, 6.0f, 46.0f), FLinearColor(0.08f, 0.85f, 0.90f)); // jacket stripe
-			HGAddOccupantBox(PartnerKishuRoot, Cube, FVector(-15.0f, 0.0f, 56.0f), FVector(6.0f, 9.0f, 34.0f), FLinearColor(0.04f, 0.03f, 0.03f)); // ponytail
-			HGAddOccupantLimb(PartnerKishuRoot, Cube, FVector(12.5f, -14.0f, 46.0f), FVector(12.5f, 14.0f, 6.0f), 4.0f, FLinearColor(0.14f, 0.07f, 0.03f)); // bag strap
+			LowPolyPartnerKishuRig.ApplyStaticSeatedPose(false);
+		}
+		else if (Cube)
+		{
+			PartnerKishuRoot->DestroyComponent();
+			PartnerKishuRoot = AddSeatedPerson(-28.0f, FLinearColor(0.02f, 0.34f, 0.38f), FLinearColor(0.11f, 0.14f, 0.09f));
+			if (PartnerKishuRoot)
+			{
+				HGAddOccupantBox(PartnerKishuRoot, Cube, FVector(11.5f, 0.0f, 24.0f), FVector(2.0f, 6.0f, 46.0f), FLinearColor(0.08f, 0.85f, 0.90f));
+				HGAddOccupantBox(PartnerKishuRoot, Cube, FVector(-15.0f, 0.0f, 56.0f), FVector(6.0f, 9.0f, 34.0f), FLinearColor(0.04f, 0.03f, 0.03f));
+				HGAddOccupantLimb(PartnerKishuRoot, Cube, FVector(12.5f, -14.0f, 46.0f), FVector(12.5f, 14.0f, 6.0f), 4.0f, FLinearColor(0.14f, 0.07f, 0.03f));
+			}
 		}
 	}
 	if (PartnerRishiRoot) PartnerRishiRoot->SetVisibility(bRishi, true);
@@ -434,8 +465,6 @@ void AHGVehicleBase::ShowPartnerInRearSeat(const AHGPlayerCharacter* Partner)
 
 void AHGVehicleBase::BuildAutoOccupants()
 {
-	// WHY: v2.0 swapped the auto body to a real 3D mesh and hid every old cube, including the driver.
-	//      So every auto drove around empty. This seats voxel people on the seats of the 3D model.
 	if (VehicleKind != EHGVehicleKind::AutoRickshaw || !DriverRoot || !DriverTorsoMesh || AutoPassengerRoots.Num() > 0)
 	{
 		return;
@@ -443,46 +472,77 @@ void AHGVehicleBase::BuildAutoOccupants()
 	UStaticMesh* Cube = DriverTorsoMesh->GetStaticMesh();
 	if (!Cube) return;
 
-	// Seat heights come from Tools/blender/upgrade_auto_rickshaw_v2.py: driver seat top Z=72, rear seat top
-	// Z=69, handlebar grips X=65 Y=+-33 Z=102, canopy ribs Z=165. DriverRoot (18,0,72) = driver's hips.
-	DriverTorsoMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 24.0f));
-	DriverHeadMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 61.0f));
-	DriverHeadMesh->SetRelativeScale3D(FVector(0.26f, 0.26f, 0.26f));
-	DriverCapMesh->SetRelativeLocation(FVector(-1.0f, 0.0f, 77.0f));
-	DriverCapMesh->SetRelativeScale3D(FVector(0.28f, 0.28f, 0.07f));
-
-	const FLinearColor DriverShirt(0.50f, 0.38f, 0.18f);
-	const FLinearColor DriverPant(0.10f, 0.11f, 0.15f);
-	for (const float Side : { -1.0f, 1.0f })
+	// Build crisp low-poly AI auto-wala seated on driver seat (Z=72, handlebar grips X=65 Y=±33 Z=102, roof ribs Z=165).
+	const FHGLowPolySpec DriverSpec = FHGLowPolyRig::MakeDriverSpec(GetUniqueID(), true);
+	LowPolyDriverRig.Build(this, DriverRoot, FVector(0.0f, 0.0f, -64.0f), DriverSpec, false);
+	if (LowPolyDriverRig.IsValid())
 	{
-		AutoDriverArmParts.Add(HGAddOccupantLimb(DriverRoot, Cube, FVector(4.0f, Side * 25.0f, 42.0f), FVector(47.0f, Side * 33.0f, 31.0f), 9.0f, DriverShirt));
-		AutoDriverLegParts.Add(HGAddOccupantLimb(DriverRoot, Cube, FVector(4.0f, Side * 12.0f, 7.0f), FVector(42.0f, Side * 14.0f, 7.0f), 13.0f, DriverPant));
-		AutoDriverLegParts.Add(HGAddOccupantLimb(DriverRoot, Cube, FVector(38.0f, Side * 14.0f, 8.0f), FVector(38.0f, Side * 14.0f, -38.0f), 12.0f, DriverPant));
+		LowPolyDriverRig.ApplyStaticSeatedPose(true);
+		CachedDriverHeroKind = 0;
+		DriverTorsoMesh->SetVisibility(false);
+		if (DriverHeadMesh) DriverHeadMesh->SetVisibility(false);
+		if (DriverCapMesh) DriverCapMesh->SetVisibility(false);
+		if (DriverArmsMesh) DriverArmsMesh->SetVisibility(false);
+	}
+	else
+	{
+		DriverTorsoMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 24.0f));
+		DriverHeadMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 61.0f));
+		DriverHeadMesh->SetRelativeScale3D(FVector(0.26f, 0.26f, 0.26f));
+		DriverCapMesh->SetRelativeLocation(FVector(-1.0f, 0.0f, 77.0f));
+		DriverCapMesh->SetRelativeScale3D(FVector(0.28f, 0.28f, 0.07f));
+		const FLinearColor DriverShirt(0.50f, 0.38f, 0.18f);
+		const FLinearColor DriverPant(0.10f, 0.11f, 0.15f);
+		for (const float Side : { -1.0f, 1.0f })
+		{
+			AutoDriverArmParts.Add(HGAddOccupantLimb(DriverRoot, Cube, FVector(4.0f, Side * 25.0f, 42.0f), FVector(47.0f, Side * 33.0f, 31.0f), 9.0f, DriverShirt));
+			AutoDriverLegParts.Add(HGAddOccupantLimb(DriverRoot, Cube, FVector(4.0f, Side * 12.0f, 7.0f), FVector(42.0f, Side * 14.0f, 7.0f), 13.0f, DriverPant));
+			AutoDriverLegParts.Add(HGAddOccupantLimb(DriverRoot, Cube, FVector(38.0f, Side * 14.0f, 8.0f), FVector(38.0f, Side * 14.0f, -38.0f), 12.0f, DriverPant));
+		}
 	}
 
-	// Every auto carries one or two sawari. Seeded per actor so clothes and seats vary from auto to auto.
+	// Every auto carries one or two diverse low-poly sawari seated on rear bench (Z=69).
 	FRandomStream Rand(static_cast<int32>(GetUniqueID()) * 7919 + 17);
-	const FLinearColor Shirts[] = {
-		FLinearColor(0.62f, 0.16f, 0.12f), FLinearColor(0.80f, 0.76f, 0.66f), FLinearColor(0.12f, 0.30f, 0.52f),
-		FLinearColor(0.74f, 0.42f, 0.08f), FLinearColor(0.36f, 0.12f, 0.36f), FLinearColor(0.10f, 0.40f, 0.34f) };
-	const FLinearColor Pants[] = {
-		FLinearColor(0.08f, 0.10f, 0.18f), FLinearColor(0.30f, 0.24f, 0.16f), FLinearColor(0.12f, 0.12f, 0.12f) };
 	const int32 PassengerCount = Rand.RandRange(1, 2);
 	const float FirstSide = Rand.RandRange(0, 1) == 0 ? -1.0f : 1.0f;
 	for (int32 i = 0; i < PassengerCount; ++i)
 	{
-		const FLinearColor Shirt = Shirts[Rand.RandRange(0, UE_ARRAY_COUNT(Shirts) - 1)];
-		const FLinearColor Pant = Pants[Rand.RandRange(0, UE_ARRAY_COUNT(Pants) - 1)];
-		if (USceneComponent* Seat = AddSeatedPerson((i == 0 ? FirstSide : -FirstSide) * 28.0f, Shirt, Pant))
+		const float SideY = (i == 0 ? FirstSide : -FirstSide) * 28.0f;
+		USceneComponent* Seat = NewObject<USceneComponent>(this);
+		Seat->SetupAttachment(RootComponent);
+		Seat->SetRelativeLocation(FVector(-64.0f, SideY, 69.0f));
+		Seat->RegisterComponent();
+
+		FHGLowPolyRig PassRig;
+		const FHGLowPolySpec PSpec = FHGLowPolyRig::MakeDriverSpec(GetUniqueID() * 31 + i * 17, false);
+		PassRig.Build(this, Seat, FVector(0.0f, 0.0f, -64.0f), PSpec, false);
+		if (PassRig.IsValid())
 		{
+			PassRig.ApplyStaticSeatedPose(false);
+			LowPolyPassengerRigs.Add(PassRig);
 			AutoPassengerRoots.Add(Seat);
+		}
+		else
+		{
+			Seat->DestroyComponent();
+			const FLinearColor Shirts[] = {
+				FLinearColor(0.62f, 0.16f, 0.12f), FLinearColor(0.80f, 0.76f, 0.66f), FLinearColor(0.12f, 0.30f, 0.52f),
+				FLinearColor(0.74f, 0.42f, 0.08f), FLinearColor(0.36f, 0.12f, 0.36f), FLinearColor(0.10f, 0.40f, 0.34f) };
+			const FLinearColor Pants[] = {
+				FLinearColor(0.08f, 0.10f, 0.18f), FLinearColor(0.30f, 0.24f, 0.16f), FLinearColor(0.12f, 0.12f, 0.12f) };
+			if (USceneComponent* VSeat = AddSeatedPerson(SideY, Shirts[Rand.RandRange(0, UE_ARRAY_COUNT(Shirts) - 1)], Pants[Rand.RandRange(0, UE_ARRAY_COUNT(Pants) - 1)]))
+			{
+				AutoPassengerRoots.Add(VSeat);
+			}
 		}
 	}
 }
 
 bool AHGVehicleBase::IsSeatedDriverVisible() const
 {
-	return DriverRoot && DriverRoot->IsVisible() && DriverTorsoMesh && DriverTorsoMesh->IsVisible();
+	if (!DriverRoot || !DriverRoot->IsVisible()) return false;
+	if (LowPolyDriverRig.IsValid() && LowPolyDriverRig.TorsoMesh && LowPolyDriverRig.TorsoMesh->IsVisible()) return true;
+	return DriverTorsoMesh && DriverTorsoMesh->IsVisible();
 }
 
 int32 AHGVehicleBase::GetVisiblePassengerCount() const
@@ -551,8 +611,34 @@ void AHGVehicleBase::UpdateDriverAndLightVisuals()
 		if (DriverRoot)
 		{
 			DriverRoot->SetVisibility(DriverState > 0, true);
-			if (DriverArmsMesh) DriverArmsMesh->SetVisibility(false); // replaced by two arms on the handlebar
-			if (bFirstPersonView && DriverState == 2)
+			if (DriverArmsMesh) DriverArmsMesh->SetVisibility(false);
+
+			// Swap low-poly driver appearance cleanly between AI auto-wala, Rishi, and Kishu!
+			const int32 WantKind = (DriverState == 2)
+				? ((CurrentDriver.IsValid() && CurrentDriver->GetHeroId() == EHGHeroId::Kishu) ? 2 : 1)
+				: 0;
+			if (DriverState > 0 && WantKind != CachedDriverHeroKind)
+			{
+				FHGLowPolySpec DSpec = (WantKind == 2) ? FHGLowPolyRig::MakeHeroSpec(EHGHeroId::Kishu)
+					: ((WantKind == 1) ? FHGLowPolyRig::MakeHeroSpec(EHGHeroId::Rishi)
+						: FHGLowPolyRig::MakeDriverSpec(GetUniqueID(), true));
+				DSpec.HeightScale = (WantKind == 2) ? 0.86f : 0.90f;
+				LowPolyDriverRig.Build(this, DriverRoot, FVector(0.0f, 0.0f, -64.0f), DSpec, false);
+				if (LowPolyDriverRig.IsValid())
+				{
+					LowPolyDriverRig.ApplyStaticSeatedPose(true);
+					CachedDriverHeroKind = WantKind;
+				}
+			}
+			if (LowPolyDriverRig.IsValid())
+			{
+				if (DriverTorsoMesh) DriverTorsoMesh->SetVisibility(false);
+				if (DriverHeadMesh) DriverHeadMesh->SetVisibility(false);
+				if (DriverCapMesh) DriverCapMesh->SetVisibility(false);
+				LowPolyDriverRig.SetVisibility(DriverState > 0);
+				if (LowPolyDriverRig.HeadRoot) LowPolyDriverRig.HeadRoot->SetVisibility(!(bFirstPersonView && DriverState == 2), true);
+			}
+			else if (bFirstPersonView && DriverState == 2)
 			{
 				if (DriverHeadMesh) DriverHeadMesh->SetVisibility(false);
 				if (DriverCapMesh) DriverCapMesh->SetVisibility(false);
@@ -565,7 +651,7 @@ void AHGVehicleBase::UpdateDriverAndLightVisuals()
 		}
 		// Kishu (or Rishi, after a hero switch) sits in the back while the other one drives.
 		ShowPartnerInRearSeat(Partner);
-		if (DriverState > 0)
+		if (DriverState > 0 && !LowPolyDriverRig.IsValid())
 		{
 			// AI auto-wala wears khaki; the player wears the active hero's own jacket (Rishi blue, Kishu teal).
 			FLinearColor AutoShirt(0.50f, 0.38f, 0.18f);
@@ -585,8 +671,32 @@ void AHGVehicleBase::UpdateDriverAndLightVisuals()
 	if (DriverRoot)
 	{
 		DriverRoot->SetVisibility(DriverState > 0, true);
-		// v1.1: the propagate above would re-show the head in FPP -> keep it hidden for the player's own view.
-		if (bFirstPersonView && DriverState == 2)
+		const int32 WantKind = (DriverState == 2)
+			? ((CurrentDriver.IsValid() && CurrentDriver->GetHeroId() == EHGHeroId::Kishu) ? 2 : 1)
+			: 0;
+		if (DriverState > 0 && WantKind != CachedDriverHeroKind)
+		{
+			FHGLowPolySpec DSpec = (WantKind == 2) ? FHGLowPolyRig::MakeHeroSpec(EHGHeroId::Kishu)
+				: ((WantKind == 1) ? FHGLowPolyRig::MakeHeroSpec(EHGHeroId::Rishi)
+					: FHGLowPolyRig::MakeDriverSpec(GetUniqueID(), false));
+			DSpec.HeightScale = (VehicleKind == EHGVehicleKind::Bike) ? 0.94f : 0.88f;
+			LowPolyDriverRig.Build(this, DriverRoot, FVector(0.0f, 0.0f, -64.0f), DSpec, false);
+			if (LowPolyDriverRig.IsValid())
+			{
+				LowPolyDriverRig.ApplyStaticSeatedPose(true);
+				CachedDriverHeroKind = WantKind;
+			}
+		}
+		if (LowPolyDriverRig.IsValid())
+		{
+			if (DriverTorsoMesh) DriverTorsoMesh->SetVisibility(false);
+			if (DriverHeadMesh) DriverHeadMesh->SetVisibility(false);
+			if (DriverCapMesh) DriverCapMesh->SetVisibility(false);
+			if (DriverArmsMesh) DriverArmsMesh->SetVisibility(false);
+			LowPolyDriverRig.SetVisibility(DriverState > 0);
+			if (LowPolyDriverRig.HeadRoot) LowPolyDriverRig.HeadRoot->SetVisibility(!(bFirstPersonView && DriverState == 2), true);
+		}
+		else if (bFirstPersonView && DriverState == 2)
 		{
 			if (DriverHeadMesh) DriverHeadMesh->SetVisibility(false);
 			if (DriverCapMesh) DriverCapMesh->SetVisibility(false);
