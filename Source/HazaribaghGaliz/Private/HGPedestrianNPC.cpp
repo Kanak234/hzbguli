@@ -238,8 +238,7 @@ void AHGPedestrianNPC::ApplyFactionOutfitColor()
 		TorsoMesh->SetRelativeScale3D(bIsFemale ? FVector(0.21f, 0.36f, 0.53f) : FVector(0.25f, 0.44f, 0.55f));
 	}
 
-	// v2.0 HYBRID ART STYLE (Owner Decision 23 Dec): ALL people use original voxel characters.
-	// Never mix voxel people and 3D skeletal people.
+	// v2.1 LOW-POLY COMIC NPC (citizens, Roshan, Sachin, shopkeepers, police, Combine/Cartel)
 	if (USkeletalMeshComponent* Skel = GetMesh())
 	{
 		Skel->SetVisibility(false, false);
@@ -249,6 +248,23 @@ void AHGPedestrianNPC::ApplyFactionOutfitColor()
 	}
 	CurrentPlayedAnim = nullptr;
 	AnimIdle = AnimWalk = AnimJog = AnimDeath = nullptr;
+
+	bool bLPFemale = bIsFemale;
+	const FHGLowPolySpec LPSpec = FHGLowPolyRig::MakeNpcSpec(Faction, NpcId, DisplayName, bIsFemale, bLPFemale);
+	bIsFemale = bLPFemale;
+	LowPolyRig.Build(this, RootComponent, FVector(0.0f, 0.0f, -88.0f), LPSpec, /*bCreateWeaponSlot*/false);
+	if (LowPolyRig.IsValid())
+	{
+		UStaticMeshComponent* CubeParts[] = {
+			TorsoMesh, HeadMesh, HairOrCapMesh, LeftArmMesh, RightArmMesh, LeftLegMesh, RightLegMesh,
+			FaceEyeWhiteL, FaceEyeWhiteR, FacePupilL, FacePupilR, FaceBrowL, FaceBrowR, FaceNoseMesh,
+			FaceMouthMesh, FaceMustacheMesh, FaceBindiMesh, HairBackBraidMesh, DupattaSashMesh,
+			LeftShoeMesh, RightShoeMesh
+		};
+		for (UStaticMeshComponent* C : CubeParts) { if (C) C->SetVisibility(false, false); }
+		return;
+	}
+
 	{
 		UStaticMeshComponent* CubeParts[] = {
 			TorsoMesh, HeadMesh, HairOrCapMesh, LeftArmMesh, RightArmMesh, LeftLegMesh, RightLegMesh,
@@ -377,7 +393,12 @@ void AHGPedestrianNPC::Tick(float DeltaTime)
 
 	// Real retargeted MPFB skeletal animation driven by speed (Idle / Walk / Jog, zero A-pose sliding!)
 	const float Speed2D = GetVelocity().Size2D();
-	if (USkeletalMeshComponent* Skel = GetMesh(); Skel && CurrentPlayedAnim)
+	if (LowPolyRig.IsValid())
+	{
+		const bool bFalling = GetCharacterMovement() && GetCharacterMovement()->IsFalling();
+		LowPolyRig.UpdatePose(DeltaTime, GetWorld()->GetTimeSeconds(), Speed2D, false, bFalling, false, false);
+	}
+	else if (USkeletalMeshComponent* Skel = GetMesh(); Skel && CurrentPlayedAnim)
 	{
 		UAnimSequence* WantAnim = AnimIdle;
 		if (Speed2D > 240.0f && AnimJog) WantAnim = AnimJog;

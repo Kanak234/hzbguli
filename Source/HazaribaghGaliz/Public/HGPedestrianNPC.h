@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "HGTypes.h"
+#include "HGLowPolyRig.h"
 #include "HGPedestrianNPC.generated.h"
 
 class UStateTreeAIComponent;
@@ -83,6 +84,7 @@ public:
 	bool bIsMissionTarget = false;
 
 protected:
+	FHGLowPolyRig LowPolyRig;
 	void BuildVisualBodyParts();
 	void ApplyFactionOutfitColor();
 	void TintVoxelLimb(UStaticMeshComponent* Comp, const FLinearColor& Color);

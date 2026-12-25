@@ -6,6 +6,7 @@
 #include "WheeledVehiclePawn.h"
 #include "ChaosVehicleWheel.h"
 #include "HGTypes.h"
+#include "HGLowPolyRig.h"
 #include "HGVehicleBase.generated.h"
 
 class USpringArmComponent;
@@ -268,6 +269,13 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<USceneComponent> PartnerKishuRoot;
+
+	// v2.1 Low-Poly Comic seated occupants (driver + rear passengers + riding partner)
+	FHGLowPolyRig LowPolyDriverRig;
+	TArray<FHGLowPolyRig> LowPolyPassengerRigs;
+	FHGLowPolyRig LowPolyPartnerRishiRig;
+	FHGLowPolyRig LowPolyPartnerKishuRig;
+	int32 CachedDriverHeroKind = -1; // -1=none, 0=AI, 1=Rishi, 2=Kishu
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual|Lights")
 	TObjectPtr<UStaticMeshComponent> HeadlightBarMesh;
