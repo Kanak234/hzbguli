@@ -1,15 +1,15 @@
-=== LOW-POLY COMIC CHARACTER TRIANGLE COUNTS ===
-  Rishi         : 2792 tris
-  Kishu         : 3200 tris
-  Roshan        : 2896 tris
-  Sachin        : 3164 tris
-  Police        : 2988 tris
-  Combine       : 2796 tris
-  Sari          : 2612 tris
-  Salwar        : 2856 tris
-  Dupatta       : 2508 tris
-  Kurta         : 2948 tris
-  Pagri         : 2524 tris
-  Shopkeeper    : 2620 tris
-  Worker        : 2716 tris
-  Student       : 2644 tris
+=== LOW-POLY COMIC CHARACTER TRIANGLE COUNTS (Pass 3) ===
+  Rishi         : 3552 tris
+  Kishu         : 4248 tris
+  Roshan        : 3974 tris
+  Sachin        : 4062 tris
+  Police        : 3734 tris
+  Combine       : 3778 tris
+  Sari          : 3872 tris
+  Salwar        : 4044 tris
+  Dupatta       : 3578 tris
+  Kurta         : 3760 tris
+  Pagri         : 3336 tris
+  Shopkeeper    : 3558 tris
+  Worker        : 3570 tris
+  Student       : 3366 tris
