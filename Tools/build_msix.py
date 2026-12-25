@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 ROOT_DIR = r"F:\Projects\HazaribaghGaliz"
-BUILD_WIN = os.path.join(ROOT_DIR, "Build", "Win64_v2_0_1_Shipping")
+BUILD_WIN = os.path.join(ROOT_DIR, "Build", "Win64_v2_1_characters")
 # UAT may archive into a "Windows" subfolder; pack its contents so the exe stays at the package root as before.
 if os.path.exists(os.path.join(BUILD_WIN, "Windows", "HazaribaghGaliz.exe")):
     BUILD_WIN = os.path.join(BUILD_WIN, "Windows")
@@ -21,7 +21,7 @@ APPX_STAGE = os.path.join(STORE_DIR, "AppxContent")
 ASSETS_DIR = os.path.join(APPX_STAGE, "Assets")
 LOGO_PNG = os.path.join(ROOT_DIR, "Data", "T_KP_LogoMark.png")
 SPLASH_PNG = os.path.join(ROOT_DIR, "Data", "T_Splash_Hazaribagh.png")
-OUT_MSIX = os.path.join(STORE_DIR, "HazaribaghGaliz_2.0.1.0_x64.msix")
+OUT_MSIX = os.path.join(STORE_DIR, "HazaribaghGaliz_2.1.0.0_x64.msix")
 MAKEAPPX = r"C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\makeappx.exe"
 
 
@@ -95,7 +95,7 @@ def write_manifest(exe_rel_path: str):
   <Identity
     Name="KanakPrabhakar.HazaribaghGaliz"
     Publisher="CN=D47E0796-ADF8-4726-BE39-DCBB2D6B664D"
-    Version="2.0.1.0"
+    Version="2.1.0.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
@@ -118,7 +118,7 @@ def write_manifest(exe_rel_path: str):
       EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="Hazaribagh Galiz"
-        Description="Neon voxel open-world action game set in Neo-Hazaribagh, 2172 (© OpenStreetMap contributors)."
+        Description="Neon open-world action game set in Neo-Hazaribagh, 2172 (© OpenStreetMap contributors)."
         BackgroundColor="#1A0A34"
         Square150x150Logo="Assets\\Square150x150Logo.png"
         Square44x44Logo="Assets\\Square44x44Logo.png">
@@ -160,7 +160,7 @@ def main():
     # v1.1.1: also exclude Engine/Extras/Redist (vc_redist.x64/arm64 installers added by -prereqs). The ARM64
     # installer inside an x64 MSIX makes Store signing fail with 0x800700C1 (bad EXE format) in pre-processing.
     shutil.copytree(BUILD_WIN, APPX_STAGE, dirs_exist_ok=True,
-                    ignore=shutil.ignore_patterns("*.pdb", "Redist", "FileOpenOrder", "Manifest_*.txt"))
+                    ignore=shutil.ignore_patterns("*.pdb", "Redist", "FileOpenOrder", "Manifest_*.txt", "Saved"))
 
     # v1.1: proper "HG 2172" voxel-neon game logo. Pre-rendered pixel-exact PNGs live in
     # Store/Assets_HG (made from Data/T_HG_GameIcon_1024.png). Copying them keeps the pixel art crisp;

@@ -70,3 +70,21 @@ Police hijacking check: `police_cleared=true`. Visual check on re-run `Docs/step
 - `Docs/char_only/compare/cmp_04_jheel.png`
 - `Docs/char_only/compare/cmp_05_canary_hill.png`
 - Only 4 of 8 `Docs/store_shots/` correspond to `-City8Test` spots (`01_day_street`, `06_driving_auto`, `07_kishu_active`, `08_neon_night` are separate shots).
+
+## MSIX READY
+- **Output:** `Store/HazaribaghGaliz_2.1.0.0_x64.msix`
+- **Size:** `393,237,360` bytes (`375.02 MiB` / `393.2 MB` decimal)
+- **Built from:** `Build/Win64_v2_1_characters` (`0` running `HazaribaghGaliz` processes, no recook)
+- **Builder:** `python F:\Projects\HazaribaghGaliz\Tools\build_msix.py` (unmodified; `Package creation succeeded.`, `ExitCode=0`)
+- **Manifest verification vs `2.0.1.0`:**
+  - `Version`: `2.1.0.0` (PASS)
+  - `Name`: `KanakPrabhakar.HazaribaghGaliz` — identical to `2.0.1.0` (PASS)
+  - `Publisher`: `CN=D47E0796-ADF8-4726-BE39-DCBB2D6B664D` — identical to `2.0.1.0` (PASS)
+  - `ProcessorArchitecture`: `x64` — identical to `2.0.1.0` (PASS)
+- **Contents verification (`53` entries):**
+  - `Saved` entries: **0** (PASS)
+  - `.pdb` entries: **0** (PASS)
+- **Executable verification:**
+  - `HazaribaghGaliz/Binaries/Win64/HazaribaghGaliz-Win64-Shipping.exe`: `172,669,440` bytes, **SHA-256 exact match** (`4865bc70503397391651724287bd6610b0be85fabae030d71968f600a0f4e06a`), build mtime `2026-12-26 00:19:32`, archive entry date `2026-12-26 00:24:54` (stamped by `makeappx.exe` at pack time).
+  - `HazaribaghGaliz.exe`: `209,408` bytes, build mtime `2026-12-26 00:19:41`, archive entry date `2026-12-26 00:25:02` (stale Authenticode pointer stripped & PE `CheckSum=0x0003707a` updated by `build_msix.py`).
+- **Status:** Ready for manual Microsoft Store upload by Kanak. **No upload, no push performed.**
