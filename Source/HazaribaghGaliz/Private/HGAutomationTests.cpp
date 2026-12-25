@@ -121,6 +121,15 @@ bool FHazaribaghSimulatorAndStoryTest::RunTest(const FString& Parameters)
 		}
 		TestWorld->Tick(LEVELTICK_All, 0.01667f);
 	}
+	// v2.1: Tick once with BeginPlay-like visuals update before checking auto occupants in headless test world.
+	for (AHGVehicleBase* V : TestVehs)
+	{
+		if (V && V->GetVehicleKind() == EHGVehicleKind::AutoRickshaw)
+		{
+			V->bIsTrafficAI = true;
+			V->Tick(0.05f);
+		}
+	}
 	for (AHGVehicleBase* V : TestVehs)
 	{
 		if (V)

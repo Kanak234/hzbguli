@@ -55,3 +55,15 @@ Correct before the import:
    - Arms hang close to the body, elbows slightly bent. Check idle, walk, run, aim and sitting in the auto from front and side.
 4. Clothes parts float as plates on the chest (Roshan's jacket, worker, enemy). Shape them to the body.
 5. Sari and dupatta need a real drape shape, not a bar.
+
+# Addition, 25 December 2026, 22:05: bold retro-future light
+Kanak likes the painted, strongly coloured retro-future mood of modern stylised action games. We take only the MOOD through light and colour. No new hand-painted textures, no rebuilding of the city, no logo, sign, poster, character or interface of any other game.
+Do it together with section 2 (Comic look), after the people:
+- **Colour grading** in the one post-process material or volume: warm orange and amber light, blue-green shadows, clear strong colours, a little more contrast. Skin tones stay natural.
+- **Low evening sun** as the main mood: long shadows, warm edges on houses, slight haze in the distance. Day and night continue to change; the evening simply lasts longer and is the start time for M01.
+- **Three palettes:** morning (soft yellow), evening (orange and turquoise), night (indigo, magenta neon, warm shop light). Walls and road must differ more in colour: at present almost everything is beige.
+- Flat colour areas on some house fronts in 5 or 6 bold tones, by material parameters only, with big simple shapes and invented Hindi shop names.
+- The switch `Comic look: On / Off` also switches this grading.
+- Readability first: people, vehicles, road and the GPS line stay clearly visible in all three palettes. No more than 1 ms on the GPU at 1080p.
+- Comparison pictures: the same 8 places, before and after, in all three palettes.
+This must not delay the people. If it costs more than about one hour, finish the evening palette only.

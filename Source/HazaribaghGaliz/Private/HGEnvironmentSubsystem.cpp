@@ -66,7 +66,10 @@ void UHGEnvironmentSubsystem::Tick(float DeltaTime)
 
 	if (!bTimePaused)
 	{
-		TimeOfDayHours = FMath::Fmod(TimeOfDayHours + DeltaTime * DayNightSpeedHoursPerSec, 24.0f);
+		// v2.1: Evening lasts longer (0.45x clock speed from 15:45 to 18:30) while day & night continue cycling!
+		const bool bEveningHold = (TimeOfDayHours >= 15.75f && TimeOfDayHours <= 18.50f);
+		const float SpeedMul = bEveningHold ? 0.45f : 1.0f;
+		TimeOfDayHours = FMath::Fmod(TimeOfDayHours + DeltaTime * DayNightSpeedHoursPerSec * SpeedMul, 24.0f);
 		float Delta = FMath::Abs(TimeOfDayHours - LastAppliedHours);
 		Delta = FMath::Min(Delta, 24.0f - Delta); // wrap at midnight
 		if (Delta >= 0.02f)
@@ -108,10 +111,26 @@ void UHGEnvironmentSubsystem::UpdateComicPostProcess()
 	{
 		bWantComic = GI->UserSettings.bComicLook;
 	}
-	if (ComicPostProcessMID && bWantComic != bLastComicEnabled)
+	if (ComicPostProcessMID)
 	{
-		ComicPostProcessMID->SetScalarParameterValue(TEXT("ComicEnabled"), bWantComic ? 1.0f : 0.0f);
-		bLastComicEnabled = bWantComic;
+		if (bWantComic != bLastComicEnabled)
+		{
+			ComicPostProcessMID->SetScalarParameterValue(TEXT("ComicEnabled"), bWantComic ? 1.0f : 0.0f);
+			bLastComicEnabled = bWantComic;
+		}
+		// Drive 3 retro-future colour palettes continuously from time of day (morning / evening / night)
+		const float H = TimeOfDayHours;
+		float wNight = 0.0f;
+		if (H >= 18.85f || H <= 5.45f) wNight = 1.0f;
+		else if (H > 17.75f && H < 18.85f) wNight = (H - 17.75f) / 1.10f;
+		else if (H > 5.45f && H < 6.45f) wNight = 1.0f - (H - 5.45f);
+
+		const float wEvening = FMath::Clamp(1.0f - FMath::Abs(H - 16.95f) / 1.85f, 0.0f, 1.0f) * (1.0f - wNight * 0.7f);
+		const float wMorning = FMath::Clamp(1.0f - wEvening - wNight, 0.0f, 1.0f);
+
+		ComicPostProcessMID->SetScalarParameterValue(TEXT("PaletteMorning"), wMorning);
+		ComicPostProcessMID->SetScalarParameterValue(TEXT("PaletteEvening"), wEvening);
+		ComicPostProcessMID->SetScalarParameterValue(TEXT("PaletteNight"),   wNight);
 	}
 }
 

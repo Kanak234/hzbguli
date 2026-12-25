@@ -13,6 +13,9 @@
 #include "HGPlayerCharacter.h"
 #include "HGRadioSubsystem.h"
 #include "HGReelDirector.h"
+#if !UE_BUILD_SHIPPING
+#include "HGReelCaptureDirector.h"
+#endif
 #include "HGStorySubsystem.h"
 #include "HGRescueSubsystem.h"
 #include "HGUISystem.h"
@@ -130,6 +133,14 @@ void AHGPlayerController::BeginPlay()
 		StartFreeRoamSimulator();
 		GetWorld()->SpawnActor<AHGReelDirector>();   // dev tool: films trailer shots, then quits
 	}
+#if !UE_BUILD_SHIPPING
+	else if (FParse::Param(FCommandLine::Get(), TEXT("ReelCapture")))
+	{
+		StartFreeRoamSimulator();
+		if (OverlayWidget) OverlayWidget->SetVisibility(ESlateVisibility::Collapsed);
+		GetWorld()->SpawnActor<AHGReelCaptureDirector>();
+	}
+#endif
 	else
 	{
 		ShowSplashScreen();
@@ -2544,7 +2555,21 @@ void AHGPlayerController::OnHeroSwitchFrameCaptured(int32 Width, int32 Height, c
 
 void AHGPlayerController::StartCity8Test()
 {
+	FString PaletteName = TEXT("evening");
+	FParse::Value(FCommandLine::Get(), TEXT("Palette="), PaletteName);
+	PaletteName = PaletteName.ToLower();
+	if (UWorld* W = GetWorld())
+	{
+		if (UHGEnvironmentSubsystem* Env = W->GetSubsystem<UHGEnvironmentSubsystem>())
+		{
+			if (PaletteName == TEXT("morning")) Env->SetTimeOfDay(9.2f);
+			else if (PaletteName == TEXT("night")) Env->SetTimeOfDay(21.5f);
+			else Env->SetTimeOfDay(17.15f);
+			Env->SetTimePaused(true);
+		}
+	}
 	IFileManager::Get().MakeDirectory(TEXT("F:/Projects/HazaribaghGaliz/Docs/city8"), true);
+	IFileManager::Get().MakeDirectory(*FString::Printf(TEXT("F:/Projects/HazaribaghGaliz/Docs/lowpoly/palettes/%s"), *PaletteName), true);
 	bRunCity8Test = true;
 	City8Idx = 0;
 	City8Timer = 0.0f;
@@ -2621,7 +2646,15 @@ void AHGPlayerController::TickCity8Test(float DeltaTime)
 		}
 		if (GEngine && GEngine->GameViewport)
 		{
-			PendingCity8Shot = FString::Printf(TEXT("F:/Projects/HazaribaghGaliz/Docs/city8/%s.png"), S.Name);
+			FString PaletteName;
+			if (FParse::Value(FCommandLine::Get(), TEXT("Palette="), PaletteName) && !PaletteName.IsEmpty())
+			{
+				PendingCity8Shot = FString::Printf(TEXT("F:/Projects/HazaribaghGaliz/Docs/lowpoly/palettes/%s/%s.png"), *PaletteName.ToLower(), S.Name);
+			}
+			else
+			{
+				PendingCity8Shot = FString::Printf(TEXT("F:/Projects/HazaribaghGaliz/Docs/city8/%s.png"), S.Name);
+			}
 			bCity8ShotPending = true;
 			GEngine->GameViewport->OnScreenshotCaptured().RemoveAll(this);
 			GEngine->GameViewport->OnScreenshotCaptured().AddUObject(this, &AHGPlayerController::OnHeroSwitchFrameCaptured);

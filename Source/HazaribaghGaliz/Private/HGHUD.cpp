@@ -650,11 +650,11 @@ void AHGHUD::DrawObjectiveAndTime(float ScreenW, float ScreenH)
 	}
 	else
 	{
-		const FString ShortLine = Header + TEXT("  |  ") + Objective;
-		const float BoxW = FMath::Min(ScreenW - 320.0f, FMath::Max(420.0f, static_cast<float>(ShortLine.Len()) * 8.6f + 36.0f));
-		DrawRect(FLinearColor(0.03f, 0.03f, 0.08f, 0.78f), X, Y, BoxW, 38.0f);
+		const FString ShortLine = Objective.Left(92);
+		const float BoxW = FMath::Min(ScreenW - 340.0f, FMath::Max(380.0f, static_cast<float>(ShortLine.Len()) * 8.4f + 36.0f));
+		DrawRect(FLinearColor(0.03f, 0.03f, 0.08f, 0.80f), X, Y, BoxW, 38.0f);
 		DrawRect(FLinearColor(1.0f, 0.15f, 0.8f, 0.95f), X, Y, 4.0f, 38.0f);
-		DrawText(ShortLine, FLinearColor(0.94f, 0.97f, 1.0f), X + 12, Y + 9, nullptr, 1.08f);
+		DrawText(ShortLine, FLinearColor(0.95f, 0.97f, 1.0f), X + 12, Y + 9, nullptr, 1.08f);
 	}
 }
 

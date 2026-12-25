@@ -80,7 +80,8 @@ private:
 	void UpdateComicPostProcess();
 	void DrawRainOverlayIfRaining(float DeltaTime);
 
-	float TimeOfDayHours = 18.6f; // v1.1: start at 18:36 dusk so the 2172 neon city is the first impression
+	// v2.1 retro-future mood: start at 17:09 low golden evening sun (orange/amber light, long shadows, turquoise shade!)
+	float TimeOfDayHours = 17.15f;
 
 	// v1.1 anti-flicker: lighting is re-applied only when the clock moved >= 0.02 h (~1.2 game-min,
 	// ~0.3 deg of sun). Why: moving the sun EVERY frame invalidates Virtual Shadow Map caches and Lumen
