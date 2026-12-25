@@ -2771,7 +2771,7 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 	TArray<TArray<FTransform>> SignByMI; SignByMI.SetNum(NumSigns);
 	TArray<TArray<FTransform>> NeonByMI; NeonByMI.SetNum(NumNeons);
 	TArray<TArray<FTransform>> BladeByMI; BladeByMI.SetNum(NumNeons);
-	TArray<FTransform> RoofXfs, TankXfs, ACXfs, SolarXfs, MumtyXfs, DishXfs, WallAd0Xfs, WallAd1Xfs;
+	TArray<FTransform> RoofXfs, TankXfs, ACXfs, SolarXfs, MumtyXfs, DishXfs, WallAd0Xfs, WallAd1Xfs, CableXfs;
 
 	for (int32 BIdx : *BldgIndices)
 	{
@@ -2854,23 +2854,33 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 				}
 				else
 				{
-					WallPlainByPal[PalIdx].Emplace(FRot, BasePos, FVector(1.0f, ScaleY, 1.0f));
-					// Painted Hindi wall ad on blank side walls facing the street
-					if (bIsDenseUrban && bi == 0 && (Seed % 3u) == 0u)
+					// v2.1 Wall life: add small ground-floor corner shops & frequent painted Hindi ads on flat side walls!
+					const bool bSideShop = bIsDenseUrban && (bi == 0) && ((Seed % 4u) == 1u);
+					if (bSideShop)
 					{
-						((Seed % 2u) == 0u ? WallAd0Xfs : WallAd1Xfs).Emplace(FRot, BasePos + Normal * 8.0f + FVector(0, 0, 210.0f), FVector::OneVector);
+						ShopOpenByPal[PalIdx].Emplace(FRot, BasePos, FVector(1.0f, ScaleY, 1.0f));
+						const int32 SIdx = static_cast<int32>((Seed + bi * 5u + Face) % static_cast<uint32>(NumSigns));
+						SignByMI[SIdx].Emplace(FRot, BasePos + Normal * 34.0f + FVector(0, 0, 298.0f), FVector(1.0f, FMath::Min(1.0f, ScaleY), 1.0f));
+					}
+					else
+					{
+						WallPlainByPal[PalIdx].Emplace(FRot, BasePos, FVector(1.0f, ScaleY, 1.0f));
+						if (bIsDenseUrban && (((Seed + bi + Face) % 3u) != 0u))
+						{
+							(((Seed + Face) % 2u) == 0u ? WallAd0Xfs : WallAd1Xfs).Emplace(FRot, BasePos + Normal * 8.0f + FVector(0, 0, 195.0f), FVector::OneVector);
+						}
 					}
 				}
 
-				// Upper floors: alternate balconies, chhajja windows & wall-mounted AC condensers!
+				// Upper floors: far fewer empty squares — mix balconies, chhajja windows, painted ads & AC units!
 				for (int32 fl = 1; fl < Floors; ++fl)
 				{
 					const FVector FlPos = BasePos + FVector(0.0f, 0.0f, fl * 300.0f);
-					if (bFront && ((bi + fl) % 2 == 0))
+					if ((bFront && ((bi + fl) % 2 == 0)) || (!bFront && bIsDenseUrban && ((Seed + bi + fl + Face) % 4u == 0u)))
 					{
 						WallBalByPal[PalIdx].Emplace(FRot, FlPos, FVector(1.0f, ScaleY, 1.0f));
 					}
-					else if ((bi % 2 == 0) || bFront)
+					else if ((bi % 2 == 0) || bFront || ((Seed + fl) % 2u == 0u))
 					{
 						WallWinByPal[PalIdx].Emplace(FRot, FlPos, FVector(1.0f, ScaleY, 1.0f));
 						if ((Seed + bi + fl) % 3u == 0u)
@@ -2881,7 +2891,17 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 					else
 					{
 						WallPlainByPal[PalIdx].Emplace(FRot, FlPos, FVector(1.0f, ScaleY, 1.0f));
+						if (bIsDenseUrban && fl == 1 && ((Seed + bi) % 2u == 0u))
+						{
+							(((Seed + fl) % 2u) == 0u ? WallAd0Xfs : WallAd1Xfs).Emplace(FRot, FlPos + Normal * 8.0f + FVector(0, 0, 155.0f), FVector(1.0f, 0.85f, 0.85f));
+						}
 					}
+				}
+
+				// Hanging sagging street cables along upper urban facades
+				if (bFront && bIsDenseUrban && bi == 0 && (Seed % 3u == 0u) && Floors >= 2)
+				{
+					CableXfs.Emplace(FRotator(0.0f, YawDeg + 90.0f, 0.0f), BasePos + Normal * 46.0f + FVector(0.0f, 0.0f, 520.0f), FVector(0.75f, 0.75f, 0.85f));
 				}
 
 				// Parapet + glowing roofline neon trim (urban buildings only so villages feel authentic!)
@@ -2923,6 +2943,7 @@ void AHGCityLoader::PopulateReal3DRegionHISMs(FHGVoxelRegionSlot& Slot, const FI
 	EmitBatch(R3D_DishAntenna, nullptr, 0, DishXfs,  false, false, 28000.0f);
 	EmitBatch(R3D_WallAd, R3D_WallAdMIs.IsValidIndex(0) ? R3D_WallAdMIs[0] : nullptr, 0, WallAd0Xfs, false, false, 35000.0f);
 	EmitBatch(R3D_WallAd, R3D_WallAdMIs.IsValidIndex(1) ? R3D_WallAdMIs[1] : nullptr, 0, WallAd1Xfs, false, false, 35000.0f);
+	EmitBatch(R3D_CableSag, nullptr, 0, CableXfs, false, false, 24000.0f);
 
 	for (int32 s = 0; s < NumSigns; ++s)
 	{
